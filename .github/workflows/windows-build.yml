@@ -2752,16 +2752,6 @@ jobs:
             }
             Get-ChildItem $logDir -Filter "session-*-$($p.Id).log" -ErrorAction SilentlyContinue | Copy-Item -Destination desktop-smoke.log
           }
-      - name: Mandatory game acceptance before candidate packaging
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          npm install --no-save --package-lock=false --ignore-scripts 'playwright@1.51.1'
-          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser test dependency failed' }
-          node lab/build48/test_browser.js
-          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser acceptance failed' }
-          node lab/build48/test_gamewindow.js
-          if ($LASTEXITCODE -ne 0) { throw 'GameWindow regression failed' }
       - name: Prepare portable LAB-only evidence and checksum
         if: ${{ !inputs.validation_only }}
         shell: pwsh
@@ -2770,7 +2760,7 @@ jobs:
           $hash = (Get-FileHash dist/ZEUVORYX.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Encoding ascii -Path dist/SHA256SUMS.txt -Value "$hash  ZEUVORYX.exe"
           @(
-            'ZEUVORYX 3.0.23 LAB - OLYMPUS TITANIUM GLOBAL THREAT DEFENSE - TESTE PORTATIL x64, NAO INSTALADOR'
+            'ZEUVORYX 3.0.23 LAB - OLYMPUS TITANIUM GLOBAL THREAT DEFENSE - DIAGNOSTICO DO NUCLEO PORTATIL x64, NAO INSTALADOR'
             "Commit: $env:GITHUB_SHA"
             "Execucao: $env:GITHUB_RUN_ID"
             'Extraia todo o ZIP para uma pasta separada. Feche outras versoes antes de testar.'
@@ -2778,6 +2768,7 @@ jobs:
             'Abra ZEUVORYX.exe e execute apenas a varredura rapida para este teste.'
             'O pacote inclui C2PA; instalador/atualizacao assinada ainda pendente.'
             'Nao substitui o Microsoft Defender. Validacao fisica e desempenho ainda pendentes.'
+            'Jogos nao homologados; este pacote nao e aprovacao do produto completo. Nao use os jogos neste diagnostico.'
             'Nao instale, nao promova para release, nao desative SmartScreen ou outros controles.'
           ) | Set-Content -Encoding utf8 -Path dist/LEIA-ME-LAB.txt
       - name: Upload desktop launch diagnostics
@@ -2791,10 +2782,20 @@ jobs:
         if: ${{ !inputs.validation_only }}
         uses: actions/upload-artifact@v4
         with:
-          name: ZEUVORYX-3.0.23-LAB-PORTATIL-TESTE-Windows-x64${{ inputs.validation_suffix }}
+          name: ZEUVORYX-3.0.23-LAB-NUCLEO-DIAGNOSTICO-PORTATIL-Windows-x64${{ inputs.validation_suffix }}
           path: dist/
           if-no-files-found: error
           retention-days: 7
+      - name: Mandatory game acceptance before candidate packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --no-save --package-lock=false --ignore-scripts 'playwright@1.51.1'
+          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser test dependency failed' }
+          node lab/build48/test_browser.js
+          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser acceptance failed' }
+          node lab/build48/test_gamewindow.js
+          if ($LASTEXITCODE -ne 0) { throw 'GameWindow regression failed' }
       - name: Build isolated LAB installer with existing installation identity
         if: ${{ !inputs.validation_only }}
         shell: pwsh

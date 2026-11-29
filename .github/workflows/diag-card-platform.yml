@@ -1,0 +1,80 @@
+name: Build53 independent game proof
+on:
+  push:
+    branches: [diag-build53-card-platform]
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [headless, headed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bd58126ff6649494e8414f59059eb4fc58c1ebb1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test actual game files
+        shell: pwsh
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          New-Item -ItemType Directory -Force proof | Out-Null
+          git rev-parse HEAD | Set-Content proof/source-sha.txt
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.51.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
+          const {pathToFileURL}=require('url');
+          (async()=>{
+            const browser=await chromium.launch({channel:'msedge',headless:process.env.MODE==='headless'});
+            const context=await browser.newContext({viewport:{width:900,height:600}});
+            await context.tracing.start({screenshots:true,snapshots:true,sources:true});
+            const page=await context.newPage(),errors=[],requests=[];
+            page.on('pageerror',e=>errors.push(String(e)));
+            page.on('request',r=>{if(/^https?:/i.test(r.url()))requests.push(r.url())});
+            const log=(game,cycle,state)=>fs.appendFileSync('proof/events.jsonl',JSON.stringify({game,cycle,state,mode:process.env.MODE})+'\n');
+            try{
+              for(const id of ['guerra','robozinho']){
+                for(let cycle=1;cycle<=20;cycle++){
+                  await page.goto(pathToFileURL(path.resolve('lab/build48/'+id+'.html')).href);
+                  if(id==='guerra'){
+                    assert.deepEqual(await page.evaluate(()=>[a.length,b.length,pot.length,round]),[26,26,0,0]);
+                    await page.locator('#round').click();
+                    const state=await page.evaluate(()=>({a:a.length,b:b.length,pot:pot.length,round,cards:document.getElementById('cards').textContent}));
+                    assert.equal(state.round,1);assert.equal(state.a+state.b+state.pot,52);assert.match(state.cards,/\d+ × \d+/);
+                    log(id,cycle,state);
+                    await page.locator('#restart').click();
+                    assert.deepEqual(await page.evaluate(()=>[a.length,b.length,pot.length,round]),[26,26,0,0]);
+                  }else{
+                    await page.locator('#field').click();
+                    const before=await page.evaluate(()=>x);
+                    await page.keyboard.press('ArrowRight');
+                    assert.ok(await page.evaluate(()=>x)>before);
+                    await page.keyboard.press('ArrowUp');
+                    await page.waitForFunction(()=>y<185);
+                    log(id,cycle,await page.evaluate(()=>({x,y})));
+                    await page.locator('#restart').click();
+                    assert.equal(await page.evaluate(()=>x),20);
+                  }
+                }
+                await page.screenshot({path:'proof/'+id+'.png'});
+              }
+              assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+            }finally{await context.tracing.stop({path:'proof/trace.zip'});await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          '@ | Set-Content -Encoding utf8 game-proof.cjs
+          node game-proof.cjs
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: game-proof-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: proof/
+          if-no-files-found: error

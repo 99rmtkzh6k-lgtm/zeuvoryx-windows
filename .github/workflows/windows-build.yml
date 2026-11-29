@@ -2533,18 +2533,12 @@ jobs:
           name: ZEUVORYX-3.0.23-security-center-regressions${{ inputs.validation_suffix }}
           path: security-center-regressions.json
           if-no-files-found: error
-      - name: Build48 acceptance gate on Windows runner (native fixtures and six games)
+      - name: Build48 native acceptance gate
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           go test -v -count=1 -timeout=5m -tags build48gate -run '^TestBuild48' .
           if ($LASTEXITCODE -ne 0) { throw 'Build48 native acceptance failed' }
-          npm install --no-save --package-lock=false --ignore-scripts 'playwright@1.51.1'
-          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser test dependency failed' }
-          node lab/build48/test_browser.js
-          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser acceptance failed' }
-          node lab/build48/test_gamewindow.js
-          if ($LASTEXITCODE -ne 0) { throw 'GameWindow regression failed' }
       - name: Verify final ZEUVORYX 3.0.23 LAB identity
         shell: pwsh
         run: |
@@ -2758,6 +2752,16 @@ jobs:
             }
             Get-ChildItem $logDir -Filter "session-*-$($p.Id).log" -ErrorAction SilentlyContinue | Copy-Item -Destination desktop-smoke.log
           }
+      - name: Mandatory game acceptance before candidate packaging
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm install --no-save --package-lock=false --ignore-scripts 'playwright@1.51.1'
+          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser test dependency failed' }
+          node lab/build48/test_browser.js
+          if ($LASTEXITCODE -ne 0) { throw 'Build48 browser acceptance failed' }
+          node lab/build48/test_gamewindow.js
+          if ($LASTEXITCODE -ne 0) { throw 'GameWindow regression failed' }
       - name: Prepare portable LAB-only evidence and checksum
         if: ${{ !inputs.validation_only }}
         shell: pwsh

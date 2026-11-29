@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c57f03d1a1395520f19ee0f6eadf600c52a19004
+          ref: da799596a2b5adba99b7e4d59e196c9a7b3f6a89
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -79,7 +79,7 @@ jobs:
               const immediate=await frame.evaluate(()=>document.hasFocus());
               const start=process.hrtime.bigint();
               log('historical-assertion',{focus:immediate});
-              for(const ms of [0,100,500,1000]){
+              for(const ms of [0,100,500,1000,2000]){
                 const elapsed=Number(process.hrtime.bigint()-start)/1e6;
                 if(ms>elapsed)await new Promise(r=>setTimeout(r,ms-elapsed));
                 log('sample',{targetMs:ms,actualMs:Number(process.hrtime.bigint()-start)/1e6,host:await page.evaluate(snapshot),game:await frame.evaluate(snapshot),detached:frame.isDetached(),bounds:await loc.boundingBox()});

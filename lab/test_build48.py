@@ -33,10 +33,8 @@ for id,doc in {"2048":arcade,**docs}.items():
     assert "pagehide" in doc and "ctx.close()" in doc,id
     assert "allow-same-origin" not in doc and "allow-top-navigation" not in doc and "allow-popups" not in doc,id
     assert not re.search(r'<script\b[^>]*\bsrc\s*=|<link\b[^>]*\bhref\s*=',doc,re.I),id
-assert "function comprar(){comprarArma();}" in docs["guerra"]
-assert "const z48Mode=1;" in docs["guerra"] and "const z48Mode=2;" in docs["robozinho"]
-assert '<button onclick="abrirJogo(2)">' not in docs["guerra"]
-assert '<button onclick="abrirJogo(1)">' not in docs["robozinho"]
+assert 'id="round"' in docs["guerra"] and 'id="restart"' in docs["guerra"]
+assert 'id="field"' in docs["robozinho"] and 'id="jump"' in docs["robozinho"]
 assert 'id="z310Startup"' not in s
 assert "refresh();setInterval(refresh,500);" in s
 assert "Varredura cancelada por você" in s and "Motor parado" in s

@@ -193,14 +193,13 @@ const retroControls={
  'breakout':{start:'START GAME',key:'ArrowRight',read:f=>f.evaluate(()=>game.paddle.x)},
  'asteroids':{start:'START',key:'ArrowRight',read:f=>f.evaluate(()=>game.ship.angle)}
 };
+async function warCheck(frame){const state=frame.locator('#state');const before=await state.textContent();await frame.locator('#round').click();assert.notEqual(await state.textContent(),before);assert.match(await state.textContent(),/Rodadas: 1/);await frame.locator('#restart').click();assert.match(await state.textContent(),/Rodadas: 0/)}
+async function robotCheck(page,frame){await frame.locator('#field').click();const before=await frame.evaluate(()=>x);await page.keyboard.press('ArrowRight');assert.ok(await frame.evaluate(()=>x)>before);await frame.locator('#jump').click();await poll(()=>frame.evaluate(()=>y),v=>v<185,'robot jump');await frame.locator('#restart').click();assert.equal(await frame.evaluate(()=>x),20)}
 async function semantic(page,frame,id){
  switch(id){
   case '2048':return move2048(page,frame);
-  case 'robozinho':return counterEnter(page,frame,frame.locator('#r-catar'),'Robozinho',10);
-  case 'guerra':
-   await frame.getByRole('button',{name:'JOGAR (PLAY)',exact:true}).click();
-   await frame.getByRole('button',{name:'LEONARDO',exact:true}).click();
-   return counterEnter(page,frame,frame.getByRole('button',{name:/MINERAR/}),'Guerra',20);
+  case 'robozinho':return robotCheck(page,frame);
+  case 'guerra':return warCheck(frame);
   case 'snake':return snakeMove(page,frame);
   case 'blocks':return blocksMove(page,frame);
   case 'maze':return mazeMove(page,frame,false);
@@ -226,8 +225,8 @@ async function interact(page,frame,id){
  const end=Date.now()+30000;
  let actions=0;
  while(Date.now()<end){
-  if(id==='robozinho')await frame.locator('#r-catar').click();
-  else if(id==='guerra')await frame.getByRole('button',{name:/MINERAR/}).click();
+  if(id==='robozinho'){await frame.locator('#jump').click();await frame.locator('#right').click();}
+  else if(id==='guerra'){if(await frame.locator('#round').isDisabled())await frame.locator('#restart').click();await frame.locator('#round').click();}
   else if(id==='blocks'){await frame.locator('#rotate').click();await frame.locator('#down').click()}
   else if(id==='maze')await frame.locator(['#right','#down','#left','#up'][actions%4]).click();
   else{

@@ -66,18 +66,15 @@ const assert=require('node:assert/strict');
      assert.ok(moved,'2048 keyboard input did not change board');
    }
    if(id==='snake')await frame.getByRole('button',{name:'START GAME',exact:true}).click();
-   if(id==='guerra'){
-     await frame.getByRole('button',{name:'JOGAR (PLAY)',exact:true}).click();
-     await frame.getByRole('button',{name:'LEONARDO',exact:true}).click();
-     assert.equal(await frame.evaluate(()=>typeof comprar==='function'&&typeof comprarArma==='function'),true);
-   }
+   if(id==='guerra'){await frame.locator('#round').click();assert.match(await frame.locator('#state').textContent(),/Rodadas: 1/);}
+   if(id==='robozinho'){await frame.locator('#right').click();assert.ok(await frame.evaluate(()=>x)>20);}
    for(let i=0;i<6;i++){
      if(id==='2048'){assert.equal(await frame.evaluate(()=>document.hasFocus()),true,'2048 lost keyboard focus');await page.keyboard.press(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'][i%4]);}
      else if(id==='snake'){await frame.locator('body').press(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'][i%4]);}
      else if(id==='blocks'){await frame.locator('#rotate').click();await frame.locator('#down').click();}
      else if(id==='maze'){await frame.locator(['#right','#down','#left','#up'][i%4]).click();}
-     else if(id==='guerra'){await frame.evaluate(()=>{minerar();vender();comprar();});}
-     else{await frame.locator('#r-catar').click();await frame.locator('#r-amassar').click();await frame.locator('#r-conteiner').click();}
+     else if(id==='guerra'){if(await frame.locator('#round').isDisabled())await frame.locator('#restart').click();await frame.locator('#round').click();}
+     else{await frame.locator('#jump').click();await frame.locator('#right').click();}
      await page.waitForTimeout(10000);
    }
    assert.ok(Date.now()-start>=60000,id+' duration');

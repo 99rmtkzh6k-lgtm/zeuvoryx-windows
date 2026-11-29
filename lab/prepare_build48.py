@@ -15,8 +15,8 @@ CATALOG = [
     {"id":"snake","category":"Retro","title":"Snake","description":"Coleção retro licenciada MIT."},
     {"id":"blocks","category":"Puzzle","title":"Tetris-like","description":"Encaixe blocos e complete linhas. Implementação original."},
     {"id":"maze","category":"Retro","title":"Pacman-like","description":"Colete pontos no labirinto. Implementação original."},
-    {"id":"guerra","category":"Ação","title":"Guerra","description":"Família Botelho vs Horda Zumbi; estratégia fictícia."},
-    {"id":"robozinho","category":"Ação","title":"Robozinho","description":"Recicle, plante e restaure o planeta."},
+    {"id":"guerra","category":"Ação","title":"Guerra","description":"Jogo de cartas: compare valores e dispute rodadas."},
+    {"id":"robozinho","category":"Ação","title":"Robozinho","description":"Plataforma: salte entre obstáculos e alcance a bandeira."},
 ]
 IDS = ["2048"] + [item["id"] for item in CATALOG]
 
@@ -89,7 +89,7 @@ def family(mode):
 def docs():
     _,old=load_retro()
     return {"snake":lifecycle(old["snake"]),"blocks":lifecycle(get("blocks.html")),
-            "maze":lifecycle(get("maze.html")),"guerra":family(1),"robozinho":family(2)}
+            "maze":lifecycle(get("maze.html")),"guerra":lifecycle(get("guerra.html")),"robozinho":lifecycle(get("robozinho.html"))}
 
 def patch_html(s):
     # Use actual scanner counts, never fabricate a heartbeat or declare completion on request.

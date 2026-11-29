@@ -58,7 +58,9 @@ jobs:
                     await page.keyboard.press('ArrowRight');
                     assert.ok(await page.evaluate(()=>x)>before);
                     await page.keyboard.press('ArrowUp');
-                    await page.waitForFunction(()=>y<185);
+                    const deadline=Date.now()+2000;let jumped=false;
+                    do{jumped=await page.evaluate(()=>y<185);if(jumped)break;await new Promise(resolve=>setTimeout(resolve,25));}while(Date.now()<deadline);
+                    assert.ok(jumped,'real keyboard jump not observed');
                     log(id,cycle,await page.evaluate(()=>({x,y})));
                     await page.locator('#restart').click();
                     assert.equal(await page.evaluate(()=>x),20);

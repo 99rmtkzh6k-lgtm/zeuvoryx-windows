@@ -112,7 +112,8 @@ async function move2048(page,frame){
  };
  await snapshot('before-click');
  await frame.locator('.game-container').click();
- const focused=await frame.evaluate(()=>document.hasFocus());
+ let focused=false;
+ try{focused=await poll(()=>frame.evaluate(()=>document.hasFocus()),v=>v===true,'2048 focus after real click',2000)}catch(e){console.error(String(e))}
  if(!focused){
   try{await snapshot('immediate-failure');await dumpFocus(page,'2048 host failure');await page.screenshot({path:'focus-fail.png'});}catch(e){console.error('2048 diagnostic error '+String(e))}
  }
@@ -300,6 +301,15 @@ async function exerciseWindow(page,frame,id){
  await focusFrame(page,frame);await page.keyboard.press('Control+-');await waitZoom(page,'100%');
  await focusHost(page,'#zGameZoomReset');await page.keyboard.press('Control+=');await waitZoom(page,'110%');
  await focusHost(page,'#zGameZoomReset');await page.keyboard.press('Control+0');await waitZoom(page,'100%');
+ for(const target of [50,100,150,200,100]){
+  let current=parseInt(await zoom(page),10);
+  while(current!==target){
+   await page.locator(current<target?'#zGameZoomPlus':'#zGameZoomMinus').click();
+   current+=current<target?10:-10;
+   await waitZoom(page,current+'%');
+  }
+  await bounds(page,id+' zoom '+target+'%',target!==100);
+ }
  await bounds(page,id+' zoom reset');
  await page.locator('#zGameFull').click();await waitFull(page,true);await bounds(page,id+' fullscreen button');
  await dumpFocus(page,'BEFORE exit-fullscreen-click ['+id+']');

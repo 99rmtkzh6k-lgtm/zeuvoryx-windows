@@ -194,7 +194,7 @@ const retroControls={
  'asteroids':{start:'START',key:'ArrowRight',read:f=>f.evaluate(()=>game.ship.angle)}
 };
 async function warCheck(frame){const state=frame.locator('#state');const before=await state.textContent();await frame.locator('#round').click();assert.notEqual(await state.textContent(),before);assert.match(await state.textContent(),/Rodadas: 1/);await frame.locator('#restart').click();assert.match(await state.textContent(),/Rodadas: 0/)}
-async function robotCheck(page,frame){await frame.locator('#field').click();const before=await frame.evaluate(()=>x);await page.keyboard.press('ArrowRight');assert.ok(await frame.evaluate(()=>x)>before);await frame.locator('#jump').click();await poll(()=>frame.evaluate(()=>y),v=>v<185,'robot jump');await frame.locator('#restart').click();assert.equal(await frame.evaluate(()=>x),20)}
+async function robotCheck(page,frame){await frame.locator('#field').click();const before=await frame.evaluate(()=>x);await focusFrame(page,frame);await page.keyboard.down('ArrowRight');try{await poll(()=>frame.evaluate(()=>x),v=>v>before,'robot keyboard did not move right',1500)}finally{await page.keyboard.up('ArrowRight')}await frame.locator('#jump').click();await poll(()=>frame.evaluate(()=>y),v=>v<185,'robot jump');await frame.locator('#restart').click();assert.equal(await frame.evaluate(()=>x),20)}
 async function semantic(page,frame,id){
  switch(id){
   case '2048':return move2048(page,frame);

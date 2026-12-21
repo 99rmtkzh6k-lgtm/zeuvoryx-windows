@@ -13,6 +13,11 @@ on:
         type: boolean
         required: false
         default: true
+      commercial_preflight:
+        description: 'Isolated scanner-only preflight; no games, no parental controls, no packages'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,7 @@ jobs:
       GOARCH: amd64
       CGO_ENABLED: '0'
       ZEUVORYX_OWNER_PUBLIC_KEY: ${{ vars.ZEUVORYX_OWNER_PUBLIC_KEY }}
+      COMMERCIAL_PREFLIGHT: ${{ inputs.commercial_preflight }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +46,10 @@ jobs:
         env:
           VALIDATION_ONLY: ${{ inputs.validation_only }}
         run: |
+          if ($env:COMMERCIAL_PREFLIGHT -eq 'true') {
+            if ($env:GITHUB_REF -ne 'refs/heads/commercial-security-scanner' -or $env:VALIDATION_ONLY -ne 'true') { throw 'Commercial preflight requires isolated branch and validation-only mode' }
+            Write-Host 'Scanner-only preflight: no package, no promotion, no games/parental controls.'
+          }
           if ($env:VALIDATION_ONLY -eq 'true') {
             Write-Host 'VALIDATION ONLY: installer generation, installed-app tests and package uploads are disabled.'
           } elseif ($env:VALIDATION_ONLY -eq 'false') {
@@ -2458,10 +2468,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '314 expanded integration failed' }
           python prepare_titanium314.py
           if ($LASTEXITCODE -ne 0) { throw '314 Titanium visual integration failed' }
-          python lab/test_arcade2048.py
-          if ($LASTEXITCODE -ne 0) { throw 'External Arcade integration regressions failed' }
-          python prepare_games314.py
-          if ($LASTEXITCODE -ne 0) { throw '314 games catalog integration failed' }
+          if ($env:COMMERCIAL_PREFLIGHT -ne 'true') {
+            python lab/test_arcade2048.py
+            if ($LASTEXITCODE -ne 0) { throw 'External Arcade integration regressions failed' }
+            python prepare_games314.py
+            if ($LASTEXITCODE -ne 0) { throw '314 games catalog integration failed' }
+          }
           go test -count=5 ./auditmetrics ./changeguard
           if ($LASTEXITCODE -ne 0) { throw '3.0.23 engine accounting regressions failed' }
           python lab/test_report_anchor315.py
@@ -2480,13 +2492,21 @@ jobs:
             python lab/test_build48.py
             if ($LASTEXITCODE -ne 0) { throw 'Build48 generated desktop contract failed' }
           }
+          if ($env:COMMERCIAL_PREFLIGHT -eq 'true') {
+            python lab/test_scanner_preflight.py
+            if ($LASTEXITCODE -ne 0) { throw 'Scanner preflight scope guard unit tests failed' }
+            python lab/prepare_scanner_preflight.py
+            if ($LASTEXITCODE -ne 0) { throw 'Scanner-only preflight generation/scope failed' }
+          }
           node lab/test_technical_diagnosis.js desktop.html
           if ($LASTEXITCODE -ne 0) { throw 'Technical diagnosis regressions failed' }
           node lab/test_report_copy315.js desktop.html
           if ($LASTEXITCODE -ne 0) { throw 'Report text UI regression failed' }
-          gofmt -w games314_windows.go gamecatalog familygate
-          go test -count=5 ./gamecatalog ./familygate
-          if ($LASTEXITCODE -ne 0) { throw '314 game allowlist regression failed' }
+          if ($env:COMMERCIAL_PREFLIGHT -ne 'true') {
+            gofmt -w games314_windows.go gamecatalog familygate
+            go test -count=5 ./gamecatalog ./familygate
+            if ($LASTEXITCODE -ne 0) { throw '314 game allowlist regression failed' }
+          }
           gofmt -w globalintel adaptive signatureav
           go test -count=5 ./globalintel ./adaptive ./signatureav ./scopeprogress
           if ($LASTEXITCODE -ne 0) { throw '314 added module regressions failed' }
@@ -2667,6 +2687,16 @@ jobs:
           name: ZEUVORYX-3.0.23-QA20-evidence${{ inputs.validation_suffix }}
           path: qa20-*.log
           if-no-files-found: ignore
+      - name: Verify scanner-only scope and Go dependency graph
+        if: ${{ inputs.commercial_preflight }}
+        shell: pwsh
+        run: |
+          python lab/prepare_scanner_preflight.py --check
+          if ($LASTEXITCODE -ne 0) { throw 'Scanner-only final scope failed' }
+          $deps = @(go list -deps .)
+          if ($LASTEXITCODE -ne 0) { throw 'Go dependency graph unavailable' }
+          if ($deps -match '^github\.com/zeuvoryx/zeuvoryx/(familygate|gamecatalog)(/|$)') { throw 'Arcade/parental package linked in scanner' }
+          Write-Host 'Scanner-only generated source and linked-package scope checked'
       - name: Build Windows desktop EXE
         shell: pwsh
         run: |
@@ -2704,7 +2734,9 @@ jobs:
           Invoke-WebRequest 'https://github.com/Cisco-Talos/clamav/releases/download/clamav-1.5.5/clamav-1.5.5.tar.gz' -OutFile $src
           if((Get-FileHash $src -Algorithm SHA256).Hash.ToLowerInvariant() -ne '90284644e5568732c15fc4f4312fd0f09ac14c14e5b29fba3909d4da4e281b1e'){throw 'ClamAV source digest mismatch'}
           Copy-Item CLAMAV_NOTICE_314.txt dist/third-party/
-          Copy-Item lab/arcade2048/LICENSE.txt dist/third-party/2048-LICENSE.txt
+          if ($env:COMMERCIAL_PREFLIGHT -ne 'true') {
+            Copy-Item lab/arcade2048/LICENSE.txt dist/third-party/2048-LICENSE.txt
+          }
           & dist/clamav/clamscan.exe --version
           if($LASTEXITCODE -ne 0){throw 'Bundled engine failed to launch'}
           $mediaZip=Join-Path $env:RUNNER_TEMP 'c2patool314.zip'
@@ -2787,6 +2819,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Mandatory game acceptance before candidate packaging
+        if: ${{ !inputs.commercial_preflight }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

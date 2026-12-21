@@ -91,7 +91,7 @@ def docs():
     return {"snake":lifecycle(old["snake"]),"blocks":lifecycle(get("blocks.html")),
             "maze":lifecycle(get("maze.html")),"guerra":lifecycle(get("guerra.html")),"robozinho":lifecycle(get("robozinho.html"))}
 
-def patch_html(s):
+def patch_html(s, include_games=True):
     # Use actual scanner counts, never fabricate a heartbeat or declare completion on request.
     s=one(s,"refresh();setInterval(refresh,2000);","refresh();setInterval(refresh,500);")
     s=one(s,"let last=null,series=[],key='',busy=false,confirmResolve=null;",
@@ -139,8 +139,11 @@ def patch_html(s):
         values["Scanner complementar. Não substitui o Microsoft Defender."]="Complementary scanner. Does not replace Microsoft Defender." if lang=="en-US" else "Escáner complementario. No sustituye a Microsoft Defender."
         values["Arquivos realmente examinados pelo scanner próprio; atualização a cada 500 ms."]="Actual files examined by the local scanner; refresh every 500 ms." if lang=="en-US" else "Archivos realmente examinados por el escáner propio; actualización cada 500 ms."
     s=one(s,"zCaptureStatic();zPaintStatic();","for(const [lang,v] of Object.entries("+js_json(translation)+"))Object.assign(zCatalog[lang],v);zCaptureStatic();zPaintStatic();")
-    s=one(s,"Fechar partida</button>","Fechar jogo</button>")
+    # Shared scan/progress correction, independent of Arcade assets.
     s=one(s,"w[0]+': '+(!s.running?w[3]:", "w[0]+': '+(!s.running||s.report?.inventory_314?.scanner_done?zT('Motor parado'):")
+    if not include_games:
+        return s
+    s=one(s,"Fechar partida</button>","Fechar jogo</button>")
     s=one(s,"Proteção durante os jogos</strong>","Estado da varredura durante os jogos</strong>")
     s=regex_one(s,r'(<select id="zGameFilter">)[\s\S]*?(</select>)',lambda m:m[1]+'<option value="">Todos</option><option>Puzzle</option><option>Retro</option><option>Ação</option>'+m[2])
     opts='<option value="2048">2048</option>'+''.join('<option value="'+escape(g["id"],quote=True)+'">'+escape(g["title"])+'</option>' for g in CATALOG)

@@ -1,0 +1,20 @@
+name: ZEUVORYX Security Scanner - isolated preflight
+run-name: Scanner preflight (not commercial release) - ${{ github.sha }}
+
+on:
+  push:
+    branches: [commercial-security-scanner]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  scanner-preflight:
+    if: github.ref == 'refs/heads/commercial-security-scanner'
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      validation_only: true
+      commercial_preflight: true
+      validation_suffix: -scanner-preflight-${{ github.run_id }}-${{ github.sha }}

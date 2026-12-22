@@ -127,7 +127,7 @@ function install(doc,win){
  doc.addEventListener('pointerover',onPoint,{passive:true});doc.addEventListener('focusin',onPoint,{passive:true});doc.addEventListener('click',onClick,{capture:true,passive:true});
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});
  translate();
- return {start,render,halt,request(q){panel.hidden=false;open.setAttribute('aria-expanded','true');start(intent(q));},destroy(){halt();observer.disconnect();doc.removeEventListener('pointerover',onPoint);doc.removeEventListener('focusin',onPoint);doc.removeEventListener('click',onClick,true);style.remove();panel.remove();open.remove();}};
+ return {start,render,halt,request(q){panel.hidden=false;open.setAttribute('aria-expanded','true');start(intent(q));return highlighted?message.textContent:(lang()==='pt'?'Não consegui localizar, me fala o que você vê na tela?':message.textContent);},destroy(){halt();observer.disconnect();doc.removeEventListener('pointerover',onPoint);doc.removeEventListener('focusin',onPoint);doc.removeEventListener('click',onClick,true);style.remove();panel.remove();open.remove();}};
 }
 if(typeof module==='object'&&module.exports){module.exports={intent,install,TARGETS};return;}
 const installed=install(root.document,root);if(installed)root.zvxGuideRequest=installed.request;

@@ -32,7 +32,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
           if ((Get-FileHash retained.zip).Hash -ne 'a2523c846814810c77a711fd7b2c2d5b00235592a81e872754eb6d3f4665a404') { throw 'Unexpected candidate digest' }
           Expand-Archive retained.zip -DestinationPath candidate/dist
-      - name: Audit both original binaries without rebuilding
+      - name: Audit original binaries with user-local data and temp folders
         shell: pwsh
         run: |
           python -m pip install playwright==1.62.0

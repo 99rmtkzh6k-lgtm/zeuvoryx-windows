@@ -1,0 +1,106 @@
+/* REQ-044: consented profile, verified scan events, local help and optional local speech. */
+(function(root){
+'use strict';
+function scanSnapshot(state,now){
+ if(!state||typeof state!=='object'||!(now instanceof Date)||!Number.isFinite(now.getTime())||typeof state.running!=='boolean')return null;
+ const r=state.report;
+ if(!r||typeof r.scan_id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(r.scan_id))return null;
+ const finished=typeof r.finished==='string'&&Date.parse(r.finished)>946684800000&&Date.parse(r.finished)<=now.getTime()?r.finished:null;
+ const status=state.running?'running':r.cancelled===true?'cancelled':(typeof state.error==='string'&&state.error.length>0)||(typeof r.scan_error==='string'&&r.scan_error.length>0)?'failed':state.done===true&&finished?'completed':null;
+ if(!status)return null;
+ const integer=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+ const scan={id:r.scan_id,state:status,checkedAt:now.toISOString(),mode:['full','quick','custom'].includes(r.scan_mode)?r.scan_mode:'unknown'};
+ if(finished)scan.finishedAt=finished;
+ if(typeof r.partial==='boolean')scan.partial=r.partial;
+ const h=integer(r.heuristic_alerts);if(h!==null)scan.advisoryCount=h;
+ // Reported signature records, not files or unique infections.
+ // No count if a summary is absent, incomplete or contains inconsistent values.
+ if(Array.isArray(r.signature_reports)&&r.signature_reports.length>0&&r.signature_reports.length<=256){
+  const counts=r.signature_reports.map(x=>x?.evidence_315?.summary_usable===true?integer(x.evidence_315.signature_records):null);
+  if(counts.every(n=>n!==null)){const n=counts.reduce((a,b)=>a+b,0);if(integer(n)!==null)scan.clamDetectionCount=n;}
+ }
+ return {scan};
+}
+const COPY={
+ pt:{title:'ZEUVORYX · seu assistente',toggle:'Conversar',close:'Minimizar',name:'Como devo chamar você?',remember:'Lembrar meu nome neste Windows',use:'Continuar',yes:'Sou eu',change:'Trocar nome',forget:'Esquecer meu perfil',voice:'Voz local (quando disponível)',save:'Salvar preferências',q:'Pergunte sobre uma ferramenta',ask:'Perguntar',guide:'Mostrar onde fica',privacy:'Só nome e preferências são salvos quando você autoriza.',bad:'Informe um nome válido.',saved:'Perfil salvo neste usuário Windows.',unsaved:'Não consegui salvar o perfil. O assistente continua nesta sessão.',forgot:'Perfil removido.',unknown:'Estado da varredura indisponível.',idle:'Nenhuma varredura confirmada nesta sessão.',voicefail:'Voz local indisponível; continue pelo texto.',source:'Fonte',noanswer:'Use a ajuda visual para localizar a ferramenta.',status:'Eventos do scanner'},
+ en:{title:'ZEUVORYX Assistant',toggle:'Talk',close:'Minimize',name:'What should I call you?',remember:'Remember my name on this Windows account',use:'Continue',yes:'That is me',change:'Change name',forget:'Forget my profile',voice:'Local voice (when available)',save:'Save preferences',q:'Ask about a feature',ask:'Ask',guide:'Show me where',privacy:'Only name and preferences are saved with your consent.',bad:'Enter a valid name.',saved:'Profile saved for this Windows user.',unsaved:'Could not save the profile. Continuing for this session.',forgot:'Profile removed.',unknown:'Scan status unavailable.',idle:'No verified scan in this session.',voicefail:'Local voice unavailable; continue in text.',source:'Source',noanswer:'Use visual guidance to locate the feature.',status:'Scanner events'},
+ es:{title:'Asistente ZEUVORYX',toggle:'Conversar',close:'Minimizar',name:'¿Cómo debo llamarte?',remember:'Recordar mi nombre en esta cuenta de Windows',use:'Continuar',yes:'Soy yo',change:'Cambiar nombre',forget:'Olvidar mi perfil',voice:'Voz local (cuando esté disponible)',save:'Guardar preferencias',q:'Pregunta sobre una función',ask:'Preguntar',guide:'Mostrar ubicación',privacy:'Solo se guardan el nombre y las preferencias con tu permiso.',bad:'Introduce un nombre válido.',saved:'Perfil guardado para este usuario de Windows.',unsaved:'No se pudo guardar el perfil. Continuamos en esta sesión.',forgot:'Perfil eliminado.',unknown:'Estado del análisis no disponible.',idle:'No hay análisis confirmado en esta sesión.',voicefail:'Voz local no disponible; continúa por texto.',source:'Fuente',noanswer:'Usa la guía visual para encontrar la función.',status:'Eventos del escáner'}
+};
+function install(doc,win,core,articles){
+ if(!core||doc.getElementById('zCompanion'))return null;
+ const header=doc.querySelector('main header');if(!header)return null;
+ const lang=()=>String(doc.documentElement.lang||'pt').split('-')[0].toLowerCase();
+ const tr=()=>COPY[lang()]||COPY.pt;
+ const E=(tag,id,txt)=>{const n=doc.createElement(tag);if(id)n.id=id;if(txt)n.textContent=txt;return n};
+ const B=(id)=>{const n=E('button',id);n.type='button';return n};
+ const card=E('div','zCompanion');card.className='card';
+ const style=E('style','zCompanionCSS');style.textContent='#zCompanion{margin:10px 0;padding:10px;overflow-wrap:anywhere}#zCompanionTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#zCompanionTop h2{margin:0;flex:1;font-size:1rem}#zCompanionFace{width:44px;height:42px;box-sizing:border-box;border:2px solid #5088ad;border-radius:13px;background:#182b40;display:grid;place-items:center;position:relative;flex:none}#zCompanionFace::before{content:"";width:24px;height:7px;background:linear-gradient(to right,#6ce4e0 0 30%,transparent 30% 70%,#6ce4e0 70%);border-radius:6px}#zCompanionFace::after{content:"";position:absolute;width:12px;height:3px;bottom:7px;background:#6ce4e0;border-radius:4px}#zCompanionFace.speaking::after{animation:zCompanionSpeak .28s alternate infinite}@keyframes zCompanionSpeak{to{height:7px}}@media(prefers-reduced-motion:reduce){#zCompanionFace.speaking::after{animation:none}}#zCompanionDetails[hidden],#zCompanionIdentity[hidden],#zCompanionConfirm[hidden]{display:none!important}#zCompanionDetails input[type=text],#zCompanionDetails input[type=search]{max-width:100%;min-width:140px}#zCompanionDetails .zCompanionRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}#zCompanionEvents{max-height:110px;overflow:auto;margin:4px 0;padding-left:1.25rem}#zCompanionDetails label{margin:5px 0;display:block}';
+ doc.head.append(style);
+ const top=E('div','zCompanionTop'),face=E('div','zCompanionFace');face.setAttribute('aria-hidden','true');
+ const title=E('h2','zCompanionTitle'),toggle=B('zCompanionToggle');toggle.setAttribute('aria-controls','zCompanionDetails');
+ const greeting=E('p','zCompanionGreeting');greeting.setAttribute('role','status');
+ const scanStatus=E('p','zCompanionStatus');scanStatus.setAttribute('role','status');
+ const details=E('div','zCompanionDetails'),identity=E('div','zCompanionIdentity'),confirm=E('div','zCompanionConfirm');details.hidden=true;
+ const row=()=>{const n=E('div');n.className='zCompanionRow';return n};
+ const name=E('input','zCompanionName');name.type='text';name.maxLength=50;name.autocomplete='off';
+ const nameLabel=E('label','zCompanionNameLabel');nameLabel.htmlFor=name.id;
+ const remember=E('input','zCompanionRemember');remember.type='checkbox';
+ const rLabel=E('label','zCompanionRememberLabel'),rText=E('span');rLabel.append(remember,rText);
+ const use=B('zCompanionUse'),yes=B('zCompanionYes'),change=B('zCompanionChange'),forget=B('zCompanionForget');
+ const pState=E('p','zCompanionProfileStatus');pState.setAttribute('role','status');
+ const v=E('input','zCompanionVoice');v.type='checkbox';const vLabel=E('label'),vText=E('span');vLabel.append(v,vText);
+ const voiceState=E('p','zCompanionVoiceState');voiceState.setAttribute('role','status');
+ const save=B('zCompanionSave'),privacy=E('p','zCompanionPrivacy');
+ const form=E('form','zCompanionForm'),q=E('input','zCompanionQuestion');q.type='search';q.maxLength=240;q.autocomplete='off';
+ const qLabel=E('label','zCompanionQuestionLabel');qLabel.htmlFor=q.id;
+ const ask=B('zCompanionAsk');ask.type='submit';const guide=B('zCompanionGuide'),answer=E('p','zCompanionAnswer');answer.setAttribute('role','status');
+ const source=E('p','zCompanionSource'),eventTitle=E('h3','zCompanionEventTitle'),events=E('ul','zCompanionEvents');
+ let prof=core.profile({}),confirmed=false,persisted=false,busy=false,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='';
+ function voice(text){
+  if(!v.checked||!text||typeof win.speechSynthesis==='undefined'||typeof win.SpeechSynthesisUtterance!=='function')return;
+  const now=Date.now();if(now-lastVoice<2500||win.speechSynthesis.speaking||win.speechSynthesis.pending)return;
+  try {const local=win.speechSynthesis.getVoices().find(x=>x.localService===true&&x.lang.toLowerCase().split('-')[0]===lang());if(!local){voiceState.textContent=tr().voicefail;return}
+   const u=new win.SpeechSynthesisUtterance(lang()==='pt'?text.replace(/ZEUVORYX/g,'Zeuvórix'):text);u.voice=local;u.lang=local.lang;
+   const ticket=++speakTicket,finish=()=>{if(ticket===speakTicket){face.classList.remove('speaking');ownUtterance=null}};
+   u.onstart=()=>{if(ticket===speakTicket&&v.checked)face.classList.add('speaking')};u.onend=finish;u.onerror=()=>{finish();voiceState.textContent=tr().voicefail};
+   lastVoice=now;ownUtterance=u;win.speechSynthesis.speak(u);
+  }catch{face.classList.remove('speaking');voiceState.textContent=tr().voicefail}
+ }
+ function stopVoice(){if(ownUtterance){try{win.speechSynthesis.cancel()}catch{}ownUtterance=null}speakTicket++;face.classList.remove('speaking')}
+ function paintWelcome(say=false){const w=core.welcome(prof,lang(),new Date(),confirmed);greeting.textContent=w.text;identity.hidden=!!prof.name;confirm.hidden=!prof.name||confirmed;forget.hidden=!prof.name;save.hidden=!persisted||!confirmed||prof.name!==storedName;if(say)voice(w.text)}
+ function translate(){const t=tr();title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
+ function open(){details.hidden=!details.hidden;translate()}
+ async function persist(){if(busy)return;busy=true;try{const saved=await win.zvxAssistantProfileSave({name:prof.name,voice:v.checked,reminders:prof.reminders});prof=core.profile(saved);persisted=true;storedName=prof.name;pState.textContent=tr().saved}catch{pState.textContent=tr().unsaved}finally{busy=false;paintWelcome()}}
+ async function enter(){if(busy)return;const p=core.profile({name:name.value,voice:v.checked,reminders:true});if(!p.name){pState.textContent=tr().bad;return}prof=p;confirmed=true;name.value='';pState.textContent='';if(remember.checked)await persist();paintWelcome(true)}
+ function renderEvents(){events.replaceChildren(...history.map(e=>E('li',null,e.text)))}
+ function observe(raw){
+  const now=new Date(),s=scanSnapshot(raw,now);
+  if(!s){if(raw&&typeof raw.running==='boolean'&&!raw.running&&!raw.done&&!raw.error&&!lastSnapshot)scanStatus.textContent=tr().idle;return;}
+  lastSnapshot=s;
+  let a=core.alerts(s,lang(),now,seen,prof);if(seen.size>512){seen=new Set([...seen].slice(-256))}
+  if(!a.length)return;
+  history=[...a,...history].slice(0,5);renderEvents();scanStatus.textContent=a[0].text;voice(a[0].text);
+ }
+ // The host invokes only after a successful native getScanState response.
+ win.zvxAssistantObserve=observe;
+ top.append(face,title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes,change);
+ const settings=row();settings.append(vLabel,save,forget);
+ const qr=row();qr.append(q,ask,guide);form.append(qLabel,qr);
+ details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);
+ card.append(top,greeting,scanStatus,details);header.after(card);
+ toggle.onclick=open;use.onclick=enter;name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});
+ yes.onclick=()=>{confirmed=true;v.checked=prof.voice;paintWelcome(true)};
+ change.onclick=()=>{name.value='';if(persisted){pState.textContent=tr().privacy;remember.checked=false}prof=core.profile({});confirmed=false;paintWelcome();name.focus()};
+ forget.onclick=async()=>{if(busy)return;busy=true;try{if(persisted){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed')}prof=core.profile({});confirmed=false;persisted=false;storedName='';v.checked=false;stopVoice();pState.textContent=tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().unsaved}finally{busy=false}};
+ v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
+ save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
+ form.onsubmit=e=>{e.preventDefault();lastQuestion=q.value.trim();const items=articles[lang()]||articles['pt']||[];const a=core.answer(lastQuestion,lang(),items);answer.textContent=a.text;source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)};
+ guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
+ const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
+ // No profile voice is activated until a person confirms identity.
+ Promise.resolve().then(()=>win.zvxAssistantProfileLoad()).then(raw=>{if(confirmed||prof.name)return;prof=core.profile(raw);persisted=!!prof.name;storedName=prof.name;remember.checked=persisted;if(prof.name){details.hidden=false;translate()}paintWelcome()}).catch(()=>{pState.textContent=tr().unsaved});
+ return {observe};
+}
+if(typeof module==='object'&&module.exports){module.exports={scanSnapshot,install};return}
+install(root.document,root,root.ZvxCompanionCore,root.ZvxCompanionHelp||{});
+})(typeof window==='object'?window:globalThis);

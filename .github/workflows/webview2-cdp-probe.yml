@@ -13,6 +13,9 @@ jobs:
       GOARCH: amd64
       CGO_ENABLED: '0'
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
@@ -100,8 +103,8 @@ jobs:
           for item in (a,b):
               d=item.get("native_dom",{})
               assert d.get("ready")=="complete" and d.get("unique")==1 and d.get("cls")=="guide" and d.get("color")=="rgb(0, 128, 0)" and d.get("visible") is True and d.get("width",0)>0 and d.get("height",0)>0 and d.get("clicks")==0,"Native DOM control failed"
-          assert a["direct"] or b["direct"],"Neither configuration exposed a usable CDP endpoint; native DOM evidence is diagnostic only"
+          assert a["direct"] and a["list"] and b["direct"] and b["list"],"Neither configuration exposed a usable CDP endpoint; native DOM evidence is diagnostic only"
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
-          python probe.py
+          python "$env:GITHUB_WORKSPACE\assistant_lab\run_webview_audit.py" probe.py
           if ($LASTEXITCODE -ne 0) { throw 'Isolated diagnostic failed' }

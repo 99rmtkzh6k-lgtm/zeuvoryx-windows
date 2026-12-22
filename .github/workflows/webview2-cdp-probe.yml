@@ -59,8 +59,7 @@ jobs:
           from pathlib import Path
           direct=urllib.request.build_opener(urllib.request.ProxyHandler({}))
           def probe(name,extra):
-              with socket.socket() as check:
-                  check.bind(("127.0.0.1",0)); port=check.getsockname()[1]
+              port=0
               with tempfile.TemporaryDirectory(prefix="zvx-probe-",ignore_cleanup_errors=True) as profile:
                   env=os.environ.copy()
                   env["WEBVIEW2_USER_DATA_FOLDER"]=profile
@@ -71,8 +70,18 @@ jobs:
                   with log.open("w") as f:
                       proc=subprocess.Popen([str(Path("probe.exe").resolve())],env=env,stdout=f,stderr=subprocess.STDOUT)
                       try:
-                          deadline=time.monotonic()+17
+                          deadline=time.monotonic()+15
                           while time.monotonic()<deadline and proc.poll() is None:
+                              if not port:
+                                  for file in Path(profile).rglob("DevToolsActivePort"):
+                                      try:
+                                          port=int(file.read_text().splitlines()[0])
+                                          print("ACTIVE_PORT",port,flush=True)
+                                          break
+                                      except (OSError,ValueError,IndexError): pass
+                                  if not port:
+                                      time.sleep(.4)
+                                      continue
                               try:
                                   with socket.create_connection(("127.0.0.1",port),timeout=.5): result["tcp"]=True
                               except OSError as e: result["errors"]["tcp"]=str(e)
@@ -86,11 +95,12 @@ jobs:
                                       except Exception as e: result["errors"][key]=str(e)
                                   if result["direct"] or result["list"]: break
                               time.sleep(.4)
-                          script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port={port}*' }}; Write-Output @($c).Count"
+                          script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port=*' }}; Write-Output @($c).Count; netstat -ano -p tcp | Select-String 'LISTENING' | Where-Object {{ [int](($_.Line.Trim() -split '\\s+')[-1]) -in $c.ProcessId }} | ForEach-Object Line"
                           result["runtime_processes_with_flag"]=subprocess.run(["pwsh","-NoProfile","-Command",script],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8).stdout.strip()
                       finally:
                           try: proc.wait(timeout=8)
                           except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=5)
+                  result["profile_created"]=bool(list(Path(profile).iterdir()))
                   result["ui_ready"]="PROBE_UI_READY" in log.read_text(errors="replace")
                   result["native_log"]=log.read_text(errors="replace")[:2000]
                   for line in result["native_log"].splitlines():

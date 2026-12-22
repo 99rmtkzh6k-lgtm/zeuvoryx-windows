@@ -35,6 +35,40 @@ def wait_cdp(proc, port):
         time.sleep(0.5)
     raise AssertionError("Actual WebView2 loopback debugging endpoint not observed")
 
+
+def collect_native_diagnostics(proc, port, profile, mode):
+    """Best-effort failure evidence; never replace the original assertion."""
+    try:
+        script = r"""
+$ErrorActionPreference = 'Stop'
+$root = [int]$env:ZVX_DIAG_PID
+$port = [int]$env:ZVX_DIAG_PORT
+$all = @(Get-CimInstance Win32_Process)
+$ids = @($root)
+do {
+    $old = $ids.Count
+    $ids = @($ids + @($all | Where-Object { $_.ParentProcessId -in $ids } | ForEach-Object ProcessId) | Sort-Object -Unique)
+} while ($ids.Count -gt $old)
+$processes = @($all | Where-Object { $_.ProcessId -in $ids } | ForEach-Object {
+    $flags = @([regex]::Matches([string]$_.CommandLine, '--remote-debugging-(?:port|address)=[^\s"]+') | ForEach-Object Value)
+    [pscustomobject]@{pid=$_.ProcessId; parent=$_.ParentProcessId; name=$_.Name; executable=$_.ExecutablePath; debugging_flags=$flags}
+})
+$listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -eq $port -or $_.OwningProcess -in $ids } | Select-Object LocalAddress,LocalPort,OwningProcess)
+[pscustomobject]@{processes=$processes; listeners=$listeners; collector_elevated=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)} | ConvertTo-Json -Depth 6
+"""
+        env = os.environ.copy()
+        env.update(ZVX_DIAG_PID=str(proc.pid), ZVX_DIAG_PORT=str(port))
+        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                                env=env, capture_output=True, text=True, timeout=20)
+        evidence = {"pid": proc.pid, "requested_port": port, "profile": str(profile),
+                    "exit_code": proc.poll(), "collector_exit": result.returncode,
+                    "active_port_files": [str(p.relative_to(profile)) for p in Path(profile).rglob("DevToolsActivePort")]}
+        if result.returncode == 0:
+            evidence["windows"] = json.loads(result.stdout)
+        (EVIDENCE / (mode + "-diagnostics.json")).write_text(json.dumps(evidence, indent=2), encoding="utf-8")
+    except Exception as exc:
+        print("NATIVE_DIAGNOSTIC_ERROR", type(exc).__name__, flush=True)
+
 def close_process(proc):
     if proc.poll() is not None:
         return
@@ -180,6 +214,9 @@ def run(mode, executable, selector, audit):
                     except Exception: pass
                     raise
             assert proc.poll() is None,"Native application exited during audit"
+        except Exception:
+            collect_native_diagnostics(proc, port, profile, mode)
+            raise
         finally:
             close_process(proc)
         # Chromium subprocesses may retain the isolated profile for a moment.

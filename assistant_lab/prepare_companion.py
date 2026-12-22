@@ -33,6 +33,8 @@ def integrate_go(go):
     # Three fixed profile-only methods under current Windows user. No scanner or system actions.
     a='if !bind("getScanState", func() map[string]any {'
     b='''companionProfileDisk := companionDefaultStore()
+    companionMetrics := &pSampler{}
+    if !bind("zvxAssistantSystemMetrics", companionMetrics.sample) { return }
     if !bind("zvxAssistantProfileLoad", companionProfileDisk.load) { return }
     if !bind("zvxAssistantProfileSave", companionProfileDisk.save) { return }
     if !bind("zvxAssistantProfileForget", companionProfileDisk.forget) { return }

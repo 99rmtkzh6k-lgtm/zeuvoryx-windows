@@ -1,3 +1,7 @@
+## Incremento de viabilidade gratuita — 22/12/2026
+
+Leia [IA_LOCAL_WINDOWS.md](IA_LOCAL_WINDOWS.md). O workflow de ensaio isolado `assistant-local-windows.yml` passou no [run 51057643596](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51057643596): inferência local gerativa real com Qwen3/llama.cpp em Windows Server 2025 x64, 20/20 testes de contrato, 804,6 MiB pico e resposta curta em 708 ms. O Defender residente estava desativado no runner e somente vozes en-US estavam instaladas; não houve mudança de configuração. Sem API paga ou modelo integrado ao ZEUVORYX; Windows físico, pt-BR e coexistência com scanner/Defender ativo ainda pendentes. 3.0.26 continua alvo, não candidato compilado. 
+
 # ZEUVORYX — Assistente inteligente, incremento 01 (LAB isolado)
 **22/12/2026 · REQ-044 · base 3.0.25 LAB · 3.0.26 é apenas alvo de integração, não versão compilada.**
 

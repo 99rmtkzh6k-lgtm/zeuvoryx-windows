@@ -37,8 +37,8 @@ def launch(executable, env, stdout=None):
     def sid(authority, *parts):
         return c.create_string_buffer(bytes([1,len(parts)])+authority.to_bytes(6,"big")+
                                       b"".join(n.to_bytes(4,"little") for n in parts))
-    admins, medium = sid(5,32,544), sid(16,8192)
-    deny, label = Label(c.addressof(admins),0), Label(c.addressof(medium),32)
+    medium = sid(16,8192)
+    label = Label(c.addressof(medium),32)
     def integrity(token):
         buf, size = c.create_string_buffer(256), D()
         call(adv.GetTokenInformation,[H,D,P,D,P],token,25,buf,len(buf),c.byref(size))
@@ -52,22 +52,9 @@ def launch(executable, env, stdout=None):
             return subprocess.Popen([str(script)],cwd=script.parent,env=env,stdout=stdout,stderr=subprocess.STDOUT if stdout else None)
         if level < 8192:
             raise RuntimeError("Refusing to raise host integrity")
-        # Disable maximum privileges and make local Administrators deny-only.
-        call(adv.CreateRestrictedToken,[H,D,D,P,D,P,D,P,P],source,1,1,
-             c.byref(deny),0,None,0,None,c.byref(child))
-        # The runner's default object ACL can be Administrators-only. Use
-        # the runner user and SYSTEM for new objects in this child only.
-        user, needed = c.create_string_buffer(512), D()
-        call(adv.GetTokenInformation,[H,D,P,D,P],child,1,user,len(user),c.byref(needed))
-        owner = P(Label.from_buffer(user).sid)
-        system = sid(5,18)
-        acl = c.create_string_buffer(512)
-        call(adv.InitializeAcl,[P,D,D],acl,len(acl),2)
-        for trustee in (owner,c.addressof(system)):
-            call(adv.AddAccessAllowedAce,[P,D,D,P],acl,2,0x10000000,trustee)
-        default_acl = P(c.addressof(acl))
-        for kind, value in ((4,owner),(6,default_acl)):
-            call(adv.SetTokenInformation,[H,D,P,D],child,kind,c.byref(value),c.sizeof(P))
+        # Ask Windows for its standard limited-user token (LUA_TOKEN).
+        call(adv.CreateRestrictedToken,[H,D,D,P,D,P,D,P,P],source,4,0,
+             None,0,None,0,None,c.byref(child))
         call(adv.SetTokenInformation,[H,D,P,D],child,25,c.byref(label),
              c.sizeof(label)+len(medium)-1)
         if integrity(child) != 8192:

@@ -28,7 +28,7 @@ function cycle(d){const m=info().game;let i=gameIndex>=0?gameIndex:m?catalog.fin
 function transcript(consoleOnly){const e=station(),g=info(),f=g.game&&facts[g.game.id],l=T.lang;let title,sub,story,url,id;
 if(!consoleOnly&&f){title=g.game.title;sub=f.year+" · "+f.developer;story=f.curiosity[l]+(f.salesVerified?"":" "+t("Sem número de vendas confirmado."));url=f.source;id=g.game.id}
 else if(e.pc){title=e.console;sub=e.year;story={pt:"Esta estação representa os computadores pessoais da época do jogo selecionado.",en:"This station represents personal computers from the selected game's era.",es:"Esta estación representa los ordenadores de la época del juego seleccionado."}[l];url=f?.source;id=null}
-else{let h=history[e.year],tr=window.ZEUVORYX_HISTORY_TRANSLATIONS[l]?.[e.year]||h;title=e.year+" · "+e.console;sub=tr.subtitle;story=tr.story;url=h.source;id="orion-"+e.year}
+else{let h=history[e.year],tr=window.ZEUVORYX_HISTORY_TRANSLATIONS[l]?.[e.year]||h;title=e.year+" · "+e.console;sub=tr.subtitle;story=tr.story;url=h.source;id="classics-"+e.year}
 $("historyTitle").textContent=title;$("historySubtitle").textContent=sub;$("historyText").textContent=story;let a=$("historySource");a.textContent=t("Fonte histórica");a.href=url||"#";a.hidden=!url;return {id,text:title+". "+sub+". "+story}}
 function status(active,msg){speaking=active;$("robotGuide").classList.toggle("speaking",active);$("robotGuide").setAttribute("aria-pressed",String(active));$("stopSpeech").hidden=!active;$("speechStatus").textContent=msg||t("Toque no robô para conversar.")}
 function stop(render=true){generation++;audio.pause();try{audio.currentTime=0}catch{}if("speechSynthesis"in window)speechSynthesis.cancel();status(false);if(render)renderTV()}

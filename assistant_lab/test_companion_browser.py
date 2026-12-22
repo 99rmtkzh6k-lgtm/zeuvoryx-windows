@@ -20,6 +20,8 @@ window.zvxAssistantProfileForget=async()=>{window.testProfile={name:'',voice:fal
     page.goto(Path("assistant_lab/generated-companion-fixture.html").resolve().as_uri())
     greeting=page.locator("#zCompanionGreeting")
     expect(greeting).to_contain_text("Meu nome é ZEUVORYX")
+    expect(page.locator("#zCompanionPortrait")).to_be_visible()
+    page.wait_for_function("document.getElementById('zCompanionPortrait').naturalWidth>0")
     page.locator("#zCompanionToggle").click()
     page.locator("#zCompanionName").fill("Leonardo")
     page.locator("#zCompanionRemember").check()
@@ -51,5 +53,14 @@ window.zvxAssistantProfileForget=async()=>{window.testProfile={name:'',voice:fal
     assert page.evaluate("window.testProfile.name")==""
     assert not remote,remote
     assert not errors,errors
-    print("PASS: consent, profile save/forget stubs, FAQ, guide, real-schema events, privacy and no HTTP")
+    print("PASS: original robot asset, consent, profile save/forget stubs, FAQ, guide, real-schema events, privacy and no HTTP")
+    # Room uses existing original rig, separate process in product: check display identity only.
+    page.goto(Path("lab/nova-sala/index.html").resolve().as_uri())
+    expect(page.locator(".robot-name")).to_contain_text("ZEUVORYX")
+    for locale in ("en","es","pt"):
+        page.locator("#languageSelect").select_option(locale)
+        expect(page.locator(".robot-name")).to_contain_text("ZEUVORYX")
+    expect(page.locator(".guide-live strong")).to_have_text("ZEUVORYX")
+    assert not errors,errors
+    print("PASS: same ZEUVORYX identity in Classics PT/EN/ES; no media playback exercised")
     browser.close()

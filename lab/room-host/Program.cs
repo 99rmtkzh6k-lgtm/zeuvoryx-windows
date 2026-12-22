@@ -17,14 +17,14 @@ internal sealed class RoomWindow : Window
     private bool closed;
     internal RoomWindow()
     {
-        Title="ZEUVORYX Classics / Olympus — Sala 04 LAB";
+        Title="ZEUVORYX Classics — Sala 04 LAB";
         Width=1380;Height=900;MinWidth=700;MinHeight=550;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         var panel=new DockPanel();var bar=new StackPanel();bar.Children.Add(status);bar.Children.Add(fallback);DockPanel.SetDock(bar,Dock.Top);panel.Children.Add(bar);panel.Children.Add(browser);Content=panel;
         Loaded+=InitializeRoom;
         fallback.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(Path.Combine(root,"index.html")){UseShellExecute=true});}catch(Exception ex){status.Text="Falha: "+ex.Message;}};
         Closed+=(_,_)=>{closed=true;browser.Dispose();};
     }
-    private static bool IsLocal(string text)=>Uri.TryCreate(text,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host==Origin&&uri.IsDefaultPort&&uri.AbsolutePath=="/index.html";
+    private static bool IsLocal(string text)=>Uri.TryCreate(text,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host==Origin&&uri.IsDefaultPort&&(uri.AbsolutePath=="/index.html"||uri.AbsolutePath=="/gallery/index.html");
     private void OpenExternal(string address,bool userInitiated)
     {
         if(!userInitiated||!Uri.TryCreate(address,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!string.IsNullOrEmpty(uri.UserInfo)||uri.Host==Origin)return;
@@ -49,7 +49,17 @@ internal sealed class RoomWindow : Window
             core.NavigationStarting+=(_,a)=>{if(!IsLocal(a.Uri)){a.Cancel=true;OpenExternal(a.Uri,a.IsUserInitiated);}};
             core.NewWindowRequested+=(_,a)=>{a.Handled=true;OpenExternal(a.Uri,a.IsUserInitiated);};
             core.PermissionRequested+=(_,a)=>a.State=CoreWebView2PermissionState.Deny;
-            core.DownloadStarting+=(_,a)=>{a.Cancel=true;a.Handled=true;};
+            core.DownloadStarting+=(_,a)=>{
+                // Only the bundled original JPEGs may be saved from the local gallery.
+                var source=core.Source;
+                var address=a.DownloadOperation.Uri;
+                bool approved=Uri.TryCreate(source,UriKind.Absolute,out var page)&&page.Host==Origin&&page.Scheme=="https"&&page.AbsolutePath=="/gallery/index.html"&&
+                    Uri.TryCreate(address,UriKind.Absolute,out var picture)&&picture.Host==Origin&&picture.Scheme=="https"&&picture.IsDefaultPort&&
+                    System.Text.RegularExpressions.Regex.IsMatch(picture.AbsolutePath,@"^/gallery/art/[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*\.jpg$")&&
+                    File.Exists(Path.Combine(root,"gallery","art",Path.GetFileName(picture.AbsolutePath)));
+                if(!approved){a.Cancel=true;a.Handled=true;}
+                // For approved local art retain WebView2's own download UI.
+            };
             core.NavigationCompleted+=(_,a)=>{if(closed)return;status.Visibility=a.IsSuccess?Visibility.Collapsed:Visibility.Visible;if(!a.IsSuccess)status.Text="Página local indisponível: "+a.WebErrorStatus;};
             browser.Source=Entry;
         }

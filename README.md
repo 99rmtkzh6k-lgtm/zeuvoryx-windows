@@ -10,6 +10,17 @@ Scanner complementar de segurança sob demanda, de baixo custo planejado. Não s
 
 O Windows pode mostrar uma tela azul antes de abrir. Baixe somente pelo GitHub oficial do ZEUVORYX. Confira a versão e o código SHA-256 publicado junto ao arquivo. Se aparecer um aviso, leia Mais informações para conferir o aplicativo. Se não reconhecer a origem, ou se o Windows indicar uma ameaça, não abra. Mantenha a proteção do Windows ligada.
 
+### Antes de baixar: reconheça o aviso do Windows
+
+| Ilustração textual do aviso (não é uma janela real) |
+| --- |
+| **O Windows protegeu o seu PC** |
+| O Windows impediu a execução de um aplicativo desconhecido. |
+| → **Mais informações** — confira o nome e a procedência do aplicativo. |
+| Em algumas versões aparece a opção **Executar mesmo assim**. Não use essa opção se não tiver verificado a autenticidade do arquivo ou se houver alerta de ameaça. |
+
+O aviso pode variar conforme a versão do Windows. Mantenha o Defender ligado.
+
 Esta é uma versão LAB de teste, não uma versão comercial assinada. [Downloads de teste e resultados](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions).
 
 Produto de autogestão. Sem suporte por telefone ou WhatsApp. O assistente Zeus ensina a usar. Seus direitos legais permanecem preservados.

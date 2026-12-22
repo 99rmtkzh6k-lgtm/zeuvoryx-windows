@@ -32,3 +32,12 @@ test('ClamAV signature records require usable summaries; no file counts or test 
  a.report.signature_reports.push({evidence_315:{summary_usable:false,signature_records:60}});
  assert.equal(scanSnapshot(a,t).scan.clamDetectionCount,undefined);
 });
+
+const {answerWithGuide}=require('./companion.js');
+const core=require('./core.cjs');
+function support(q){const calls=[];const a=answerWithGuide(q,'pt',core,[],x=>{calls.push(x);return 'Controle destacado';});return {a,calls};}
+test('Maria: answer requests guide immediately',()=>{const {a,calls}=support('Onde é a varredura?');assert.deepEqual(calls,['varredura rápida']);assert.match(a.text,/Controle destacado/);});
+test('Sonic routes to Classics without invented alternatives',()=>{const {a,calls}=support('Meu vídeo do Sonic quebrou');assert.deepEqual(calls,['sala de jogos']);assert.match(a.text,/não consigo buscar/);});
+test('Windows warning distinct from system crash',()=>{assert.match(support('O Windows protegeu o seu PC').a.text,/SHA-256/);const {a,calls}=support('Apareceu tela azul, é vírus?');assert.match(a.text,/não comprova vírus/);assert.doesNotMatch(a.text,/Executar mesmo assim/i);assert.deepEqual(calls,[]);});
+test('offline scan has qualified answer and guide',()=>{const {a,calls}=support('Como faço varredura sem internet?');assert.match(a.text,/arquivos locais/);assert.deepEqual(calls,['varredura rápida']);});
+test('destructive request only routes to review',()=>{const {a,calls}=support('Exclui tudo que está com vírus!');assert.match(a.text,/Não vou apagar/);assert.deepEqual(calls,['alertas']);});

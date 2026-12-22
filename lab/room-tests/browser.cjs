@@ -2,7 +2,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
 (async()=>{const browser=await chromium.launch({headless:true});try{
 const page=await browser.newPage({locale:"pt-BR",viewport:{width:1440,height:900}}),errors=[];
 page.on("pageerror",e=>errors.push(e.message));
-await page.addInitScript(()=>{let uttered="";Object.defineProperty(window,"speechSynthesis",{value:{getVoices:()=>[{name:"Microsoft Maria",lang:"pt-BR"},{name:"Microsoft Jenny",lang:"en-US"},{name:"Microsoft Dalia",lang:"es-MX"}],cancel(){uttered=""},speak(u){uttered=u.text;window.__qaSpoken=u.text}}});});
+await page.addInitScript(()=>{let uttered="";Object.defineProperty(window,"SpeechSynthesisUtterance",{value:class {constructor(text){this.text=text}}});Object.defineProperty(window,"speechSynthesis",{value:{getVoices:()=>[{name:"Microsoft Maria",lang:"pt-BR"},{name:"Microsoft Jenny",lang:"en-US"},{name:"Microsoft Dalia",lang:"es-MX"}],cancel(){uttered=""},speak(u){uttered=u.text;window.__qaSpoken=u.text}}});});
 await page.route("https://**/*",r=>r.fulfill({status:200,contentType:"text/html",body:"<!doctype html><p>Offline iframe fixture</p>"}));
 await page.goto(pathToFileURL(path.resolve(__dirname,"../nova-sala/index.html")).href);
 assert.equal(await page.locator("#resultCount").textContent(),"1–12 de 100 jogos");

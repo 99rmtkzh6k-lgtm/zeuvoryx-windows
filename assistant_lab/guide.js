@@ -72,6 +72,7 @@ function install(doc,win){
  function clear(){if(highlighted)highlighted.classList.remove('zGuideTarget');highlighted=null;currentStage=null;lastCorrect=null;}
  function halt(){active=null;clear();lastWrong=0;if(spoken){try{win.speechSynthesis.cancel()}catch{}spoken=false;}}
  function position(target){const items=[...nav.querySelectorAll('button')].filter(see),ix=items.indexOf(target);if(ix<0)return t().above('?');const r=nav.getBoundingClientRect(),m=main.getBoundingClientRect();return r.right<=m.left+8?t().left(ix+1):r.left>=m.right-8?t().right(ix+1):t().above(ix+1);}
+ function screenPosition(r,w,h){const x=(r.left+r.right)/2/w,y=(r.top+r.bottom)/2/h;return (x<1/3?'lado esquerdo':x>2/3?'lado direito':'no centro')+', '+(y<1/3?'em cima':y>2/3?'embaixo':'na altura do meio');}
  function mark(node,stage){if(highlighted!==node){clear();highlighted=node;highlighted.classList.add('zGuideTarget');const r=node.getBoundingClientRect();if(r.top<0||r.bottom>win.innerHeight||r.left<0||r.right>win.innerWidth)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});}currentStage=stage;}
  function render(){
   if(!active)return;
@@ -87,7 +88,7 @@ function install(doc,win){
   mark(goal,'target');
   const name=labelFor(goal)||t()[active];
   if(goal.disabled||goal.getAttribute('aria-disabled')==='true'){say(t().disabled(name));return;}
-  if(nav.contains(goal))say(t().menu(position(goal),name));else say(t().target(name));
+  if(nav.contains(goal))say(t().menu(position(goal),name));else say(lang()==='pt'?'O botão “'+name+'” fica '+screenPosition(goal.getBoundingClientRect(),win.innerWidth,win.innerHeight)+'. Passa o mouse em cima do contorno verde e clica no botão.':t().target(name));
  }
  function start(id){
   halt();lastText='';

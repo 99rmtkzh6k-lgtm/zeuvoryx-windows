@@ -1,0 +1,99 @@
+name: ZEUVORYX lightweight WebView2 loopback diagnostic
+on:
+  push:
+    branches: [lab-webview2-cdp-probe-326]
+    paths: ['.github/workflows/webview2-cdp-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    env:
+      GOARCH: amd64
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build tiny standalone control, not ZEUVORYX
+        shell: pwsh
+        run: |
+          $d=Join-Path $env:RUNNER_TEMP 'zvx-cdp-probe'
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Set-Location $d
+          go mod init zvx-cdp-probe
+          go get github.com/jchv/go-webview2@v0.0.0-20260205173254-56598839c808
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency setup failed' }
+          @'
+          package main
+          import("fmt";"runtime";"time";webview "github.com/jchv/go-webview2")
+          func main(){
+            runtime.LockOSThread()
+            w:=webview.NewWithOptions(webview.WebViewOptions{Debug:false,AutoFocus:true,WindowOptions:webview.WindowOptions{Title:"Local WebView2 probe",Width:640,Height:400}})
+            if w==nil{panic("WebView2 init failed")}
+            defer w.Destroy()
+            w.Bind("probeReady",func(){fmt.Println("PROBE_UI_READY")})
+            w.SetHtml("<html><body><h1>Local probe</h1><script>window.probeReady()</script></body></html>")
+            time.AfterFunc(23*time.Second,func(){w.Terminate()})
+            w.Run()
+          }
+          '@ | Set-Content -Encoding utf8 main.go
+          go build -trimpath -o probe.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Minimal probe build failed' }
+      - name: Compare exact flags and minimal flags with direct and default HTTP
+        shell: pwsh
+        run: |
+          Set-Location (Join-Path $env:RUNNER_TEMP 'zvx-cdp-probe')
+          @'
+          import json,os,socket,subprocess,tempfile,time,urllib.request
+          from pathlib import Path
+          direct=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          def probe(name,extra):
+              with socket.socket() as check:
+                  check.bind(("127.0.0.1",0)); port=check.getsockname()[1]
+              with tempfile.TemporaryDirectory(prefix="zvx-probe-",ignore_cleanup_errors=True) as profile:
+                  env=os.environ.copy()
+                  env["WEBVIEW2_USER_DATA_FOLDER"]=profile
+                  env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]=extra+f"--remote-debugging-port={port}"
+                  print("PROBE_CONFIG",name,port,flush=True)
+                  log=Path(name+".log")
+                  result={"tcp":False,"default":False,"direct":False,"list":False,"errors":{}}
+                  with log.open("w") as f:
+                      proc=subprocess.Popen([str(Path("probe.exe").resolve())],env=env,stdout=f,stderr=subprocess.STDOUT)
+                      try:
+                          deadline=time.monotonic()+17
+                          while time.monotonic()<deadline and proc.poll() is None:
+                              try:
+                                  with socket.create_connection(("127.0.0.1",port),timeout=.5): result["tcp"]=True
+                              except OSError as e: result["errors"]["tcp"]=str(e)
+                              if result["tcp"]:
+                                  for key,opener,path in [("default",urllib.request.urlopen,"/json/version"),("direct",direct.open,"/json/version"),("list",direct.open,"/json/list")]:
+                                      try:
+                                          with opener(f"http://127.0.0.1:{port}"+path,timeout=1) as r:
+                                              data=json.load(r)
+                                              result[key]=bool(data.get("webSocketDebuggerUrl")) if isinstance(data,dict) else bool(data)
+                                              result[key+"_keys"]=list(data.keys()) if isinstance(data,dict) else len(data)
+                                      except Exception as e: result["errors"][key]=str(e)
+                                  if result["direct"] or result["list"]: break
+                              time.sleep(.4)
+                          script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port={port}*' }}; Write-Output @($c).Count"
+                          result["runtime_processes_with_flag"]=subprocess.run(["pwsh","-NoProfile","-Command",script],capture_output=True,text=True,timeout=8).stdout.strip()
+                      finally:
+                          try: proc.wait(timeout=8)
+                          except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=5)
+                  result["ui_ready"]="PROBE_UI_READY" in log.read_text(errors="replace")
+                  result["native_log"]=log.read_text(errors="replace")[:300]
+                  print("PROBE_RESULT",name,json.dumps(result,ensure_ascii=True),flush=True)
+                  return result
+          a=probe("same_flags","--remote-debugging-address=127.0.0.1 ")
+          b=probe("minimal_flags","")
+          assert a["ui_ready"] and b["ui_ready"],"Miniature control did not initialize"
+          print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
+          '@ | Set-Content -Encoding utf8 probe.py
+          python probe.py
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated diagnostic failed' }

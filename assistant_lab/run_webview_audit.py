@@ -55,6 +55,19 @@ def launch(executable, env, stdout=None):
         # Disable maximum privileges and make local Administrators deny-only.
         call(adv.CreateRestrictedToken,[H,D,D,P,D,P,D,P,P],source,1,1,
              c.byref(deny),0,None,0,None,c.byref(child))
+        # The runner's default object ACL can be Administrators-only. Use
+        # the runner user and SYSTEM for new objects in this child only.
+        user, needed = c.create_string_buffer(512), D()
+        call(adv.GetTokenInformation,[H,D,P,D,P],child,1,user,len(user),c.byref(needed))
+        owner = P(Label.from_buffer(user).sid)
+        system = sid(5,18)
+        acl = c.create_string_buffer(512)
+        call(adv.InitializeAcl,[P,D,D],acl,len(acl),2)
+        for trustee in (owner,c.addressof(system)):
+            call(adv.AddAccessAllowedAce,[P,D,D,P],acl,2,0x10000000,trustee)
+        default_acl = P(c.addressof(acl))
+        for kind, value in ((4,owner),(6,default_acl)):
+            call(adv.SetTokenInformation,[H,D,P,D],child,kind,c.byref(value),c.sizeof(P))
         call(adv.SetTokenInformation,[H,D,P,D],child,25,c.byref(label),
              c.sizeof(label)+len(medium)-1)
         if integrity(child) != 8192:

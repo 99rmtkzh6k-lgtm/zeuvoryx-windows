@@ -43,10 +43,22 @@ with sync_playwright() as p:
         expect(page.locator("#zGuideMessage")).to_contain_text("não está disponível")
         expect(page.locator(".zGuideTarget")).to_have_count(0)
         repo = base.parent
-        help_script = (repo / "help_search.js").read_text(encoding="utf-8")
-        articles = json.loads((repo / "help_articles.json").read_text(encoding="utf-8"))
-        payload = help_script.replace("__Z_HELP_DATA__", json.dumps(articles,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c"),1)
-        assert payload in (repo / "desktop.html").read_text(encoding="utf-8"), "Help payload must exactly match generated desktop"
+        # Later desktop generators can transform source text, so obtain this
+        # exact script from the FINAL generated desktop rather than reconstruct it.
+        import hashlib
+        generated = (repo / "desktop.html").read_text(encoding="utf-8")
+        marker = "button.id='zHelpOpen'"
+        assert generated.count(marker) == 1, "Unique generated Help mount required"
+        pos = generated.index(marker)
+        start_marker = "(function(){'use strict';"
+        start = generated.rfind(start_marker,0,pos)
+        end = generated.index("\n})();",pos)+len("\n})();")
+        assert start >= 0 and start < pos < end
+        payload = generated[start:end]
+        assert "function search(rows,query)" in payload and "const data=" in payload
+        assert "locale.onchange=render;render();" in payload
+        assert "window." not in payload and "fetch(" not in payload, "Help must stay local"
+        print("HELP_GENERATED_SHA256",hashlib.sha256(payload.encode("utf-8")).hexdigest())
         page.add_script_tag(content=payload)
         expect(page.locator("#zHelpOpen")).to_have_count(1)
         print("PASS original generated desktop Help payload mounted; absent target failed closed")

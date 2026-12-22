@@ -19,11 +19,22 @@ internal sealed class RoomWindow : Window
     {
         Title="ZEUVORYX Classics — Sala 04 LAB";
         Width=1380;Height=900;MinWidth=700;MinHeight=550;WindowStartupLocation=WindowStartupLocation.CenterScreen;
-        var panel=new DockPanel();var bar=new StackPanel();bar.Children.Add(status);bar.Children.Add(fallback);DockPanel.SetDock(bar,Dock.Top);panel.Children.Add(bar);panel.Children.Add(browser);Content=panel;
+        WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+        var panel=new DockPanel();var bar=new StackPanel();
+        var back=new Button(){Content="Voltar ao ZEUVORYX (Esc)",Margin=new Thickness(4),HorizontalAlignment=HorizontalAlignment.Right};back.Click+=(_,_)=>Close();DockPanel.SetDock(back,Dock.Top);panel.Children.Add(back);
+        PreviewKeyDown+=(_,a)=>{if(a.Key==System.Windows.Input.Key.Escape){a.Handled=true;Close();}};
+        SourceInitialized+=(_,_)=>{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;var monitor=MonitorFromWindow(hwnd,2);var info=new MonitorInfo{Size=System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>()};if(GetMonitorInfo(monitor,ref info)){var b=info.Monitor;SetWindowPos(hwnd,IntPtr.Zero,b.Left,b.Top,b.Right-b.Left,b.Bottom-b.Top,0x0014);}else WindowState=WindowState.Maximized;};bar.Children.Add(status);bar.Children.Add(fallback);DockPanel.SetDock(bar,Dock.Top);panel.Children.Add(bar);panel.Children.Add(browser);Content=panel;
         Loaded+=InitializeRoom;
         fallback.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(Path.Combine(root,"index.html")){UseShellExecute=true});}catch(Exception ex){status.Text="Falha: "+ex.Message;}};
         Closed+=(_,_)=>{closed=true;browser.Dispose();};
     }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct RectNative { public int Left,Top,Right,Bottom; }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MonitorInfo { public int Size; public RectNative Monitor,Work; public uint Flags; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd,uint flags);
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
     private static bool IsLocal(string text)=>Uri.TryCreate(text,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host==Origin&&uri.IsDefaultPort&&(uri.AbsolutePath=="/index.html"||uri.AbsolutePath=="/gallery/index.html");
     private void OpenExternal(string address,bool userInitiated)
     {

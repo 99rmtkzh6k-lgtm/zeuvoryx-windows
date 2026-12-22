@@ -70,6 +70,9 @@ $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue 
                     "active_port_files": [str(p.relative_to(profile)) for p in Path(profile).rglob("DevToolsActivePort")]}
         if result.returncode == 0:
             evidence["windows"] = json.loads(result.stdout)
+        else:
+            evidence["collector_error"] = result.stderr[-2000:]
+        print("NATIVE_DIAGNOSTICS", json.dumps(evidence, ensure_ascii=True), flush=True)
         (EVIDENCE / (mode + "-diagnostics.json")).write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     except Exception as exc:
         print("NATIVE_DIAGNOSTIC_ERROR", type(exc).__name__, flush=True)

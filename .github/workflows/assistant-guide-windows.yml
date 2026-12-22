@@ -2483,6 +2483,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Test harness install failed' }
           python assistant_lab/test_guide_browser.py
           if ($LASTEXITCODE -ne 0) { throw 'Browser contract failed' }
+          node lab/room-tests/smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Classics catalog smoke failed' }
           python assistant_lab/test_companion_browser.py
           if ($LASTEXITCODE -ne 0) { throw 'Companion browser contract failed' }
       - name: Three native scanner tests and two native profile tests

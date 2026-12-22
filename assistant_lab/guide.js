@@ -13,8 +13,29 @@ const LANGS={
 // become DOM selectors, commands or HTML. Existing desktop handlers execute
 // solely on genuine user interaction, retaining their own confirmations.
 const registry=typeof module==='object'&&module.exports?require('./zeus_registry.json'):root.zvxGuideRegistry;
-if(!registry||!Array.isArray(registry.controls))throw new Error('Missing Zeus guide registry');
-const TARGETS=Object.freeze(Object.fromEntries(registry.controls.map(c=>[c.id,c.selector])));
+const languages=['pt','en','es'];
+// "described" means documented, never enabled, safe, or operational.
+const statusLabels=Object.freeze({described:Object.freeze({pt:'Descrição cadastrada',en:'Registered description',es:'Descripción registrada'})});
+function readRegistry(source){
+ const exact=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+ const nonempty=s=>typeof s==='string'&&s.trim()===s&&s.length>0;
+ if(!exact(source,['schema','platform','coverage','controls'])||source.schema!==2||source.platform!=='Windows x64'||source.coverage!=='partial: existing guide targets only'||!Array.isArray(source.controls)||!source.controls.length)throw new Error('Invalid Zeus guide registry metadata');
+ const records=Object.create(null),selectors=new Set();
+ for(const c of source.controls){
+  if(!exact(c,['id','selector','description','status'])||!nonempty(c.id)||!languages.every(l=>Object.hasOwn(LANGS[l],c.id)&&typeof LANGS[l][c.id]==='string')||Object.hasOwn(records,c.id)||!nonempty(c.selector)||selectors.has(c.selector)||!exact(c.description,languages)||!languages.every(l=>nonempty(c.description[l]))||!nonempty(c.status)||!Object.hasOwn(statusLabels,c.status))throw new Error('Invalid Zeus guide registry control');
+  if(!/^(?:#[A-Za-z][\w-]*|(?:nav|#[A-Za-z][\w-]*) button\[data-(?:page|native)="[A-Za-z][\w-]*"\])$/.test(c.selector))throw new Error('Invalid Zeus guide selector');
+  records[c.id]=Object.freeze({selector:c.selector,description:Object.freeze({...c.description}),status:c.status});
+  selectors.add(c.selector);
+ }
+ return Object.freeze(records);
+}
+const records=readRegistry(registry);
+const TARGETS=Object.freeze(Object.fromEntries(Object.entries(records).map(([id,c])=>[id,c.selector])));
+function registryDetail(id,language){
+ if(!Object.hasOwn(records,id))return null;
+ const c=records[id],l=languages.includes(language)?language:'pt';
+ return {description:c.description[l],status:c.status,statusLabel:statusLabels[c.status][l]};
+}
 const shortcuts=['quick','full','cancel','quarantine','defender','clam','fraud','reports','update','games','help'];
 function norm(raw){return String(raw??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
 function intent(raw){
@@ -50,10 +71,11 @@ function install(doc,win){
  const voice=el('input','zGuideVoice');voice.type='checkbox';const voiceLabel=el('label');voiceLabel.append(voice,doc.createTextNode(' '+t().voice));
  const voiceStatus=el('p','zGuideVoiceStatus');voiceStatus.setAttribute('role','status');
  const message=el('p','zGuideMessage');message.setAttribute('role','status');message.setAttribute('aria-live','polite');
+ const detail=el('p','zGuideDetails');detail.hidden=true;
  const close=button('zGuideClose',t().close),buttons=el('div','zGuideShortcuts');
  const label=el('label');label.htmlFor=input.id;label.id='zGuideLabel';
  const style=el('style','zGuideCss');style.textContent='#zGuidePanel[hidden]{display:none!important}#zGuidePanel{margin:10px 0;padding:14px;position:relative}#zGuideForm,#zGuideShortcuts{display:flex;gap:8px;flex-wrap:wrap}#zGuideQuestion{flex:1;min-width:160px}#zGuideShortcuts{margin:8px 0}#zGuidePanel label{display:block;margin:6px 0}.zGuideTarget{outline:3px solid #23b77b!important;outline-offset:4px;box-shadow:0 0 0 6px rgba(35,183,123,.22)!important;animation:zGuidePulse .85s ease-in-out 2}@keyframes zGuidePulse{50%{outline-offset:7px}}@media(prefers-reduced-motion:reduce){.zGuideTarget{animation:none!important}}';
- doc.head.append(style);form.append(label,input,ask);panel.append(heading,form,voiceLabel,voiceStatus,message,buttons,close);(header.querySelector('.actions')||header).append(open);header.after(panel);
+ doc.head.append(style);form.append(label,input,ask);panel.append(heading,form,voiceLabel,voiceStatus,message,buttons,close,detail);(header.querySelector('.actions')||header).append(open);header.after(panel);
  let active=null,highlighted=null,currentStage=null,lastText='',lastWrong=0,lastCorrect=null,spoken=false;
  const see=n=>!!n&&n.isConnected&&!n.closest('[hidden],.hidden,[aria-hidden="true"]')&&win.getComputedStyle(n).visibility!=='hidden'&&n.getClientRects().length>0;
  const labelFor=n=>(n?.innerText||n?.textContent||n?.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,100);
@@ -69,19 +91,27 @@ function install(doc,win){
  }
  function say(text){if(lastText===text)return;lastText=text;message.textContent=text;speak(text);}
  function clear(){if(highlighted)highlighted.classList.remove('zGuideTarget');highlighted=null;currentStage=null;lastCorrect=null;}
- function halt(){active=null;clear();lastWrong=0;if(spoken){try{win.speechSynthesis.cancel()}catch{}spoken=false;}}
+ function showDetail(id){
+  const data=registryDetail(id,lang());
+  detail.hidden=!data;
+  detail.textContent=data?data.statusLabel+': '+data.description:'';
+  if(data)detail.setAttribute('data-registry-status',data.status);else detail.removeAttribute('data-registry-status');
+ }
+ function halt(){active=null;showDetail(null);clear();lastWrong=0;if(spoken){try{win.speechSynthesis.cancel()}catch{}spoken=false;}}
  function position(target){const items=[...nav.querySelectorAll('button')].filter(see),ix=items.indexOf(target);if(ix<0)return t().above('?');const r=nav.getBoundingClientRect(),m=main.getBoundingClientRect();return r.right<=m.left+8?t().left(ix+1):r.left>=m.right-8?t().right(ix+1):t().above(ix+1);}
  function screenPosition(r,w,h){const x=(r.left+r.right)/2/w,y=(r.top+r.bottom)/2/h;return (x<1/3?'lado esquerdo':x>2/3?'lado direito':'no centro')+', '+(y<1/3?'em cima':y>2/3?'embaixo':'na altura do meio');}
  function mark(node,stage){if(highlighted!==node){clear();highlighted=node;highlighted.classList.add('zGuideTarget');const r=node.getBoundingClientRect();if(r.top<0||r.bottom>win.innerHeight||r.left<0||r.right>win.innerWidth)node.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});}currentStage=stage;}
  function render(){
   if(!active)return;
-  const goal=resolve(active);
-  if(!goal){halt();say(t().missing);return;}
+  const id=active;
+  showDetail(id);
+  const goal=resolve(id);
+  if(!goal){halt();showDetail(id);say(t().missing);return;}
   const targetVisible=see(goal);
   if(!targetVisible){
    const section=goal.closest('section[id]');
    const route=section&&[...nav.querySelectorAll('button[data-page]')].filter(n=>n.dataset.page===section.id&&see(n));
-   if(!route||route.length!==1){halt();say(t().missing);return;}
+   if(!route||route.length!==1){halt();showDetail(id);say(t().missing);return;}
    mark(route[0],'route');say(t().menu(position(route[0]),labelFor(route[0])));return;
   }
   mark(goal,'target');
@@ -129,6 +159,6 @@ function install(doc,win){
  translate();
  return {start,render,halt,request(q){panel.hidden=false;open.setAttribute('aria-expanded','true');start(intent(q));return highlighted?message.textContent:(lang()==='pt'?'Não consegui localizar, me fala o que você vê na tela?':message.textContent);},destroy(){halt();observer.disconnect();doc.removeEventListener('pointerover',onPoint);doc.removeEventListener('focusin',onPoint);doc.removeEventListener('click',onClick,true);style.remove();panel.remove();open.remove();}};
 }
-if(typeof module==='object'&&module.exports){module.exports={intent,install,TARGETS};return;}
+if(typeof module==='object'&&module.exports){module.exports={intent,install,TARGETS,readRegistry,registryDetail};return;}
 const installed=install(root.document,root);if(installed)root.zvxGuideRequest=installed.request;
 })(typeof window==='object'?window:globalThis);

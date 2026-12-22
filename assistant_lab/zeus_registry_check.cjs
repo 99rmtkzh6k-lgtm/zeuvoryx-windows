@@ -1,12 +1,22 @@
 'use strict';
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const {TARGETS}=require('./guide.js');
+const {TARGETS,readRegistry,registryDetail}=require('./guide.js');
 const registry=require('./zeus_registry.json');
 assert.equal(registry.controls.length,20);
 assert.equal(new Set(registry.controls.map(x=>x.id)).size,20);
 assert.equal(new Set(registry.controls.map(x=>x.selector)).size,20);
-for(const c of registry.controls){assert.ok(typeof c.description==='string'&&c.description.trim());assert.ok(typeof c.selector==='string'&&c.selector.trim());}
+readRegistry(registry);
+for(const c of registry.controls){
+ for(const l of ['pt','en','es']){
+  const found=registryDetail(c.id,l);
+  assert.equal(found.description,c.description[l]);
+  assert.equal(found.status,c.status);
+  assert.ok(found.statusLabel.trim());
+ }
+}
+assert.equal(registryDetail('__proto__','pt'),null);
+console.log('Registry contract: 20/20 IDs and selectors; 20/20 statuses; 60/60 localized descriptions.');
 assert.deepEqual(Object.fromEntries(registry.controls.map(x=>[x.id,x.selector])),TARGETS);
 if(process.argv[2]){
  const html=fs.readFileSync(process.argv[2],'utf8');

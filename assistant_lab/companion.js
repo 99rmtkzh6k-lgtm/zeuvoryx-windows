@@ -50,6 +50,33 @@ const COPY={
  en:{title:'ZEUVORYX Assistant',toggle:'Talk',close:'Minimize',name:'What should I call you?',remember:'Remember my name on this Windows account',use:'Continue',yes:'That is me',change:'Change name',forget:'Forget my profile',voice:'Local voice (when available)',save:'Save preferences',q:'Ask about a feature',ask:'Ask',guide:'Show me where',privacy:'Only name and preferences are saved with your consent.',bad:'Enter a valid name.',saved:'Profile saved for this Windows user.',unsaved:'Could not save the profile. Continuing for this session.',forgot:'Profile removed.',unknown:'Scan status unavailable.',idle:'No verified scan in this session.',voicefail:'Local voice unavailable; continue in text.',source:'Source',noanswer:'Use visual guidance to locate the feature.',status:'Scanner events'},
  es:{title:'Asistente ZEUVORYX',toggle:'Conversar',close:'Minimizar',name:'¿Cómo debo llamarte?',remember:'Recordar mi nombre en esta cuenta de Windows',use:'Continuar',yes:'Soy yo',change:'Cambiar nombre',forget:'Olvidar mi perfil',voice:'Voz local (cuando esté disponible)',save:'Guardar preferencias',q:'Pregunta sobre una función',ask:'Preguntar',guide:'Mostrar ubicación',privacy:'Solo se guardan el nombre y las preferencias con tu permiso.',bad:'Introduce un nombre válido.',saved:'Perfil guardado para este usuario de Windows.',unsaved:'No se pudo guardar el perfil. Continuamos en esta sesión.',forgot:'Perfil eliminado.',unknown:'Estado del análisis no disponible.',idle:'No hay análisis confirmado en esta sesión.',voicefail:'Voz local no disponible; continúa por texto.',source:'Fuente',noanswer:'Usa la guía visual para encontrar la función.',status:'Eventos del escáner'}
 };
+function describeAudio(d){
+ if(!d||d.status!=='observed'||!Array.isArray(d.endpoints))return 'Inventário de áudio indisponível.';
+ const inputs=[],outputs=[],other=[];
+ for(const ep of d.endpoints){
+  if(!ep||typeof ep!=='object')continue;
+  const name=String(ep.FriendlyName||'Sem nome').replace(/\s+/g,' ').trim().slice(0,120);
+  const id=String(ep.InstanceId||ep.DeviceID||ep.PNPDeviceID||'');
+  const direction=/^SWD\\MMDEVAPI\\\{0\.0\.([01])\./i.exec(id);
+  const mic=/\b(microfone|microphone|mic)\b/i.test(name);
+  const speaker=/\b(alto[ -]?falantes?|speakers?|headphones?|fones? de ouvido)\b/i.test(name);
+  const group=direction?(direction[1]==='1'?inputs:outputs):mic===speaker?other:mic?inputs:outputs;
+  group.push(name+' ('+String(ep.Status||'estado desconhecido').slice(0,40)+')');
+ }
+ const list=a=>a.length?a.join(', '):'nenhum dispositivo identificado';
+ return 'Áudio segundo o Windows. Entrada de áudio (microfone ou outra fonte) — '+list(inputs)+
+  '. Saída de áudio (alto-falante ou fone) — '+list(outputs)+'.'+
+  (other.length?' Sem classificação — '+list(other)+'.':'')+
+  ' A lista não confirma funcionamento nem qual dispositivo é o padrão.';
+}
+async function queryAudio(win,timeoutMs=5000){
+ let timer;
+ try{
+  const limit=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs)});
+  return describeAudio(await Promise.race([win.zvxAssistantAudioInventory(),limit]));
+ }catch{return 'Consulta de áudio indisponível.'}
+ finally{clearTimeout(timer)}
+}
 function install(doc,win,core,articles){
  if(!core||doc.getElementById('zCompanion'))return null;
  const header=doc.querySelector('main header');if(!header)return null;
@@ -118,13 +145,13 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;try{if(persisted){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed')}prof=core.profile({});confirmed=false;persisted=false;storedName='';v.checked=false;stopVoice();pState.textContent=tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().unsaved}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{lastQuestion=q.value.trim();const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(lastQuestion,lang(),core,items,win.zvxGuideRequest);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(lastQuestion)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(lang()==='pt'&&/microfone|alto.falante|áudio|audio|\bsom\b|fone|me ouvir/i.test(lastQuestion)){try{const d=await win.zvxAssistantAudioInventory();if(d.status==='observed'&&Array.isArray(d.endpoints)){a.text+=' Dispositivos de áudio presentes segundo o Windows: '+(d.endpoints.map(x=>String(x.FriendlyName||'Sem nome')+' ('+String(x.Status||'estado desconhecido')+')').join('; ')||'nenhum identificado')+'. A presença não comprova funcionamento nem dispositivo padrão.'}else a.text+=' Inventário de áudio indisponível.'}catch{a.text+=' Consulta de áudio indisponível.'}}answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+lastQuestion+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{busy=false}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{lastQuestion=q.value.trim();const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(lastQuestion,lang(),core,items,win.zvxGuideRequest);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(lastQuestion)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(lang()==='pt'&&/microfone|alto[ -]?falante|[áa]udio|\bsom\b|\bfones?\b|headset|me ouvir|me escut|caixa de som/i.test(lastQuestion)){a.text+=' '+await queryAudio(win)}answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+lastQuestion+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{busy=false}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.
  Promise.resolve().then(()=>win.zvxAssistantProfileLoad()).then(raw=>{if(confirmed||prof.name)return;prof=core.profile(raw);persisted=!!prof.name;storedName=prof.name;remember.checked=persisted;if(prof.name){details.hidden=false;translate()}paintWelcome()}).catch(()=>{pState.textContent=tr().unsaved});
  return {observe};
 }
-if(typeof module==='object'&&module.exports){module.exports={scanSnapshot,install,supportRoute,answerWithGuide};return}
+if(typeof module==='object'&&module.exports){module.exports={describeAudio,queryAudio,scanSnapshot,install,supportRoute,answerWithGuide};return}
 install(root.document,root,root.ZvxCompanionCore,root.ZvxCompanionHelp||{});
 })(typeof window==='object'?window:globalThis);

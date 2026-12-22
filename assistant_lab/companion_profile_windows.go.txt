@@ -1,0 +1,84 @@
+//go:build windows
+
+package main
+
+import (
+    "encoding/json"
+    "errors"
+    "io"
+    "os"
+    "path/filepath"
+    "strings"
+    "sync"
+    "unicode"
+    "unicode/utf8"
+)
+
+// A profile is deliberately not a conversation log or security telemetry store.
+type companionProfile struct {
+    Name string `json:"name"`
+    Voice bool `json:"voice"`
+    Reminders bool `json:"reminders"`
+}
+type companionProfileStore struct { mu sync.Mutex; dir string }
+var errCompanionProfile = errors.New("Local assistant profile unavailable")
+
+func companionDefaultStore() *companionProfileStore {
+    d:=os.Getenv("LOCALAPPDATA")
+    if d=="" || !filepath.IsAbs(d) { return &companionProfileStore{} }
+    return &companionProfileStore{dir:filepath.Join(d,"ZEUVORYX","Assistant")}
+}
+func companionClean(p companionProfile)(companionProfile,error) {
+    p.Name=strings.Join(strings.Fields(p.Name)," ")
+    if p.Name=="" || !utf8.ValidString(p.Name) || utf8.RuneCountInString(p.Name)>50 { return companionProfile{},errCompanionProfile }
+    priorSep:=true
+    for _,r:=range p.Name {
+        letter:=unicode.IsLetter(r)||unicode.IsMark(r)
+        if letter {priorSep=false;continue}
+        if priorSep || (r!=' ' && r!='-' && r!='\'' && r!='’') {return companionProfile{},errCompanionProfile}
+        priorSep=true
+    }
+    if priorSep {return companionProfile{},errCompanionProfile}
+    return p,nil
+}
+func (s *companionProfileStore) path() (string,error) {
+    if s.dir==""||!filepath.IsAbs(s.dir){return "",errCompanionProfile}
+    // Refuse obvious symbolic links / non-directory leaf; never accept a user path.
+    for _,d:=range []string{filepath.Dir(s.dir),s.dir}{
+        fi,e:=os.Lstat(d);if e==nil&&(!fi.IsDir()||fi.Mode()&os.ModeSymlink!=0){return "",errCompanionProfile}
+        if e!=nil&&!os.IsNotExist(e){return "",errCompanionProfile}
+    }
+    path:=filepath.Join(s.dir,"profile-v1.json")
+    fi,e:=os.Lstat(path)
+    if e==nil&&(!fi.Mode().IsRegular()||fi.Mode()&os.ModeSymlink!=0){return "",errCompanionProfile}
+    if e!=nil&&!os.IsNotExist(e){return "",errCompanionProfile}
+    return path,nil
+}
+func (s *companionProfileStore) load()(companionProfile,error){
+    s.mu.Lock();defer s.mu.Unlock()
+    path,e:=s.path();if e!=nil{return companionProfile{},e}
+    f,e:=os.Open(path);if os.IsNotExist(e){return companionProfile{Reminders:true},nil};if e!=nil{return companionProfile{},errCompanionProfile};defer f.Close()
+    data,e:=io.ReadAll(io.LimitReader(f,1025));if e!=nil||len(data)>1024{return companionProfile{},errCompanionProfile}
+    var p companionProfile
+    dec:=json.NewDecoder(strings.NewReader(string(data)));dec.DisallowUnknownFields()
+    if dec.Decode(&p)!=nil{return companionProfile{},errCompanionProfile}
+    var extra any;if dec.Decode(&extra)!=io.EOF{return companionProfile{},errCompanionProfile}
+    return companionClean(p)
+}
+func (s *companionProfileStore) save(p companionProfile)(companionProfile,error){
+    s.mu.Lock();defer s.mu.Unlock()
+    p,e:=companionClean(p);if e!=nil{return companionProfile{},e}
+    path,e:=s.path();if e!=nil{return companionProfile{},e}
+    if os.MkdirAll(s.dir,0700)!=nil{return companionProfile{},errCompanionProfile}
+    if _,e=s.path();e!=nil{return companionProfile{},e}
+    f,e:=os.CreateTemp(s.dir,"profile-*.tmp");if e!=nil{return companionProfile{},errCompanionProfile}
+    tmp:=f.Name();defer os.Remove(tmp)
+    e=json.NewEncoder(f).Encode(p);if e==nil{e=f.Sync()};closeErr:=f.Close();if e==nil{e=closeErr}
+    if e!=nil||os.Rename(tmp,path)!=nil{return companionProfile{},errCompanionProfile}
+    return p,nil
+}
+func (s *companionProfileStore) forget()(bool,error){
+    s.mu.Lock();defer s.mu.Unlock()
+    path,e:=s.path();if e!=nil{return false,e}
+    e=os.Remove(path);if e!=nil&&!os.IsNotExist(e){return false,errCompanionProfile};return true,nil
+}

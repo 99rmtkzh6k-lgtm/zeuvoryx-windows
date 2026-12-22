@@ -6,122 +6,122 @@
     {
       "id": "quick",
       "selector": "#quick",
-      "description": null,
-      "status": "pending_review"
+      "description": "Examina rapidamente locais comuns em busca de ameaças.",
+      "status": "described"
     },
     {
       "id": "full",
       "selector": "#start",
-      "description": null,
-      "status": "pending_review"
+      "description": "Examina os locais abrangidos pela varredura completa.",
+      "status": "described"
     },
     {
       "id": "cancel",
       "selector": "#stop",
-      "description": null,
-      "status": "pending_review"
+      "description": "Solicita a interrupção da varredura; aguarde a confirmação do encerramento.",
+      "status": "described"
     },
     {
       "id": "quarantine",
       "selector": "nav button[data-page=\"quarantine\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta arquivos isolados e opções de recuperação disponíveis.",
+      "status": "described"
     },
     {
       "id": "alerts",
       "selector": "nav button[data-page=\"alerts\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta avisos e ocorrências registrados pelo programa.",
+      "status": "described"
     },
     {
       "id": "defender",
       "selector": "nav button[data-page=\"defender\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Abre as ferramentas de integração com o Microsoft Defender.",
+      "status": "described"
     },
     {
       "id": "defQuick",
       "selector": "#defender button[data-native=\"quick\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Solicita uma verificação rápida pelo Microsoft Defender.",
+      "status": "described"
     },
     {
       "id": "defFull",
       "selector": "#defender button[data-native=\"full\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Solicita uma verificação completa pelo Microsoft Defender.",
+      "status": "described"
     },
     {
       "id": "defStatus",
       "selector": "#auditWindows",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta o estado de proteção informado pelo Windows.",
+      "status": "described"
     },
     {
       "id": "clam",
       "selector": "#clamFolder311",
-      "description": null,
-      "status": "pending_review"
+      "description": "Abre a verificação de pasta pelo ClamAV, quando disponível.",
+      "status": "described"
     },
     {
       "id": "fraud",
       "selector": "#fraudCheck",
-      "description": null,
-      "status": "pending_review"
+      "description": "Examina sinais de fraude em uma mensagem suspeita.",
+      "status": "described"
     },
     {
       "id": "link",
       "selector": "#checkLink",
-      "description": null,
-      "status": "pending_review"
+      "description": "Examina sinais de risco em um endereço eletrônico.",
+      "status": "described"
     },
     {
       "id": "reports",
       "selector": "nav button[data-page=\"reports315\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta os relatórios das operações realizadas.",
+      "status": "described"
     },
     {
       "id": "update",
       "selector": "#zUpdateCheck",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta informações sobre atualizações disponíveis.",
+      "status": "described"
     },
     {
       "id": "games",
       "selector": "#zClassicsNav03",
-      "description": null,
-      "status": "pending_review"
+      "description": "Abre a sala Classics com conteúdo externo.",
+      "status": "described"
     },
     {
       "id": "help",
       "selector": "#zHelpOpen",
-      "description": null,
-      "status": "pending_review"
+      "description": "Abre a ajuda inteligente do Zeus.",
+      "status": "described"
     },
     {
       "id": "media",
       "selector": "nav button[data-page=\"media\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta ferramentas de análise de autenticidade de mídia, sem garantia de autenticidade.",
+      "status": "described"
     },
     {
       "id": "tools",
       "selector": "nav button[data-page=\"tools\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Abre as ferramentas disponíveis nesta versão.",
+      "status": "described"
     },
     {
       "id": "intel",
       "selector": "nav button[data-page=\"intel\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta informações sobre ameaças disponíveis no programa.",
+      "status": "described"
     },
     {
       "id": "engine",
       "selector": "nav button[data-page=\"engine\"]",
-      "description": null,
-      "status": "pending_review"
+      "description": "Consulta informações sobre o motor e os recursos de inteligência artificial.",
+      "status": "described"
     }
   ]
 }

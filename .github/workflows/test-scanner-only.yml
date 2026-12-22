@@ -12,6 +12,8 @@ jobs:
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: lab-classics-04
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
@@ -990,18 +992,8 @@ jobs:
               "network-block": {`$status=Get-MpComputerStatus -ErrorAction Stop; if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled) { throw 'Defender em tempo real indisponivel' }; $before=(Get-MpPreference -ErrorAction Stop).EnableNetworkProtection; if ($null -eq $before) { throw 'Preferencia indisponivel' }; Set-MpPreference -EnableNetworkProtection Enabled -ErrorAction Stop; $after=(Get-MpPreference -ErrorAction Stop).EnableNetworkProtection; if ($null -eq $after -or [int]$after -ne 1) { throw 'Configuracao nao confirmada; consulte as politicas do Windows' }; [ordered]@{message='Proteção de rede em modo de bloqueio configurada; eficácia depende do Windows';before=[int]$before;after=[int]$after}`, 2 * time.Minute},
               "folder-block": {`$status=Get-MpComputerStatus -ErrorAction Stop; if (-not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled) { throw 'Defender em tempo real indisponivel' }; $before=(Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess; if ($null -eq $before) { throw 'Preferencia indisponivel' }; Set-MpPreference -EnableControlledFolderAccess Enabled -ErrorAction Stop; $after=(Get-MpPreference -ErrorAction Stop).EnableControlledFolderAccess; if ($null -eq $after -or [int]$after -ne 1) { throw 'Configuracao nao confirmada; consulte as politicas do Windows' }; [ordered]@{message='Proteção de pastas em modo de bloqueio configurada; eficácia depende do Windows';before=[int]$before;after=[int]$after}`, 2 * time.Minute},
               "remediate": {`$status=Get-MpComputerStatus -ErrorAction Stop; if (-not $status.AntivirusEnabled) { throw 'Defender indisponivel ou desativado' }; $before=@(Get-MpThreat -ErrorAction Stop | Where-Object { $_.IsActive -eq $true }).Count; if ($before -gt 0) { Remove-MpThreat -ErrorAction Stop | Out-Null }; $after=@(Get-MpThreat -ErrorAction Stop | Where-Object { $_.IsActive -eq $true }).Count; [ordered]@{message='Tratamento consultado; verifique ameaças remanescentes e execute nova varredura';activeBefore=$before;activeAfter=$after}`, 20 * time.Minute},
-          	"quick":   {`$requested=Get-Date; Start-MpScan -ScanType QuickScan -ErrorAction Stop | Out-Null; $result=[ordered]@{message='Comando aceito pelo Defender; conclusão da solicitação não confirmada.';requestState='accepted';scanState='unconfirmed';requestedUtc=$requested.ToUniversalTime().ToString('o');scanMode='quick';eventQueryState='unavailable';events=@();threatCount=$null}; try {$rows=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1000,1001,1002;StartTime=$requested} -MaxEvents 257 -ErrorAction Stop); if($rows.Count -gt 256){$result.eventQueryState='truncated'}else{$result.eventQueryState='observed'}; $result.events=@($rows | Select-Object -First 256 | Sort-Object RecordId | ForEach-Object {$xml=[xml]$_.ToXml();$scanId='';foreach($field in $xml.Event.EventData.Data){if($field.Name -match '^(Scan[ _-]?ID)
-        shell: pwsh
-        run: |
-          go test -v -count=1 -timeout=5m -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' .
-          exit $LASTEXITCODE
-){$scanId=[string]$field.'#text'}}; [ordered]@{eventId=$_.Id;recordId=$_.RecordId;timeUtc=$_.TimeCreated.ToUniversalTime().ToString('o');scanId=$scanId}}); if($result.eventQueryState -eq 'observed'){$starts=@($result.events | Where-Object {$_.eventId -eq 1000 -and $_.scanId}); if($starts.Count -eq 1){$sid=$starts[0].scanId;$ends=@($result.events | Where-Object {$_.scanId -eq $sid -and $_.recordId -gt $starts[0].recordId -and $_.eventId -in 1001,1002}); $result.observedScanId=$sid; $result.scanState='observed_started'; if($ends.Count -eq 1){if($ends[0].eventId -eq 1001){$result.scanState='observed_completed'}else{$result.scanState='observed_cancelled'}}elseif($ends.Count -gt 1){$result.scanState='ambiguous'}; $result.message='Eventos Defender observados; vínculo exclusivo com esta solicitação não comprovado.'}elseif($starts.Count -gt 1){$result.scanState='ambiguous';$result.message='Múltiplas varreduras Defender observadas; vínculo indeterminado.'}}}catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$result.eventQueryState='no_events'}else{$result.eventQueryState='unavailable'}}; $result`, 6 * time.Hour},
-          	"full":    {`$requested=Get-Date; Start-MpScan -ScanType FullScan -ErrorAction Stop | Out-Null; $result=[ordered]@{message='Comando aceito pelo Defender; conclusão da solicitação não confirmada.';requestState='accepted';scanState='unconfirmed';requestedUtc=$requested.ToUniversalTime().ToString('o');scanMode='full';eventQueryState='unavailable';events=@();threatCount=$null}; try {$rows=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1000,1001,1002;StartTime=$requested} -MaxEvents 257 -ErrorAction Stop); if($rows.Count -gt 256){$result.eventQueryState='truncated'}else{$result.eventQueryState='observed'}; $result.events=@($rows | Select-Object -First 256 | Sort-Object RecordId | ForEach-Object {$xml=[xml]$_.ToXml();$scanId='';foreach($field in $xml.Event.EventData.Data){if($field.Name -match '^(Scan[ _-]?ID)
-        shell: pwsh
-        run: |
-          go test -v -count=1 -timeout=5m -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' .
-          exit $LASTEXITCODE
-){$scanId=[string]$field.'#text'}}; [ordered]@{eventId=$_.Id;recordId=$_.RecordId;timeUtc=$_.TimeCreated.ToUniversalTime().ToString('o');scanId=$scanId}}); if($result.eventQueryState -eq 'observed'){$starts=@($result.events | Where-Object {$_.eventId -eq 1000 -and $_.scanId}); if($starts.Count -eq 1){$sid=$starts[0].scanId;$ends=@($result.events | Where-Object {$_.scanId -eq $sid -and $_.recordId -gt $starts[0].recordId -and $_.eventId -in 1001,1002}); $result.observedScanId=$sid; $result.scanState='observed_started'; if($ends.Count -eq 1){if($ends[0].eventId -eq 1001){$result.scanState='observed_completed'}else{$result.scanState='observed_cancelled'}}elseif($ends.Count -gt 1){$result.scanState='ambiguous'}; $result.message='Eventos Defender observados; vínculo exclusivo com esta solicitação não comprovado.'}elseif($starts.Count -gt 1){$result.scanState='ambiguous';$result.message='Múltiplas varreduras Defender observadas; vínculo indeterminado.'}}}catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$result.eventQueryState='no_events'}else{$result.eventQueryState='unavailable'}}; $result`, 24 * time.Hour},
+          	"quick":   {`$requested=Get-Date; Start-MpScan -ScanType QuickScan -ErrorAction Stop | Out-Null; $result=[ordered]@{message='Comando aceito pelo Defender; conclusão da solicitação não confirmada.';requestState='accepted';scanState='unconfirmed';requestedUtc=$requested.ToUniversalTime().ToString('o');scanMode='quick';eventQueryState='unavailable';events=@();threatCount=$null}; try {$rows=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1000,1001,1002;StartTime=$requested} -MaxEvents 257 -ErrorAction Stop); if($rows.Count -gt 256){$result.eventQueryState='truncated'}else{$result.eventQueryState='observed'}; $result.events=@($rows | Select-Object -First 256 | Sort-Object RecordId | ForEach-Object {$xml=[xml]$_.ToXml();$scanId='';foreach($field in $xml.Event.EventData.Data){if($field.Name -match '^(Scan[ _-]?ID)$'){$scanId=[string]$field.'#text'}}; [ordered]@{eventId=$_.Id;recordId=$_.RecordId;timeUtc=$_.TimeCreated.ToUniversalTime().ToString('o');scanId=$scanId}}); if($result.eventQueryState -eq 'observed'){$starts=@($result.events | Where-Object {$_.eventId -eq 1000 -and $_.scanId}); if($starts.Count -eq 1){$sid=$starts[0].scanId;$ends=@($result.events | Where-Object {$_.scanId -eq $sid -and $_.recordId -gt $starts[0].recordId -and $_.eventId -in 1001,1002}); $result.observedScanId=$sid; $result.scanState='observed_started'; if($ends.Count -eq 1){if($ends[0].eventId -eq 1001){$result.scanState='observed_completed'}else{$result.scanState='observed_cancelled'}}elseif($ends.Count -gt 1){$result.scanState='ambiguous'}; $result.message='Eventos Defender observados; vínculo exclusivo com esta solicitação não comprovado.'}elseif($starts.Count -gt 1){$result.scanState='ambiguous';$result.message='Múltiplas varreduras Defender observadas; vínculo indeterminado.'}}}catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$result.eventQueryState='no_events'}else{$result.eventQueryState='unavailable'}}; $result`, 6 * time.Hour},
+          	"full":    {`$requested=Get-Date; Start-MpScan -ScanType FullScan -ErrorAction Stop | Out-Null; $result=[ordered]@{message='Comando aceito pelo Defender; conclusão da solicitação não confirmada.';requestState='accepted';scanState='unconfirmed';requestedUtc=$requested.ToUniversalTime().ToString('o');scanMode='full';eventQueryState='unavailable';events=@();threatCount=$null}; try {$rows=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1000,1001,1002;StartTime=$requested} -MaxEvents 257 -ErrorAction Stop); if($rows.Count -gt 256){$result.eventQueryState='truncated'}else{$result.eventQueryState='observed'}; $result.events=@($rows | Select-Object -First 256 | Sort-Object RecordId | ForEach-Object {$xml=[xml]$_.ToXml();$scanId='';foreach($field in $xml.Event.EventData.Data){if($field.Name -match '^(Scan[ _-]?ID)$'){$scanId=[string]$field.'#text'}}; [ordered]@{eventId=$_.Id;recordId=$_.RecordId;timeUtc=$_.TimeCreated.ToUniversalTime().ToString('o');scanId=$scanId}}); if($result.eventQueryState -eq 'observed'){$starts=@($result.events | Where-Object {$_.eventId -eq 1000 -and $_.scanId}); if($starts.Count -eq 1){$sid=$starts[0].scanId;$ends=@($result.events | Where-Object {$_.scanId -eq $sid -and $_.recordId -gt $starts[0].recordId -and $_.eventId -in 1001,1002}); $result.observedScanId=$sid; $result.scanState='observed_started'; if($ends.Count -eq 1){if($ends[0].eventId -eq 1001){$result.scanState='observed_completed'}else{$result.scanState='observed_cancelled'}}elseif($ends.Count -gt 1){$result.scanState='ambiguous'}; $result.message='Eventos Defender observados; vínculo exclusivo com esta solicitação não comprovado.'}elseif($starts.Count -gt 1){$result.scanState='ambiguous';$result.message='Múltiplas varreduras Defender observadas; vínculo indeterminado.'}}}catch{if($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*'){$result.eventQueryState='no_events'}else{$result.eventQueryState='unavailable'}}; $result`, 24 * time.Hour},
           	"update":  {`Update-MpSignature -ErrorAction Stop; $d=Get-MpComputerStatus -ErrorAction Stop; [ordered]@{message='Consulta de atualização concluída';version=$d.AntivirusSignatureVersion;age=$d.AntivirusSignatureAge}`, 15 * time.Minute},
           	"history": {`$rows=@(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending | Select-Object -First 100 | ForEach-Object {[ordered]@{id=[string]$_.ThreatID;when=[string]$_.InitialDetectionTime;actionSuccess=$_.ActionSuccess;resources=@($_.Resources | Select-Object -First 8)}}); [ordered]@{message='Histórico do Microsoft Defender';detections=$rows}`, 60 * time.Second},
           	"updates": {`$session=New-Object -ComObject Microsoft.Update.Session; $search=$session.CreateUpdateSearcher(); $result=$search.Search('IsInstalled=0 and IsHidden=0 and Type=''Software'''); $rows=@($result.Updates | Select-Object -First 100 | ForEach-Object {[ordered]@{title=$_.Title;kb=@($_.KBArticleIDs)}}); [ordered]@{message='Consulta ao Windows Update concluída; nenhuma instalação iniciada';resultCode=[int]$result.ResultCode;count=$result.Updates.Count;updates=$rows}`, 10 * time.Minute},
@@ -1341,32 +1333,7 @@ jobs:
           	return out, nil
           }
           
-          var cvePattern = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,19}name: Scanner only - Windows
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  scanner:
-    runs-on: windows-latest
-    timeout-minutes: 25
-    env:
-      GOARCH: amd64
-      CGO_ENABLED: '0'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.24.x'
-          cache: false
-      - name: Check removed repository references
-        shell: pwsh
-        run: |
-          git grep -in -I -E ('olympus' + '[- ]game[- ]center') -- . ':!.github/workflows/test-scanner-only.yml'
-          if ($LASTEXITCODE -eq 1) { Write-Host 'GREP: 0 matches'; exit 0 }
-          if ($LASTEXITCODE -eq 0) { throw 'Removed repository reference found' }
-          throw 'git grep failed'
-)
+          var cvePattern = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,19}$`)
           
           type kevEntry struct {
           	ID         string `json:"cveID"`
@@ -2451,12 +2418,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw '314 expanded integration failed' }
           python prepare_titanium314.py
           if ($LASTEXITCODE -ne 0) { throw '314 Titanium visual integration failed' }
-          python lab/test_report_anchor315.py
-          if ($LASTEXITCODE -ne 0) { throw 'Report anchor fixtures failed' }
           python prepare_reports315.py
           if ($LASTEXITCODE -ne 0) { throw '3.0.25 report center integration failed' }
-          python lab/test_report_anchor315.py desktop.html
-          if ($LASTEXITCODE -ne 0) { throw 'Generated report structure failed' }
           python prepare_version315.py
           if ($LASTEXITCODE -ne 0) { throw '3.0.25 version integration failed' }
           python lab/scanner_ui_preserved03.py

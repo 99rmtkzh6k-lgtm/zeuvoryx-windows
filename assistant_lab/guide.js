@@ -12,10 +12,9 @@ const LANGS={
 // Only this registry may select a control. Model output and user text never
 // become DOM selectors, commands or HTML. Existing desktop handlers execute
 // solely on genuine user interaction, retaining their own confirmations.
-const TARGETS=Object.freeze({
- quick:'#quick',full:'#start',cancel:'#stop',quarantine:'nav button[data-page="quarantine"]',alerts:'nav button[data-page="alerts"]',defender:'nav button[data-page="defender"]',
- defQuick:'#defender button[data-native="quick"]',defFull:'#defender button[data-native="full"]',defStatus:'#auditWindows',clam:'#clamFolder311',fraud:'#fraudCheck',link:'#checkLink',reports:'nav button[data-page="reports315"]',update:'#zUpdateCheck',games:'#zClassicsNav03',help:'#zHelpOpen',media:'nav button[data-page="media"]',tools:'nav button[data-page="tools"]',intel:'nav button[data-page="intel"]',engine:'nav button[data-page="engine"]'
-});
+const registry=typeof module==='object'&&module.exports?require('./zeus_registry.json'):root.zvxGuideRegistry;
+if(!registry||!Array.isArray(registry.controls))throw new Error('Missing Zeus guide registry');
+const TARGETS=Object.freeze(Object.fromEntries(registry.controls.map(c=>[c.id,c.selector])));
 const shortcuts=['quick','full','cancel','quarantine','defender','clam','fraud','reports','update','games','help'];
 function norm(raw){return String(raw??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();}
 function intent(raw){

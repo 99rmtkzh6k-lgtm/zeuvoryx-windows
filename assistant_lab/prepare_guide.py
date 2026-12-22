@@ -3,6 +3,7 @@ LAB preflight only: no scanner/native binding change, no version promotion.
 """
 from pathlib import Path
 import re
+import json
 import sys
 
 def integrate(html, source):
@@ -17,6 +18,8 @@ if __name__ == "__main__":
     actual = Path("desktop.html")
     html = actual.read_text(encoding="utf-8")
     guide = Path("assistant_lab/guide.js").read_text(encoding="utf-8")
+    registry = json.loads(Path("assistant_lab/zeus_registry.json").read_text(encoding="utf-8"))
+    guide = "window.zvxGuideRegistry = " + json.dumps(registry, ensure_ascii=True).replace("<", "\\u003c") + ";\n" + guide
     result = integrate(html, guide)
     actual.write_text(result, encoding="utf-8")
     # Browser contract fixture: SAME generated desktop markup and styles;

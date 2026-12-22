@@ -7,6 +7,9 @@ on:
       - 'assistant_lab/companion.js'
       - 'assistant_lab/companion.test.cjs'
       - 'assistant_lab/guide.js'
+      - 'assistant_lab/zeus_registry.json'
+      - 'assistant_lab/zeus_registry_check.cjs'
+      - 'assistant_lab/prepare_guide.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,4 +24,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node assistant_lab/zeus_registry_check.cjs
+      - run: python3 -m py_compile assistant_lab/prepare_guide.py
       - run: node --test assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/core.test.cjs

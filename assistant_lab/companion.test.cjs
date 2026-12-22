@@ -1,0 +1,34 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {scanSnapshot}=require('./companion.js');
+const {welcome,alerts}=require('./core.cjs');
+const t=new Date('2026-12-22T13:30:00Z');
+function raw(over={}){
+ return {running:true,done:false,report:{scan_id:'native-123',scan_mode:'quick',finished:'0001-01-01T00:00:00Z',partial:true,heuristic_alerts:1,findings:[{path:'C:/private/secret.txt'}],...over}};
+}
+test('robot states official name on first interaction',()=>assert.match(welcome({},'pt',t).text,/Meu nome é ZEUVORYX/));
+test('native scalar snapshot excludes paths, raw errors and arbitrary fields',()=>{
+ const s=scanSnapshot(raw(),t);assert.equal(s.scan.state,'running');assert.equal(s.scan.advisoryCount,1);
+ assert.ok(!JSON.stringify(s).includes('secret'));assert.ok(!('findings' in s.scan));
+});
+test('idle and malformed native state never announce scans',()=>{
+ for(const state of [undefined,{},raw({scan_id:''}),raw({scan_id:'<script>'}),{running:false,done:false,report:{scan_id:'a'}}])assert.equal(scanSnapshot(state,t),null);
+});
+test('cancel and failure never become completion',()=>{
+ let v={...raw({cancelled:true,finished:t.toISOString()}),running:false,done:true};
+ assert.equal(scanSnapshot(v,t).scan.state,'cancelled');
+ v={...raw({finished:t.toISOString()}),running:false,done:true,error:'private path'};
+ assert.equal(scanSnapshot(v,t).scan.state,'failed');
+ assert.ok(!JSON.stringify(scanSnapshot(v,t)).includes('private path'));
+});
+test('real completion and partial coverage require native timestamp',()=>{
+ const v={...raw({finished:t.toISOString()}),running:false,done:true};
+ assert.match(alerts(scanSnapshot(v,t),'pt',t).find(x=>x.key.endsWith('completed')).text,/cobertura foi parcial/);
+ assert.equal(scanSnapshot({...raw(),running:false,done:true},t),null);
+});
+test('ClamAV signature records require usable summaries; no file counts or test records',()=>{
+ const a=raw({signature_reports:[{evidence_315:{summary_usable:true,signature_records:2,test_records:8,heuristic_or_limit_records:4},scanned_files:300}]});
+ assert.equal(scanSnapshot(a,t).scan.clamDetectionCount,2);
+ a.report.signature_reports.push({evidence_315:{summary_usable:false,signature_records:60}});
+ assert.equal(scanSnapshot(a,t).scan.clamDetectionCount,undefined);
+});

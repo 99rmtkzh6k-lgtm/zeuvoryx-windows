@@ -93,6 +93,7 @@ jobs:
           a=probe("same_flags","--remote-debugging-address=127.0.0.1 ")
           b=probe("minimal_flags","")
           assert a["ui_ready"] and b["ui_ready"],"Miniature control did not initialize"
+          assert a["direct"] or b["direct"],"Neither configuration exposed a usable CDP endpoint"
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
           python probe.py

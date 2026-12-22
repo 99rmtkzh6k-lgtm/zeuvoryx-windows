@@ -6,5 +6,5 @@ for(const g of c){assert.equal(new URL(g.url).protocol,"https:");const f=w.ZEUVO
 for(const e of w.ZEUVORYX_ERAS){assert(fs.existsSync(path.join(root,"assets","console-"+e.year+".webp")));for(const l of ["en","es"])assert(w.ZEUVORYX_HISTORY_TRANSLATIONS[l][e.year].story)}
 const html=read("index.html");const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size);assert(!html.includes("chatgpt.site"));for(const m of html.matchAll(/(?:src|href)="([^"]+)"/g)){const u=m[1];if(!u.startsWith("#")&&!u.startsWith("https:"))assert(fs.existsSync(path.join(root,u)),"missing "+u)}
 for(const f of ["app.js","tunnel.js","localization.js"])new vm.Script(read(f),{filename:f});
-assert.equal(JSON.parse(read("manifest.json")).version,"0.4.0-lab");assert.equal(w.ZEUVORYX_GAME_FACTS["classic-1"].platform,"snes");assert(!html.includes('id="historyDialog"'));
+assert.equal(JSON.parse(read("manifest.json")).version,"0.4.1-lab");assert.equal(JSON.parse(read("manifest.json")).gallery.entry,"gallery/index.html");assert(fs.existsSync(path.join(root,"gallery/index.html")));assert.equal(w.ZEUVORYX_GAME_FACTS["classic-1"].platform,"snes");assert(!html.includes('id="historyDialog"'));
 console.log("PASS: 100 identical catalog entries, 100 facts in three languages, 11 console eras, local assets, valid JS and manifest, no modal.");

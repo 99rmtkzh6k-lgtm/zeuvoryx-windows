@@ -2,7 +2,7 @@ name: ZEUVORYX 3.0.26 LAB - Candidate compile only
 on:
   push:
     branches: [lab-assistant-3.0.26]
-    paths: ['.github/workflows/zeuvoryx-candidate-326.yml', 'assistant_lab/prepare_candidate326.py', 'lab/nova-sala/gallery/catalog.js', 'lab/room-host/**']
+    paths: ['.github/workflows/zeuvoryx-candidate-326.yml', 'assistant_lab/prepare_candidate326.py', 'lab/nova-sala/gallery/catalog.js', 'lab/room-host/**', 'lab/room-tests/smoke.cjs']
   workflow_dispatch:
 permissions:
   contents: read

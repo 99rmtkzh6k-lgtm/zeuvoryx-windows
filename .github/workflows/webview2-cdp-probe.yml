@@ -87,7 +87,7 @@ jobs:
                                   if result["direct"] or result["list"]: break
                               time.sleep(.4)
                           script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port={port}*' }}; Write-Output @($c).Count"
-                          result["runtime_processes_with_flag"]=subprocess.run(["pwsh","-NoProfile","-Command",script],capture_output=True,text=True,timeout=8).stdout.strip()
+                          result["runtime_processes_with_flag"]=subprocess.run(["pwsh","-NoProfile","-Command",script],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8).stdout.strip()
                       finally:
                           try: proc.wait(timeout=8)
                           except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=5)

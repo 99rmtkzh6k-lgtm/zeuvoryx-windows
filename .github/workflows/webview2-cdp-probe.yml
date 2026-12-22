@@ -37,14 +37,14 @@ jobs:
           import("fmt";"runtime";"time";"os";"encoding/json";webview "github.com/jchv/go-webview2")
           func main(){
             runtime.LockOSThread()
-            w:=webview.NewWithOptions(webview.WebViewOptions{Debug:false,AutoFocus:true,WindowOptions:webview.WindowOptions{Title:"Local WebView2 probe",Width:640,Height:400}})
+            w:=webview.NewWithOptions(webview.WebViewOptions{Debug:os.Getenv("ZVX_FIXTURE_DEVTOOLS")=="1",AutoFocus:true,WindowOptions:webview.WindowOptions{Title:"Local WebView2 probe",Width:640,Height:400}})
             if w==nil{panic("WebView2 init failed")}
             defer w.Destroy()
             w.Bind("probeReady",func(){fmt.Println("PROBE_UI_READY")})
             w.Bind("probeResult",func(v map[string]interface{}){b,_:=json.Marshal(v);fmt.Println("NATIVE_DOM_RESULT",string(b))})
             fmt.Println("PROBE_PID",os.Getpid())
             w.SetHtml(`<html><body><h1 id="target" class="guide" style="color:rgb(0,128,0)">Local probe</h1><script>window.probeReady();window.addEventListener("load",()=>{let clicks=0;document.addEventListener("click",()=>clicks++);const e=document.querySelector("#target"),r=e.getBoundingClientRect(),s=getComputedStyle(e);window.probeResult({ready:document.readyState,unique:document.querySelectorAll("#target").length,cls:e.className,color:s.color,visible:s.display!=="none"&&s.visibility==="visible"&&r.width>0&&r.height>0,width:r.width,height:r.height,clicks:clicks})})</script></body></html>`)
-            time.AfterFunc(23*time.Second,func(){w.Terminate()})
+            time.AfterFunc(17*time.Second,func(){w.Terminate()})
             w.Run()
           }
           '@ | Set-Content -Encoding utf8 main.go
@@ -59,29 +59,21 @@ jobs:
           from pathlib import Path
           direct=urllib.request.build_opener(urllib.request.ProxyHandler({}))
           def probe(name,extra):
-              port=0
+              with socket.socket() as check:
+                  check.bind(("127.0.0.1",0)); port=check.getsockname()[1]
               with tempfile.TemporaryDirectory(prefix="zvx-probe-",ignore_cleanup_errors=True) as profile:
                   env=os.environ.copy()
+                  env["ZVX_FIXTURE_DEVTOOLS"]="1" if name=="minimal_flags" else "0"
                   env["WEBVIEW2_USER_DATA_FOLDER"]=profile
-                  env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]=extra+f"--remote-debugging-port={port}"
+                  env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"]=extra+f"--remote-debugging-port={port} --enable-logging --log-file={profile}\\debug.log --v=1"
                   print("PROBE_CONFIG",name,port,flush=True)
                   log=Path(name+".log")
                   result={"tcp":False,"default":False,"direct":False,"list":False,"errors":{}}
                   with log.open("w") as f:
                       proc=subprocess.Popen([str(Path("probe.exe").resolve())],env=env,stdout=f,stderr=subprocess.STDOUT)
                       try:
-                          deadline=time.monotonic()+15
+                          deadline=time.monotonic()+12
                           while time.monotonic()<deadline and proc.poll() is None:
-                              if not port:
-                                  for file in Path(profile).rglob("DevToolsActivePort"):
-                                      try:
-                                          port=int(file.read_text().splitlines()[0])
-                                          print("ACTIVE_PORT",port,flush=True)
-                                          break
-                                      except (OSError,ValueError,IndexError): pass
-                                  if not port:
-                                      time.sleep(.4)
-                                      continue
                               try:
                                   with socket.create_connection(("127.0.0.1",port),timeout=.5): result["tcp"]=True
                               except OSError as e: result["errors"]["tcp"]=str(e)
@@ -95,12 +87,15 @@ jobs:
                                       except Exception as e: result["errors"][key]=str(e)
                                   if result["direct"] or result["list"]: break
                               time.sleep(.4)
-                          script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port=*' }}; Write-Output @($c).Count; netstat -ano -p tcp | Select-String 'LISTENING' | Where-Object {{ [int](($_.Line.Trim() -split '\\s+')[-1]) -in $c.ProcessId }} | ForEach-Object Line"
+                          script=f"$c=Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object {{ $_.CommandLine -like '*remote-debugging-port={port}*' }}; Write-Output @($c).Count"
                           result["runtime_processes_with_flag"]=subprocess.run(["pwsh","-NoProfile","-Command",script],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=8).stdout.strip()
                       finally:
                           try: proc.wait(timeout=8)
                           except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=5)
-                  result["profile_created"]=bool(list(Path(profile).iterdir()))
+                  file=Path(profile)/"debug.log"
+                  if file.exists():
+                      lines=[line[:300] for line in file.read_text(errors="ignore").splitlines() if any(word in line.lower() for word in ("remote debug","remote_debug","devtools","bind()","listen failed","remote-debug","debugging disabled"))]
+                      print("WEBVIEW_LOG",name,lines[-6:],flush=True)
                   result["ui_ready"]="PROBE_UI_READY" in log.read_text(errors="replace")
                   result["native_log"]=log.read_text(errors="replace")[:2000]
                   for line in result["native_log"].splitlines():
@@ -116,6 +111,9 @@ jobs:
           assert a["direct"] and a["list"] and b["direct"] and b["list"],"Neither configuration exposed a usable CDP endpoint; native DOM evidence is diagnostic only"
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
+          foreach ($key in 'HKLM:\SOFTWARE\Policies\Microsoft\Edge','HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2') {
+            Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Select-Object RemoteDebuggingAllowed,DeveloperToolsAvailability | Format-List
+          }
           $env:AUDIT_RUNNER = '${{ runner.environment }}'
           & "$env:GITHUB_WORKSPACE\assistant_lab\run_webview_audit.ps1" -ScriptPath .\probe.py
 

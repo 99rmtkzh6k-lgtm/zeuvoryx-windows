@@ -21,6 +21,23 @@ function scanSnapshot(state,now){
  }
  return {scan};
 }
+function supportRoute(question,language,core,items){
+ const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ if(language==='pt'){
+  if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:'Não vou apagar arquivos automaticamente. Revise os alertas antes de decidir.',guide:'alertas'};
+  if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Confira a origem e o SHA-256 do pacote em Mais informações. Se houver ameaça ou dúvida, não abra.',guide:null};
+  if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
+  if(/sonic|video.*\b(jogo|classics)\b|\b(jogo|classics)\b.*video/.test(q))return {text:'Não consegui confirmar por que o vídeo falhou. Posso mostrar a sala Classics. Ainda não consigo buscar três vídeos alternativos verificados.',guide:'sala de jogos'};
+  if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};
+  if(/onde.*varredura/.test(q)&&! /completa|defender/.test(q))return {text:'Para começar, procure a varredura rápida.',guide:'varredura rápida'};
+ }
+ return {...core.answer(question,language,items),guide:question};
+}
+function answerWithGuide(question,language,core,items,request){
+ const a=supportRoute(question,language,core,items);
+ if(a.guide&&typeof request==='function'){try{const result=request(a.guide);return {...a,text:a.text+' '+(typeof result==='string'&&result?result:(language==='pt'?'Confira a orientação visual.':'Check the visual guide.'))};}catch{}}
+ return {...a,text:a.text+(a.guide&&language==='pt'?' Não consegui localizar, me fala o que você vê na tela?':'')};
+}
 const COPY={
  pt:{title:'ZEUVORYX · seu assistente',toggle:'Conversar',close:'Minimizar',name:'Como devo chamar você?',remember:'Lembrar meu nome neste Windows',use:'Continuar',yes:'Sou eu',change:'Trocar nome',forget:'Esquecer meu perfil',voice:'Voz local (quando disponível)',save:'Salvar preferências',q:'Pergunte sobre uma ferramenta',ask:'Perguntar',guide:'Mostrar onde fica',privacy:'Só nome e preferências são salvos quando você autoriza.',bad:'Informe um nome válido.',saved:'Perfil salvo neste usuário Windows.',unsaved:'Não consegui salvar o perfil. O assistente continua nesta sessão.',forgot:'Perfil removido.',unknown:'Estado da varredura indisponível.',idle:'Nenhuma varredura confirmada nesta sessão.',voicefail:'Voz local indisponível; continue pelo texto.',source:'Fonte',noanswer:'Use a ajuda visual para localizar a ferramenta.',status:'Eventos do scanner'},
  en:{title:'ZEUVORYX Assistant',toggle:'Talk',close:'Minimize',name:'What should I call you?',remember:'Remember my name on this Windows account',use:'Continue',yes:'That is me',change:'Change name',forget:'Forget my profile',voice:'Local voice (when available)',save:'Save preferences',q:'Ask about a feature',ask:'Ask',guide:'Show me where',privacy:'Only name and preferences are saved with your consent.',bad:'Enter a valid name.',saved:'Profile saved for this Windows user.',unsaved:'Could not save the profile. Continuing for this session.',forgot:'Profile removed.',unknown:'Scan status unavailable.',idle:'No verified scan in this session.',voicefail:'Local voice unavailable; continue in text.',source:'Source',noanswer:'Use visual guidance to locate the feature.',status:'Scanner events'},
@@ -94,13 +111,13 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;try{if(persisted){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed')}prof=core.profile({});confirmed=false;persisted=false;storedName='';v.checked=false;stopVoice();pState.textContent=tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().unsaved}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=e=>{e.preventDefault();lastQuestion=q.value.trim();const items=articles[lang()]||articles['pt']||[];const firstOpen=lang()==='pt'&&/\b(como abrir|tela azul|windows bloqueou|nao abre)\b/.test(lastQuestion.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase());const a=firstOpen?{text:"O Windows pode mostrar uma tela azul antes de abrir. Baixe somente pelo GitHub oficial do ZEUVORYX. Confira a versão e o código SHA-256 publicado junto ao arquivo. Se aparecer um aviso, leia Mais informações para conferir o aplicativo. Se não reconhecer a origem, ou se o Windows indicar uma ameaça, não abra. Mantenha a proteção do Windows ligada.",source:'Guia de primeira abertura ZEUVORYX'}:core.answer(lastQuestion,lang(),items);answer.textContent=a.text;source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)};
+ form.onsubmit=e=>{e.preventDefault();lastQuestion=q.value.trim();const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(lastQuestion,lang(),core,items,win.zvxGuideRequest);answer.textContent=a.text;source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.
  Promise.resolve().then(()=>win.zvxAssistantProfileLoad()).then(raw=>{if(confirmed||prof.name)return;prof=core.profile(raw);persisted=!!prof.name;storedName=prof.name;remember.checked=persisted;if(prof.name){details.hidden=false;translate()}paintWelcome()}).catch(()=>{pState.textContent=tr().unsaved});
  return {observe};
 }
-if(typeof module==='object'&&module.exports){module.exports={scanSnapshot,install};return}
+if(typeof module==='object'&&module.exports){module.exports={scanSnapshot,install,supportRoute,answerWithGuide};return}
 install(root.document,root,root.ZvxCompanionCore,root.ZvxCompanionHelp||{});
 })(typeof window==='object'?window:globalThis);

@@ -31,14 +31,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Dependency setup failed' }
           @'
           package main
-          import("fmt";"runtime";"time";webview "github.com/jchv/go-webview2")
+          import("fmt";"runtime";"time";"os";"encoding/json";webview "github.com/jchv/go-webview2")
           func main(){
             runtime.LockOSThread()
             w:=webview.NewWithOptions(webview.WebViewOptions{Debug:false,AutoFocus:true,WindowOptions:webview.WindowOptions{Title:"Local WebView2 probe",Width:640,Height:400}})
             if w==nil{panic("WebView2 init failed")}
             defer w.Destroy()
             w.Bind("probeReady",func(){fmt.Println("PROBE_UI_READY")})
-            w.SetHtml("<html><body><h1>Local probe</h1><script>window.probeReady()</script></body></html>")
+            w.Bind("probeResult",func(v map[string]interface{}){b,_:=json.Marshal(v);fmt.Println("NATIVE_DOM_RESULT",string(b))})
+            fmt.Println("PROBE_PID",os.Getpid())
+            w.SetHtml(`<html><body><h1 id="target" class="guide" style="color:rgb(0,128,0)">Local probe</h1><script>window.probeReady();window.addEventListener("load",()=>{let clicks=0;document.addEventListener("click",()=>clicks++);const e=document.querySelector("#target"),r=e.getBoundingClientRect(),s=getComputedStyle(e);window.probeResult({ready:document.readyState,unique:document.querySelectorAll("#target").length,cls:e.className,color:s.color,visible:s.display!=="none"&&s.visibility==="visible"&&r.width>0&&r.height>0,width:r.width,height:r.height,clicks:clicks})})</script></body></html>`)
             time.AfterFunc(23*time.Second,func(){w.Terminate()})
             w.Run()
           }
@@ -87,13 +89,18 @@ jobs:
                           try: proc.wait(timeout=8)
                           except subprocess.TimeoutExpired: proc.terminate();proc.wait(timeout=5)
                   result["ui_ready"]="PROBE_UI_READY" in log.read_text(errors="replace")
-                  result["native_log"]=log.read_text(errors="replace")[:300]
+                  result["native_log"]=log.read_text(errors="replace")[:2000]
+                  for line in result["native_log"].splitlines():
+                      if line.startswith("NATIVE_DOM_RESULT "): result["native_dom"]=json.loads(line.split(" ",1)[1])
                   print("PROBE_RESULT",name,json.dumps(result,ensure_ascii=True),flush=True)
                   return result
           a=probe("same_flags","--remote-debugging-address=127.0.0.1 ")
           b=probe("minimal_flags","")
           assert a["ui_ready"] and b["ui_ready"],"Miniature control did not initialize"
-          assert a["direct"] or b["direct"],"Neither configuration exposed a usable CDP endpoint"
+          for item in (a,b):
+              d=item.get("native_dom",{})
+              assert d.get("ready")=="complete" and d.get("unique")==1 and d.get("cls")=="guide" and d.get("color")=="rgb(0, 128, 0)" and d.get("visible") is True and d.get("width",0)>0 and d.get("height",0)>0 and d.get("clicks")==0,"Native DOM control failed"
+          assert a["direct"] or b["direct"],"Neither configuration exposed a usable CDP endpoint; native DOM evidence is diagnostic only"
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
           python probe.py

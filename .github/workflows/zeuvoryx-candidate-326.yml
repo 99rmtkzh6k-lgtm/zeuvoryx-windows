@@ -2,7 +2,7 @@ name: ZEUVORYX 3.0.26 LAB - Candidate compile only
 on:
   push:
     branches: [lab-assistant-3.0.26]
-    paths: ['.github/workflows/zeuvoryx-candidate-326.yml', 'assistant_lab/prepare_candidate326.py', 'lab/nova-sala/gallery/catalog.js', 'lab/room-host/**', 'lab/room-tests/smoke.cjs']
+    paths: ['.github/workflows/zeuvoryx-candidate-326.yml', 'assistant_lab/prepare_candidate326.py', 'assistant_lab/test_webview2_candidate.py', 'lab/nova-sala/gallery/catalog.js', 'lab/room-host/**', 'lab/room-tests/smoke.cjs']
   workflow_dispatch:
 permissions:
   contents: read
@@ -2494,6 +2494,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Classics catalog smoke failed' }
           python assistant_lab/test_companion_browser.py
           if ($LASTEXITCODE -ne 0) { throw 'Companion browser contract failed' }
+      - name: Chrome and registry contract on the same generated desktop
+        shell: pwsh
+        run: |
+          python assistant_lab/test_guide_browser.py --chrome
+          if ($LASTEXITCODE -ne 0) { throw 'Chrome P0 contract failed' }
+          node assistant_lab/zeus_registry_check.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Registry contract failed' }
+          python assistant_lab/test_registry_browser.py
+          if ($LASTEXITCODE -ne 0) { throw 'Edge P1 contract failed' }
+          python assistant_lab/test_registry_browser.py --chrome
+          if ($LASTEXITCODE -ne 0) { throw 'Chrome P1 contract failed' }
       - name: Check extensible gallery and render images in Edge
         shell: pwsh
         run: |
@@ -2510,7 +2521,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          go test -v -count=1 -timeout=5m -tags build48gate -run '^(TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)|TestCompanionProfile(RoundTrip|RejectsInvalid))$' .
+          go test -v -count=2 -timeout=5m -tags build48gate -run '^(TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)|TestCompanionProfile(RoundTrip|RejectsInvalid))$' .
           exit $LASTEXITCODE
 
       - name: Read Defender status without changing settings
@@ -2610,6 +2621,11 @@ jobs:
             }
             Get-ChildItem $logDir -Filter "session-*-$($p.Id).log" -ErrorAction SilentlyContinue | Copy-Item -Destination desktop-smoke.log
           }
+      - name: Audit actual desktop and isolated Classics native WebView2
+        shell: pwsh
+        run: |
+          python assistant_lab/test_webview2_candidate.py
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native WebView2 audit failed' }
       - name: Record source, checksum and LAB limitations
         shell: pwsh
         run: |
@@ -2631,5 +2647,6 @@ jobs:
             desktop-smoke.log
             version.txt
             version-error.txt
+            native-webview2-evidence/
           if-no-files-found: ignore
           retention-days: 7

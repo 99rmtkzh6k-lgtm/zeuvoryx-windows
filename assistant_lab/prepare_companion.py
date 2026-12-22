@@ -1,6 +1,6 @@
 """LAB-only: attach companion after guide, reuse existing real refresh and native profile store."""
 from pathlib import Path
-import json, re
+import base64, json, re
 
 root=Path("assistant_lab")
 def once(s,old,new):
@@ -15,7 +15,10 @@ def bundle():
     articles=json.loads(Path("help_articles.json").read_text(encoding="utf-8"))
     local={"pt":articles["pt-br"],"en":articles["en"],"es":articles["es"]}
     helpdata=json.dumps(local,ensure_ascii=True,separators=(",",":")).replace("<",r"\u003c")
-    js="(function(){\n"+core+"\n})();\nwindow.ZvxCompanionHelp="+helpdata+";\n"+(root/"companion.js").read_text(encoding="utf-8")
+    art=Path("lab/nova-sala/assets/guide-robot.webp").read_bytes()
+    if len(art)>512*1024 or art[:4]!=b"RIFF" or art[8:12]!=b"WEBP":raise ValueError("original robot asset unavailable")
+    robot=json.dumps("data:image/webp;base64,"+base64.b64encode(art).decode("ascii"))
+    js="window.ZvxCompanionRobot="+robot+";\n"+"(function(){\n"+core+"\n})();\nwindow.ZvxCompanionHelp="+helpdata+";\n"+(root/"companion.js").read_text(encoding="utf-8")
     return safe_script(js)
 def attach(html,js):
     if "id=\"zCompanion\"" in html or "window.ZvxCompanionCore=" in html:raise ValueError("already attached")

@@ -71,7 +71,7 @@ with sync_playwright() as p:
     page.evaluate("document.documentElement.lang='en-US'")
     expect(page.locator("#zGuideTitle")).to_have_text("How can I help?")
     ask("full scan")
-    expect(msg).to_contain_text("menu")
+    expect(msg).to_contain_text("Find the highlighted")
     page.evaluate("document.documentElement.lang='es-ES'")
     expect(page.locator("#zGuideTitle")).to_have_text("¿Cómo puedo ayudarte?")
     page.evaluate("document.documentElement.lang='pt-BR'")

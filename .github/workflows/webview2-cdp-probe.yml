@@ -2,7 +2,7 @@ name: ZEUVORYX lightweight WebView2 loopback diagnostic
 on:
   push:
     branches: [lab-webview2-cdp-probe-326]
-    paths: ['.github/workflows/webview2-cdp-probe.yml']
+    paths: ['.github/workflows/webview2-cdp-probe.yml', 'assistant_lab/run_webview_audit.py']
 permissions:
   contents: read
 jobs:
@@ -108,5 +108,5 @@ jobs:
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
           Copy-Item "$env:GITHUB_WORKSPACE\assistant_lab\run_webview_audit.py" .
-          python probe.py
+          python -u probe.py
           if ($LASTEXITCODE -ne 0) { throw 'Isolated diagnostic failed' }

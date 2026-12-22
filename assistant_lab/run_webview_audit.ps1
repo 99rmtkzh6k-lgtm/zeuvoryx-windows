@@ -29,10 +29,37 @@ try {
         Copy-Item $script,$(Join-Path $root 'zeus_registry.json') -Destination $audit.FullName
         $target = 'assistant_lab\test_webview2_candidate.py'
     } else { throw 'Unknown audit' }
+    @'
+import ctypes, os, runpy, sys, tempfile
+from pathlib import Path
+for key, csidl in (("USERPROFILE",40),("APPDATA",26),("LOCALAPPDATA",28)):
+    buf=ctypes.create_unicode_buffer(260)
+    if ctypes.windll.shell32.SHGetFolderPathW(None,csidl|0x8000,None,0,buf) or not buf.value:
+        raise RuntimeError("Profile unavailable: "+key)
+    os.environ[key]=buf.value
+home=Path(os.environ["USERPROFILE"])
+if not home.name.lower().startswith("zvx") or ctypes.windll.shell32.IsUserAnAdmin():
+    raise RuntimeError("Unexpected Windows user")
+temp=Path(os.environ["LOCALAPPDATA"])/"Temp"
+temp.mkdir(exist_ok=True)
+os.environ.update(TEMP=str(temp),TMP=str(temp),USERNAME=home.name,HOME=str(home),
+                  HOMEDRIVE=home.drive,HOMEPATH=str(home)[2:])
+tempfile.tempdir=None
+print("STANDARD_PROFILE",home.name,tempfile.gettempdir())
+target=sys.argv[1]
+sys.argv=[target]
+try:
+    runpy.run_path(target,run_name="__main__")
+finally:
+    logs=Path(os.environ["APPDATA"])/"ZEUVORYX"/"stability-lab"
+    for log in logs.glob("session-*.log"):
+        for line in log.read_text(errors="replace").splitlines()[-12:]:
+            print("DESKTOP_LOG",line[:240])
+'@ | Set-Content -Encoding utf8 (Join-Path $work bootstrap.py)
     $cred = [pscredential]::new("$env:COMPUTERNAME\$name",$pass)
     $out = Join-Path $work 'stdout.log'
     $err = Join-Path $work 'stderr.log'
-    $p = Start-Process -FilePath $python -ArgumentList '-u',$target -Credential $cred -LoadUserProfile -WorkingDirectory $work -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+    $p = Start-Process -FilePath $python -ArgumentList '-u','bootstrap.py',$target -Credential $cred -LoadUserProfile -WorkingDirectory $work -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
     $p.WaitForExit()
     Get-Content $out,$err
     if ($target -ne 'probe.py' -and (Test-Path "$work\native-webview2-evidence")) {

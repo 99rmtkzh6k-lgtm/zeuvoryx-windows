@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "platform": "Windows x64",
+  "coverage": "partial: existing guide targets only",
+  "controls": [
+    {
+      "id": "quick",
+      "selector": "#quick",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "full",
+      "selector": "#start",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "cancel",
+      "selector": "#stop",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "quarantine",
+      "selector": "nav button[data-page=\"quarantine\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "alerts",
+      "selector": "nav button[data-page=\"alerts\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "defender",
+      "selector": "nav button[data-page=\"defender\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "defQuick",
+      "selector": "#defender button[data-native=\"quick\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "defFull",
+      "selector": "#defender button[data-native=\"full\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "defStatus",
+      "selector": "#auditWindows",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "clam",
+      "selector": "#clamFolder311",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "fraud",
+      "selector": "#fraudCheck",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "link",
+      "selector": "#checkLink",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "reports",
+      "selector": "nav button[data-page=\"reports315\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "update",
+      "selector": "#zUpdateCheck",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "games",
+      "selector": "#zClassicsNav03",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "help",
+      "selector": "#zHelpOpen",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "media",
+      "selector": "nav button[data-page=\"media\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "tools",
+      "selector": "nav button[data-page=\"tools\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "intel",
+      "selector": "nav button[data-page=\"intel\"]",
+      "description": null,
+      "status": "pending_review"
+    },
+    {
+      "id": "engine",
+      "selector": "nav button[data-page=\"engine\"]",
+      "description": null,
+      "status": "pending_review"
+    }
+  ]
+}

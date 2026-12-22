@@ -35,6 +35,7 @@ def integrate_go(go):
     b='''companionProfileDisk := companionDefaultStore()
     companionMetrics := &pSampler{}
     if !bind("zvxAssistantSystemMetrics", companionMetrics.sample) { return }
+    if !bind("zvxAssistantAudioInventory", zeusAudioInventory) { return }
     if !bind("zvxAssistantProfileLoad", companionProfileDisk.load) { return }
     if !bind("zvxAssistantProfileSave", companionProfileDisk.save) { return }
     if !bind("zvxAssistantProfileForget", companionProfileDisk.forget) { return }
@@ -46,7 +47,7 @@ if __name__=="__main__":
     html.write_text(integrate_html(html.read_text(encoding="utf-8"),js),encoding="utf-8")
     desktop=Path("desktop_windows.go")
     desktop.write_text(integrate_go(desktop.read_text(encoding="utf-8")),encoding="utf-8")
-    for name in ("companion_profile_windows.go","companion_profile_windows_test.go"):
+    for name in ("companion_profile_windows.go","companion_profile_windows_test.go","zeus_audio_windows.go"):
         Path(name).write_text((root/(name+".txt")).read_text(encoding="utf-8"),encoding="utf-8")
     fixture=root/"generated-guide-fixture.html"
     (root/"generated-companion-fixture.html").write_text(attach(fixture.read_text(encoding="utf-8"),js),encoding="utf-8")

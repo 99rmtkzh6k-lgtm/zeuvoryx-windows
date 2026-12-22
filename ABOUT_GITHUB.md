@@ -1,3 +1,11 @@
+# Metadados comerciais vigentes — 22/12/2026
+
+ZEUVORYX SHIELD | Intelligent Security Scanner | Windows x64 | 3.0.26 LAB | Scanner complementar ao Microsoft Defender | Leonardo A. Botelho.
+
+Topics propostos: windows, malware-scanner, cybersecurity, golang, desktop, security-tools. Não afirmar certificação, proteção residente própria ou release comercial. Este arquivo não altera automaticamente o campo About do GitHub.
+
+## Histórico de propostas anteriores (não vigente)
+
 ## 3.0.19 LAB — integração dos 32 artigos e validação do candidato
 
 Descrição proposta: ZEUVORYX 3.0.19 LAB | Windows x64 | Quarentena com integridade SHA-256, diagnóstico dos motores e Arcade offline. Topics: antivirus, windows, golang, clamav, endpoint-security. Escrita administrativa recusada pela integração (403).

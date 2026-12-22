@@ -25,6 +25,8 @@ internal sealed class RoomWindow : Window
         PreviewKeyDown+=(_,a)=>{if(a.Key==System.Windows.Input.Key.Escape){a.Handled=true;Close();}};
         SourceInitialized+=(_,_)=>{var hwnd=new System.Windows.Interop.WindowInteropHelper(this).Handle;var monitor=MonitorFromWindow(hwnd,2);var info=new MonitorInfo{Size=System.Runtime.InteropServices.Marshal.SizeOf<MonitorInfo>()};if(GetMonitorInfo(monitor,ref info)){var b=info.Monitor;SetWindowPos(hwnd,IntPtr.Zero,b.Left,b.Top,b.Right-b.Left,b.Bottom-b.Top,0x0014);}else WindowState=WindowState.Maximized;};bar.Children.Add(status);bar.Children.Add(fallback);DockPanel.SetDock(bar,Dock.Top);panel.Children.Add(bar);panel.Children.Add(browser);Content=panel;
         Loaded+=InitializeRoom;
+        Activated+=(_,_)=>SetRoomForeground(true);
+        Deactivated+=(_,_)=>SetRoomForeground(false);
         fallback.Click+=(_,_)=>{try{Process.Start(new ProcessStartInfo(Path.Combine(root,"index.html")){UseShellExecute=true});}catch(Exception ex){status.Text="Falha: "+ex.Message;}};
         Closed+=(_,_)=>{closed=true;browser.Dispose();};
     }
@@ -35,11 +37,18 @@ internal sealed class RoomWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd,uint flags);
     [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Auto)] private static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int cx,int cy,uint flags);
+    private async void SetRoomForeground(bool active)
+    {
+        if(closed||browser.CoreWebView2 is null)return;
+        try{await browser.CoreWebView2.ExecuteScriptAsync("window.dispatchEvent(new CustomEvent('zvx-room-foreground',{detail:"+ (active?"true":"false") +"}))");}
+        catch(InvalidOperationException){/* WebView2 unavailable during shutdown or recovery. */}
+        catch(System.Runtime.InteropServices.COMException){/* Native runtime unavailable. */}
+    }
     private static bool IsLocal(string text)=>Uri.TryCreate(text,UriKind.Absolute,out var uri)&&uri.Scheme=="https"&&uri.Host==Origin&&uri.IsDefaultPort&&(uri.AbsolutePath=="/index.html"||uri.AbsolutePath=="/gallery/index.html");
     private void OpenExternal(string address,bool userInitiated)
     {
         if(!userInitiated||!Uri.TryCreate(address,UriKind.Absolute,out var uri)||uri.Scheme!="https"||!string.IsNullOrEmpty(uri.UserInfo)||uri.Host==Origin)return;
-        try{Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
+        try{SetRoomForeground(false);Process.Start(new ProcessStartInfo(uri.AbsoluteUri){UseShellExecute=true});}
         catch(Exception ex){status.Visibility=Visibility.Visible;status.Text="Link não aberto: "+ex.Message;}
     }
     private async void InitializeRoom(object sender,RoutedEventArgs e)
@@ -71,7 +80,7 @@ internal sealed class RoomWindow : Window
                 if(!approved){a.Cancel=true;a.Handled=true;}
                 // For approved local art retain WebView2's own download UI.
             };
-            core.NavigationCompleted+=(_,a)=>{if(closed)return;status.Visibility=a.IsSuccess?Visibility.Collapsed:Visibility.Visible;if(!a.IsSuccess)status.Text="Página local indisponível: "+a.WebErrorStatus;};
+            core.NavigationCompleted+=(_,a)=>{if(closed)return;status.Visibility=a.IsSuccess?Visibility.Collapsed:Visibility.Visible;if(!a.IsSuccess)status.Text="Página local indisponível: "+a.WebErrorStatus;else SetRoomForeground(IsActive);};
             browser.Source=Entry;
         }
         catch(Exception ex)

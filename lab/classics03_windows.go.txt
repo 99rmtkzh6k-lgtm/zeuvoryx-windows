@@ -1,0 +1,46 @@
+//go:build windows
+
+package main
+
+import (
+ "context"
+ "fmt"
+ "os"
+ "os/exec"
+ "path/filepath"
+ "sync"
+ "time"
+ "github.com/zeuvoryx/zeuvoryx/familygate"
+)
+
+var family314 *familygate.Gate
+var classics03mu sync.Mutex
+var classics03running bool
+
+func openClassics03() (bool,error) {
+ classics03mu.Lock()
+ defer classics03mu.Unlock()
+ if family314==nil{return false,fmt.Errorf("Controle familiar indisponível")}
+ status:=family314.Status()
+ if status.Problem!=""{return false,fmt.Errorf("%s",status.Problem)}
+ if status.Policy.Enabled{return false,fmt.Errorf("Sala externa bloqueada pelo responsável; o catálogo não tem classificação individual homologada")}
+ if classics03running{return true,nil}
+ own,err:=os.Executable();if err!=nil{return false,err}
+ host:=filepath.Join(filepath.Dir(own),"ClassicsRoom","ClassicsRoom.exe")
+ info,err:=os.Stat(host);if err!=nil||info.IsDir(){return false,fmt.Errorf("Módulo Classics 03 LAB não instalado")}
+ cmd:=exec.Command(host)
+ cmd.Dir=filepath.Dir(host)
+ if err=cmd.Start();err!=nil{return false,err}
+ classics03running=true
+ go func(){_ = cmd.Wait();classics03mu.Lock();classics03running=false;classics03mu.Unlock()}()
+ return true,nil
+}
+
+func setFamilyClassics03(enabled bool,password string)(bool,error){
+ classics03mu.Lock();defer classics03mu.Unlock()
+ if family314==nil{return false,fmt.Errorf("Controle familiar indisponível")}
+ if enabled&&classics03running{return false,fmt.Errorf("Feche a sala antes de ativar o bloqueio familiar")}
+ policy:=family314.Status().Policy;policy.Enabled=enabled
+ err:=family314.Save(policy,password);return err==nil,err
+}
+func familySystemDNS314(ctx context.Context)familygate.DNSCheck{ctx,cancel:=context.WithTimeout(ctx,18*time.Second);defer cancel();return familygate.CheckSystemDNS(ctx)}

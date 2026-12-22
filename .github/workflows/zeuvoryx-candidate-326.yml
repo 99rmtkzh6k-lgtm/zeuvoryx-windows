@@ -2621,24 +2621,24 @@ jobs:
             }
             Get-ChildItem $logDir -Filter "session-*-$($p.Id).log" -ErrorAction SilentlyContinue | Copy-Item -Destination desktop-smoke.log
           }
-      - name: Audit actual desktop and isolated Classics native WebView2
-        shell: pwsh
-        run: |
-          python assistant_lab/test_webview2_candidate.py
-          if ($LASTEXITCODE -ne 0) { throw 'Actual native WebView2 audit failed' }
       - name: Record source, checksum and LAB limitations
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $hash=(Get-FileHash dist/ZEUVORYX.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          @("Commit: $env:GITHUB_SHA","Run: $env:GITHUB_RUN_ID","SHA256: $hash","ZEUVORYX 3.0.26 LAB - Windows x64; compilation candidate, not a public release.","Extract all files together; keep Windows protection active.","ClamAV is optional and not bundled in this compile-only candidate.","No installer, signed update or public release. Physical Windows validation remains pending.") | Set-Content -Encoding utf8 dist/LEIA-ME-LAB.txt
+          @("Commit: $env:GITHUB_SHA","Run: $env:GITHUB_RUN_ID","SHA256: $hash","ZEUVORYX 3.0.26 LAB - Windows x64; compilation candidate, not a public release.","Extract all files together; keep Windows protection active.","ClamAV is optional and not bundled in this compile-only candidate.","The compiled candidate is retained for diagnosis, even if later runtime checks fail. Do not distribute or treat it as approved. No installer, signed update or public release. Physical Windows validation remains pending.") | Set-Content -Encoding utf8 dist/LEIA-ME-LAB.txt
           "$hash  ZEUVORYX.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: ZEUVORYX-3.0.26-LAB-Windows-x64-candidate
+          name: ZEUVORYX-3.0.26-LAB-Windows-x64-candidate-not-homologated
           path: dist/
           if-no-files-found: error
           retention-days: 7
+      - name: Audit actual desktop and isolated Classics native WebView2
+        shell: pwsh
+        run: |
+          python assistant_lab/test_webview2_candidate.py
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native WebView2 audit failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

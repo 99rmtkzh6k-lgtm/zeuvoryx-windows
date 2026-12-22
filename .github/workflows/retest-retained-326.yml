@@ -1,0 +1,48 @@
+name: ZEUVORYX LAB 326 - retest retained Windows candidate
+on:
+  push:
+    branches: [lab-webview2-cdp-probe-326]
+    paths: ['.github/workflows/retest-retained-326.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 7693eef615bcd50cbf0a318b484eabfb1ca65e29
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: assistant_lab
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify retained artifact of run 51155914554 before extraction
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17589037832/zip" > retained.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash retained.zip).Hash -ne 'a2523c846814810c77a711fd7b2c2d5b00235592a81e872754eb6d3f4665a404') { throw 'Unexpected candidate digest' }
+          Expand-Archive retained.zip -DestinationPath candidate/dist
+      - name: Audit both original binaries without rebuilding
+        shell: pwsh
+        run: |
+          python -m pip install playwright==1.62.0
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright install failed' }
+          $env:AUDIT_RUNNER = '${{ runner.environment }}'
+          & .\assistant_lab\run_webview_audit.ps1 -ScriptPath candidate/assistant_lab/test_webview2_candidate.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: retained-326-evidence
+          path: candidate/native-webview2-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

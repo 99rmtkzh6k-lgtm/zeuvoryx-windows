@@ -1,16 +1,16 @@
-"""Windows CI only. Run the WebView2 audit under a restricted child token."""
+"""Windows CI only. Start only the WebView2 host under a restricted child token."""
 import ctypes as c
 from ctypes import wintypes as w
 import os
 from pathlib import Path
 import subprocess
-import sys
+import msvcrt
 
-def run():
+def launch(executable, env, stdout=None):
     if os.name != "nt" or os.getenv("GITHUB_ACTIONS") != "true":
         raise RuntimeError("Windows Actions only")
-    script = Path(sys.argv[1]).resolve(strict=True)
-    if script.name not in ("probe.py", "test_webview2_candidate.py"):
+    script = Path(executable).resolve(strict=True)
+    if script.name not in ("probe.exe", "ZEUVORYX.exe", "ClassicsRoom.exe"):
         raise ValueError("Unexpected audit script")
     kernel = c.WinDLL("kernel32", use_last_error=True)
     adv = c.WinDLL("advapi32", use_last_error=True)
@@ -49,7 +49,7 @@ def run():
         level = integrity(source)
         print("AUDIT_PARENT_IL",level,flush=True)
         if level == 8192:
-            return subprocess.call([sys.executable,str(script)])
+            return subprocess.Popen([str(script)],cwd=script.parent,env=env,stdout=stdout,stderr=subprocess.STDOUT if stdout else None)
         if level < 8192:
             raise RuntimeError("Refusing to raise host integrity")
         # Disable maximum privileges and make local Administrators deny-only.
@@ -59,20 +59,54 @@ def run():
              c.sizeof(label)+len(medium)-1)
         if integrity(child) != 8192:
             raise RuntimeError("Expected medium integrity")
-        cmd = c.create_unicode_buffer(subprocess.list2cmdline([sys.executable,"-u",str(script)]))
-        call(adv.CreateProcessAsUserW,[H,w.LPCWSTR,w.LPWSTR,P,P,w.BOOL,D,P,P,P,P],
-             child,sys.executable,cmd,None,None,True,0,None,None,c.byref(startup),c.byref(proc))
-        print("AUDIT_CHILD_MEDIUM",proc.pid,flush=True)
-        kernel.WaitForSingleObject.argtypes = [H,D]
-        if kernel.WaitForSingleObject(proc.process,0xffffffff) != 0:
-            raise c.WinError(c.get_last_error())
-        code = D()
-        call(kernel.GetExitCodeProcess,[H,P],proc.process,c.byref(code))
-        return code.value
+        cmd = c.create_unicode_buffer(subprocess.list2cmdline([str(script)]))
+        block = c.create_unicode_buffer("".join(f"{k}={v}\0" for k,v in
+                                               sorted(env.items(),key=lambda x:x[0].upper())))
+        with open(os.devnull,"rb") as inp:
+            if stdout is not None:
+                startup.field7 = 0x100  # STARTF_USESTDHANDLES
+                startup.stdin = msvcrt.get_osfhandle(inp.fileno())
+                startup.stderr = startup.stdout = msvcrt.get_osfhandle(stdout.fileno())
+                os.set_handle_inheritable(startup.stdin,True)
+                os.set_handle_inheritable(startup.stdout,True)
+            try:
+                call(adv.CreateProcessAsUserW,[H,w.LPCWSTR,w.LPWSTR,P,P,w.BOOL,D,P,w.LPCWSTR,P,P],
+                     child,str(script),cmd,None,None,stdout is not None,0x400,block,
+                     str(script.parent),c.byref(startup),c.byref(proc))
+            finally:
+                if stdout is not None:
+                    os.set_handle_inheritable(startup.stdout,False)
+        print("WEBVIEW_HOST_MEDIUM",script.name,proc.pid,flush=True)
+        return Host(proc.pid,proc.process)
     finally:
-        for handle in (proc.thread,proc.process,child,source):
+        for handle in (proc.thread,child,source):
             if handle:
                 kernel.CloseHandle(handle)
 
-if __name__ == "__main__":
-    sys.exit(run())
+class Host:
+    def __init__(self,pid,handle):
+        self.pid,self.handle,self.returncode = pid,w.HANDLE(handle),None
+        self.kernel = c.WinDLL("kernel32",use_last_error=True)
+
+    def wait(self,timeout):
+        if self.returncode is None:
+            result = self.kernel.WaitForSingleObject(self.handle,int(timeout*1000))
+            if result == 258:
+                raise subprocess.TimeoutExpired(str(self.pid),timeout)
+            code = w.DWORD()
+            if result or not self.kernel.GetExitCodeProcess(self.handle,c.byref(code)):
+                raise c.WinError(c.get_last_error())
+            self.returncode = code.value
+            self.kernel.CloseHandle(self.handle)
+        return self.returncode
+
+    def poll(self):
+        try:
+            return self.wait(0)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def terminate(self):
+        if self.poll() is None and not self.kernel.TerminateProcess(self.handle,1):
+            if self.poll() is None:
+                raise c.WinError(c.get_last_error())

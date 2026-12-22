@@ -4,6 +4,16 @@
 
 Scanner complementar de segurança sob demanda, de baixo custo planejado. Não substitui o Microsoft Defender, não é antivírus residente próprio e não possui certificação Microsoft. A proteção residente permanece a cargo do Windows.
 
+## COMO ABRIR NA PRIMEIRA VEZ
+
+**OPA! SOU EU, O ZEUVORYX!**
+
+O Windows pode mostrar uma tela azul antes de abrir. Baixe somente pelo GitHub oficial do ZEUVORYX. Confira a versão e o código SHA-256 publicado junto ao arquivo. Se aparecer um aviso, leia Mais informações para conferir o aplicativo. Se não reconhecer a origem, ou se o Windows indicar uma ameaça, não abra. Mantenha a proteção do Windows ligada.
+
+Esta é uma versão LAB de teste, não uma versão comercial assinada. [Downloads de teste e resultados](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions).
+
+Produto de autogestão. Sem suporte por telefone ou WhatsApp. O assistente Zeus ensina a usar. Seus direitos legais permanecem preservados.
+
 ## Estado vigente — 22/12/2026
 Candidato de laboratório: [CI 51072104413](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51072104413), 38 etapas aprovadas, incluindo scanner, assistente, galeria, compilação e inicialização portátil. [Commit da galeria](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/commit/3ac5b76e4e0645a7262603215e6f8e572b8c15a4). Não é release comercial.
 - Preservar scanner próprio, análise rápida/completa/personalizada, quarentena reversível, relatórios, integração nativa Defender/firewall e ClamAV opcional (não incluído no portátil validado).

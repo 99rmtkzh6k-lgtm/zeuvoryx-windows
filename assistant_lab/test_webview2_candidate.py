@@ -21,18 +21,23 @@ EVIDENCE.mkdir(exist_ok=True)
 
 def wait_cdp(proc, port):
     url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 45
+    started = time.monotonic()
+    attempts = []
+    deadline = started + 45
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise AssertionError(f"Native process exited: {proc.returncode}")
         try:
             with urllib.request.urlopen(url + "/json/version", timeout=1) as response:
                 info = json.load(response)
+                attempts.append({"elapsed": time.monotonic()-started, "http_status": response.status, "browser": info.get("Browser"), "websocket_present": bool(info.get("webSocketDebuggerUrl"))})
                 if info.get("webSocketDebuggerUrl"):
+                    print("CDP_ATTEMPTS", json.dumps(attempts), flush=True)
                     return url, info.get("Browser", "unknown")
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            attempts.append({"elapsed": time.monotonic()-started, "error": type(exc).__name__, "errno": getattr(exc, "errno", None)})
         time.sleep(0.5)
+    print("CDP_ATTEMPTS", json.dumps(attempts), flush=True)
     raise AssertionError("Actual WebView2 loopback debugging endpoint not observed")
 
 

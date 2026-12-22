@@ -5,7 +5,7 @@
 const locales = {
   pt: {
     morning:'Bom dia', afternoon:'Boa tarde', evening:'Boa noite',
-    intro:'Olá! Sou o assistente ZEUVORYX. Como você quer que eu chame você?',
+    intro:'Olá! Meu nome é ZEUVORYX. Como posso chamar você?',
     confirm:n=>'É você, '+n+'? Confirme ou escolha outro nome.',
     hello:n=>'Tudo bem, '+n+'? Estou aqui para ajudar.',
     unknown:'Não consegui confirmar o estado da varredura. Confira o painel de relatórios.',
@@ -30,7 +30,7 @@ const locales = {
   },
   en: {
     morning:'Good morning', afternoon:'Good afternoon', evening:'Good evening',
-    intro:'Hello! I am the ZEUVORYX assistant. What should I call you?',
+    intro:'Hello! My name is ZEUVORYX. What should I call you?',
     confirm:n=>'Is that you, '+n+'? Confirm or choose another name.',
     hello:n=>'How are you, '+n+'? I am here to help.',
     unknown:'I could not verify scan status. Check the reports panel.',
@@ -55,7 +55,7 @@ const locales = {
   },
   es: {
     morning:'Buenos días', afternoon:'Buenas tardes', evening:'Buenas noches',
-    intro:'¡Hola! Soy el asistente ZEUVORYX. ¿Cómo quieres que te llame?',
+    intro:'¡Hola! Me llamo ZEUVORYX. ¿Cómo quieres que te llame?',
     confirm:n=>'¿Eres tú, '+n+'? Confirma o elige otro nombre.',
     hello:n=>'¿Cómo estás, '+n+'? Estoy aquí para ayudarte.',
     unknown:'No pude verificar el estado del análisis. Revisa los informes.',

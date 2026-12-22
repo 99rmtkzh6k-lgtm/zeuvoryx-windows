@@ -1,3 +1,9 @@
+## REQ-044 — Assistente contextual integrado (22/12/2026; ABERTO)
+
+Titular determinou assistente de toda a plataforma e da nova Classics: diálogo interativo, nome consentido e memorizado, saudações por horário real, avisos derivados de varredura/ameaças/atualizações/visita real, auxílio às ferramentas, FAQ e futura pesquisa online com fontes. Avatar moderno compartilhado e voz previamente aprovada, 14 segundos apenas demonstração. Separar dados do scanner, Defender e ClamAV; evitar alarmes falsos e interferência no motor. Manter proteção residente nativa, não desenvolver driver próprio; remover alegação comercial de controle parental completo e proteção residente própria. Certificação externa avaliada, não presumida. 
+
+**Status:** núcleo local isolado iniciado e 20 testes de lógica aprovados; [commit d235914](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/commit/d235914388f241fed0bf466e7a6d9f1d3582a8ed), [contrato](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/tree/lab-assistant-3.0.26/assistant_lab). Integração real, voz/avatar, armazenamento persistente nativo, conversação generativa, autorização de serviço/custos/licenças, busca online, testes Windows físico e versão 3.0.26 LAB ainda pendentes. Sem mudança de versão distribuída, sem publicar ou contratar. Preservar requisitos históricos e reconciliar requisitos REQ-007/008/009/010/029/039/042 no ciclo de integração.
+
 ## 3.0.19 LAB — integração dos 32 artigos e validação do candidato
 
 O artigo 21 substitui o Arcade anterior. O [controle cumulativo](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/blob/lab-integracao-p0-20261126/RASTREABILIDADE_32_ARTIGOS_2026-11-26.md) registra 32 artigos e vincula as fontes históricas. REQ-003/004/005/007/025/027 permanecem abertos para cobertura, remediação, estabilidade e proteção no Windows físico.

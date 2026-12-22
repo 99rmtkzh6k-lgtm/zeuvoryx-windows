@@ -25,7 +25,7 @@ function supportRoute(question,language,core,items){
  const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  if(language==='pt'){
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:'Não vou apagar arquivos automaticamente. Revise os alertas antes de decidir.',guide:'alertas'};
-  if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Confira a origem e o SHA-256 do pacote em Mais informações. Se houver ameaça ou dúvida, não abra.',guide:null};
+  if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Clica em Mais informações para conferir o nome do programa. Confirme se você baixou pelo GitHub oficial do ZEUVORYX. Se houver ameaça ou dúvida, não abra.',guide:null};
   if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
   if(/sonic|video.*\b(jogo|classics)\b|\b(jogo|classics)\b.*video/.test(q))return {text:'Não consegui confirmar por que o vídeo falhou. Posso mostrar a sala Classics. Ainda não consigo buscar três vídeos alternativos verificados.',guide:'sala de jogos'};
   if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};

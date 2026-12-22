@@ -1,0 +1,24 @@
+name: Zeus support lightweight tests
+on:
+  push:
+    branches: [lab-assistant-3.0.26]
+    paths:
+      - '.github/workflows/zeus-support-light.yml'
+      - 'assistant_lab/companion.js'
+      - 'assistant_lab/companion.test.cjs'
+      - 'assistant_lab/guide.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  support:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/core.test.cjs

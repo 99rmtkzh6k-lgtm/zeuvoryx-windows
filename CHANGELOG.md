@@ -1,3 +1,6 @@
+## 3.0.25 LAB — Classics 04 (candidato)
+Classics 04 LAB: 100 registros preservados byte a byte; 100 curiosidades e 11 gerações, PT/EN/ES; ORION articulada em CSS, sem modal, interação por regras e voz feminina do ambiente quando disponível; console/TV vinculados ao jogo, PC retrô, prévia no cartão ou TV (máximo um iframe), controles dia/noite, prévia solicitada pelo usuário e desmontada na troca/ocultação; manter host WebView2 separado sem RPC. MP3s de demonstração privada excluídos do binário por licença comercial não confirmada. Site privado v7 publicado, commit 76455a6309a5dbc5609dcaafa7cc11563718760a; teste local do navegador: Street Fighter → SNES, prévia única, robô sem modal, áudio privado avançou de 0,18 a 4,61 segundos; vídeo carregou thumbnail e controles, reprodução contínua não confirmada. Smoke Node: 100 IDs, fatos 3 idiomas, 11 gerações, JS e caminhos locais aprovados; CI Windows, teste real da voz do Windows, reprodução dos fornecedores, scanner simultâneo e física pendentes. Sem homologação comercial.
+
 ## 3.0.23 LAB — recuperação de cobertura histórica (26/11/2026)
 
 3.0.22 build 36: CI 65/65, candidato não homologado fisicamente. 3.0.23: reconhecimento de ZIP pelo conteúdo e importação validada de IOC; build 37 em validação. Não instalar como proteção principal. Consulte o memorando.

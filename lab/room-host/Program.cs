@@ -17,7 +17,7 @@ internal sealed class RoomWindow : Window
     private bool closed;
     internal RoomWindow()
     {
-        Title="ZEUVORYX Classics / Olympus — Sala 03 LAB";
+        Title="ZEUVORYX Classics / Olympus — Sala 04 LAB";
         Width=1380;Height=900;MinWidth=700;MinHeight=550;WindowStartupLocation=WindowStartupLocation.CenterScreen;
         var panel=new DockPanel();var bar=new StackPanel();bar.Children.Add(status);bar.Children.Add(fallback);DockPanel.SetDock(bar,Dock.Top);panel.Children.Add(bar);panel.Children.Add(browser);Content=panel;
         Loaded+=InitializeRoom;

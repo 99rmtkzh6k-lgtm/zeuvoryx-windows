@@ -1,0 +1,15 @@
+name: ZEUVORYX 3.0.25 LAB — Classics 04
+on:
+  push:
+    branches: [lab-classics-04]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/lab-classics-04'
+    uses: ./.github/workflows/windows-build.yml
+    with:
+      validation_only: false
+      validation_suffix: -classics04-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}

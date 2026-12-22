@@ -30,7 +30,7 @@ family='''<section id="family03" class="hidden card"><h2>Controle familiar indep
 s=one(s,'</main>',family+'</main>')
 js=''';(()=>{const z=id=>document.getElementById(id);
 const showError=e=>String(e?.message||e);
-const open=z("zClassicsNav03");open.onclick=async()=>{open.disabled=true;try{if(await window.openClassics03()===true)z("zClassicsStatus03").textContent="Sala Classics 03 LAB aberta em processo separado.";else z("zClassicsStatus03").textContent="A sala não abriu."}catch(e){z("zClassicsStatus03").textContent=showError(e)}finally{open.disabled=false}};
+const open=z("zClassicsNav03");open.onclick=async()=>{open.disabled=true;try{if(await window.openClassics03()===true)z("zClassicsStatus03").textContent="Sala Classics 04 LAB aberta em processo separado.";else z("zClassicsStatus03").textContent="A sala não abriu."}catch(e){z("zClassicsStatus03").textContent=showError(e)}finally{open.disabled=false}};
 const load=async()=>{try{const s=await window.familyStatus314();z("zFamilyEnable").checked=s.policy.enabled;z("zFamilyStatus").textContent=s.problem||(s.policy.enabled?"Sala bloqueada pelo responsável":"Sala liberada. Links externos não são classificados.");}catch(e){z("zFamilyStatus").textContent=showError(e)}};
 z("zFamilyNav314").addEventListener("click",load);
 z("zFamilySave").onclick=async()=>{const b=z("zFamilySave");b.disabled=true;try{await window.familySaveClassics03(z("zFamilyEnable").checked,z("zFamilyPassword").value);await load()}catch(e){z("zFamilyStatus").textContent=showError(e)}finally{z("zFamilyPassword").value="";b.disabled=false}};
@@ -43,4 +43,4 @@ p.write_text(s,encoding="utf-8")
 p=Path("setup309.iss");s=p.read_text(encoding="utf-8")
 s=one(s,'[Files]','[Files]\nSource: "dist\\ClassicsRoom\\*"; DestDir: "{app}\\ClassicsRoom"; Flags: ignoreversion recursesubdirs createallsubdirs')
 p.write_text(s,encoding="utf-8")
-print("Classics 03: isolated fixed executable, family policy, no legacy game runtime, recursive package.")
+print("Classics 04: isolated fixed executable, family policy, no legacy game runtime, recursive package.")

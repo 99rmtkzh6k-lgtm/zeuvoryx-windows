@@ -1,0 +1,134 @@
+name: IA local - compatibilidade Windows (LAB)
+run-name: IA local Qwen3 0.6B - teste isolado, sem instalador
+on:
+  push:
+    branches:
+      - lab-assistant-3.0.26
+    paths:
+      - .github/workflows/assistant-local-windows.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: assistant-local-windows
+  cancel-in-progress: true
+jobs:
+  local-ai:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm Windows and assistant tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "OS: $([Environment]::OSVersion.VersionString); arch: $([Runtime.InteropServices.RuntimeInformation]::OSArchitecture); CPU: $([Environment]::ProcessorCount)"
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host "RAM total MiB: $([math]::Round($os.TotalVisibleMemorySize/1024)); free MiB: $([math]::Round($os.FreePhysicalMemory/1024))"
+          git log -1 --format='%H %s'
+          node --version
+          node --test assistant_lab/core.test.cjs assistant_lab/local-profile.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant unit tests failed' }
+      - name: Windows native speech synthesis
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $wav = Join-Path $env:RUNNER_TEMP 'zvx-speech-lab.wav'
+          try {
+            $voices = @($s.GetInstalledVoices() | Where-Object Enabled)
+            if ($voices.Count -eq 0) { throw 'No enabled local voices' }
+            foreach ($v in $voices) { Write-Host ("Local voice: " + $v.VoiceInfo.Name + " ; locale=" + $v.VoiceInfo.Culture.Name) }
+            $pt = $voices | Where-Object { $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'pt' } | Select-Object -First 1
+            if ($pt) { $s.SelectVoice($pt.VoiceInfo.Name); Write-Host 'Portuguese voice present' }
+            else { Write-Host 'Portuguese voice not installed in this runner; Portuguese tone not validated' }
+            $s.SetOutputToWaveFile($wav)
+            $s.Speak('Olá, Leonardo. Sou o assistente ZEUVORYX.')
+            $s.SetOutputToNull()
+            if ((Get-Item $wav).Length -le 44) { throw 'No audio generated' }
+            Write-Host "Native WAV bytes: $((Get-Item $wav).Length)"
+          } finally { $s.Dispose(); Remove-Item $wav -Force -ErrorAction SilentlyContinue }
+      - name: Read Defender status without changing settings
+        shell: pwsh
+        run: |
+          try {
+            $d = Get-MpComputerStatus -ErrorAction Stop
+            Write-Host "Defender AntivirusEnabled=$($d.AntivirusEnabled); RealTimeProtectionEnabled=$($d.RealTimeProtectionEnabled)"
+          } catch { Write-Host 'Defender status unavailable on runner; no physical Windows 10/11 claim' }
+      - name: Download and verify official pinned local CPU engine and model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'zvx-local-ai-smoke'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $zip = Join-Path $dir 'llama.zip'
+          $model = Join-Path $dir 'Qwen3-0.6B-Q8_0.gguf'
+          curl.exe --fail --location --retry 2 --max-time 180 --output $zip 'https://github.com/ggml-org/llama.cpp/releases/download/b13043/llama-b13043-bin-win-cpu-x64.zip'
+          if ($LASTEXITCODE -ne 0) { throw 'Engine download failed' }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'cda6bd83045242f4d1490bc7ff7bf44720db61e71175d23a67c7a86cc5d57886') { throw 'Engine SHA256 mismatch; do not run' }
+          Write-Host 'Engine SHA256 matches upstream attestation 77309344'
+          curl.exe --fail --location --retry 2 --max-time 240 --output $model 'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf'
+          if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
+          if ((Get-FileHash $model -Algorithm SHA256).Hash.ToLowerInvariant() -ne '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031') { throw 'Model SHA256 mismatch; do not run' }
+          Write-Host "Official model hash matches; bytes=$((Get-Item $model).Length)"
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $dir 'engine')
+      - name: Local-only actual inference, authentication and process cleanup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'zvx-local-ai-smoke'
+          $exe = @(Get-ChildItem (Join-Path $dir 'engine') -Filter 'llama-server.exe' -File -Recurse)
+          if ($exe.Count -ne 1) { throw 'Expected exactly one llama-server.exe' }
+          $model = Join-Path $dir 'Qwen3-0.6B-Q8_0.gguf'
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,0)
+          $listener.Start(); $port = $listener.LocalEndpoint.Port; $listener.Stop()
+          $key = [Guid]::NewGuid().ToString('N')
+          $headers = @{Authorization="Bearer $key"}
+          $uri = "http://127.0.0.1:$port"
+          $arg = [System.Diagnostics.ProcessStartInfo]::new()
+          $arg.FileName = $exe[0].FullName
+          $arg.WorkingDirectory = $exe[0].DirectoryName
+          $arg.UseShellExecute = $false
+          $arg.CreateNoWindow = $true
+          $arg.Environment['LLAMA_API_KEY'] = $key
+          foreach ($v in @('-m',$model,'--host','127.0.0.1','--port',"$port",'-c','1024','-t','2','-tb','2','-np','1','-ngl','0','--no-webui','--reasoning-budget','0')) { $arg.ArgumentList.Add($v) }
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $proc = [System.Diagnostics.Process]::Start($arg)
+          try {
+            try { $proc.PriorityClass = 'BelowNormal' } catch { Write-Host 'Priority assignment unavailable' }
+            $healthy = $false
+            for($i=0;$i -lt 90;$i++) {
+              if ($proc.HasExited) { throw "Engine exited during startup: $($proc.ExitCode)" }
+              try { $h = Invoke-RestMethod -Uri "$uri/health" -NoProxy -TimeoutSec 2; if ($h.status -eq 'ok') { $healthy=$true; break } } catch {}
+              Start-Sleep -Milliseconds 500
+            }
+            if (!$healthy) { throw 'Model not ready within startup budget' }
+            Write-Host "Startup ms=$($sw.ElapsedMilliseconds)"
+            $bindings = @(Get-NetTCPConnection -State Listen -OwningProcess $proc.Id -ErrorAction Stop)
+            if ($bindings.Count -eq 0 -or ($bindings | Where-Object { $_.LocalAddress -ne '127.0.0.1' -or $_.LocalPort -ne $port })) { throw 'Listener must be IPv4 loopback only' }
+            $probe = Invoke-WebRequest -Uri "$uri/v1/models" -NoProxy -SkipHttpErrorCheck -TimeoutSec 5
+            if ($probe.StatusCode -notin @(401,403)) { throw "Unauthorized request not rejected: $($probe.StatusCode)" }
+            $modelList = Invoke-RestMethod -Uri "$uri/v1/models" -Headers $headers -NoProxy -TimeoutSec 10
+            if (!$modelList.data[0].id) { throw 'Missing model identifier' }
+            $elapsed = [Diagnostics.Stopwatch]::StartNew()
+            $body = @{model=$modelList.data[0].id;messages=@(@{role='system';content='Responda em português, em uma frase curta. Use somente o nome fornecido.'},@{role='user';content='O aplicativo chama-se ZEUVORYX. Qual é o nome do aplicativo? /no_think'});temperature=0;max_tokens=48;stream=$false} | ConvertTo-Json -Depth 6
+            $reply = Invoke-RestMethod -Uri "$uri/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body -NoProxy -TimeoutSec 90
+            $content = [string]$reply.choices[0].message.content
+            if ([string]::IsNullOrWhiteSpace($content) -or $content -notmatch 'ZEUVORYX') { throw 'Controlled inference result failed' }
+            $proc.Refresh()
+            Write-Host "Controlled inference PASS. ms=$($elapsed.ElapsedMilliseconds); prompt_tokens=$($reply.usage.prompt_tokens); completion_tokens=$($reply.usage.completion_tokens); working_set_MiB=$([math]::Round($proc.WorkingSet64/1MB,1)); peak_working_set_MiB=$([math]::Round($proc.PeakWorkingSet64/1MB,1))"
+            Write-Host "Output (synthetic test only): $content"
+          } finally {
+            if (!$proc.HasExited) { $proc.Kill($true); if (!$proc.WaitForExit(10000)) { throw 'Engine did not terminate' } }
+            $proc.Dispose()
+          }
+          Write-Host 'Local inference process stopped; no service installed; no security settings changed'
+      - name: Remove temporary test downloads
+        if: always()
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'zvx-local-ai-smoke'
+          if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }

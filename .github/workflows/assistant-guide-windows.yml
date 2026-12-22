@@ -2,7 +2,7 @@ name: Assistant navigation and scanner - Windows LAB
 on:
   push:
     branches: [lab-assistant-3.0.26]
-    paths: ['.github/workflows/assistant-guide-windows.yml', 'assistant_lab/guide.js', 'assistant_lab/prepare_guide.py', 'assistant_lab/test_guide_browser.py']
+    paths: ['.github/workflows/assistant-guide-windows.yml', 'assistant_lab/guide.js', 'assistant_lab/prepare_guide.py', 'assistant_lab/test_guide_browser.py', 'assistant_lab/companion.js', 'assistant_lab/prepare_companion.py', 'assistant_lab/test_companion_browser.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -2466,9 +2466,15 @@ jobs:
         run: |
           python assistant_lab/prepare_guide.py
           if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Companion integration failed' }
+          gofmt -w desktop_windows.go companion_profile_windows.go companion_profile_windows_test.go
+          if ($LASTEXITCODE -ne 0) { throw 'Companion Go formatting failed' }
+          node --check assistant_lab/companion.js
+          if ($LASTEXITCODE -ne 0) { throw 'Companion syntax failed' }
           node --check assistant_lab/guide.js
           if ($LASTEXITCODE -ne 0) { throw 'Guide syntax failed' }
-          node --test assistant_lab/core.test.cjs assistant_lab/local-profile.test.cjs assistant_lab/guide.test.cjs
+          node --test assistant_lab/core.test.cjs assistant_lab/local-profile.test.cjs assistant_lab/guide.test.cjs assistant_lab/companion.test.cjs
           if ($LASTEXITCODE -ne 0) { throw 'Assistant tests failed' }
       - name: Headless Edge - generated desktop navigation contract
         shell: pwsh
@@ -2477,11 +2483,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Test harness install failed' }
           python assistant_lab/test_guide_browser.py
           if ($LASTEXITCODE -ne 0) { throw 'Browser contract failed' }
-      - name: Three native scanner tests
+          python assistant_lab/test_companion_browser.py
+          if ($LASTEXITCODE -ne 0) { throw 'Companion browser contract failed' }
+      - name: Three native scanner tests and two native profile tests
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          go test -v -count=1 -timeout=5m -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' .
+          go test -v -count=1 -timeout=5m -tags build48gate -run '^(TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)|TestCompanionProfile(RoundTrip|RejectsInvalid))$' .
           exit $LASTEXITCODE
 
       - name: Read Defender status without changing settings

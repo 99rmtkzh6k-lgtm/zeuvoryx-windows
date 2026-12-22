@@ -1,0 +1,31 @@
+//go:build windows
+
+package main
+
+import (
+ "context"
+ "encoding/json"
+ "os/exec"
+ "path/filepath"
+ "os"
+ "time"
+ "syscall"
+)
+
+// Fixed read-only query; no user-provided commands, recording or device changes.
+// PnP presence is not proof of working audio or default endpoint.
+func zeusAudioInventory() map[string]any {
+ ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second)
+ defer cancel()
+ root:=os.Getenv("SystemRoot")
+ if root=="" {return map[string]any{"status":"unavailable"}}
+ cmd:=exec.CommandContext(ctx,filepath.Join(root,"System32","WindowsPowerShell","v1.0","powershell.exe"),"-NoProfile","-NonInteractive","-Command",`$ErrorActionPreference='Stop'; @(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Select-Object FriendlyName,Status,InstanceId) | ConvertTo-Json -Compress -AsArray`)
+ // Windows PowerShell 5.1 lacks ConvertTo-Json -AsArray; use explicit InputObject.
+ cmd.Args[len(cmd.Args)-1]=`$ErrorActionPreference='Stop'; $a=@(Get-PnpDevice -Class AudioEndpoint -PresentOnly | Select-Object FriendlyName,Status,InstanceId); ConvertTo-Json -InputObject $a -Compress`
+ cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+ out,err:=cmd.Output()
+ if err!=nil||len(out)>262144{return map[string]any{"status":"unavailable"}}
+ var devices []map[string]any
+ if json.Unmarshal(out,&devices)!=nil{return map[string]any{"status":"unavailable"}}
+ return map[string]any{"status":"observed","endpoints":devices,"functional_test":false,"default_endpoint_verified":false}
+}

@@ -1,3 +1,7 @@
+## 22/12/2026 — REQ-044: inteligência local gratuita (auditoria preliminar)
+
+Qwen3-0.6B-GGUF (Apache-2.0, licença upstream https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/main/LICENSE) e llama.cpp (MIT, https://github.com/ggml-org/llama.cpp/blob/master/LICENSE), CPU b13043 verificável por attestation upstream https://github.com/ggml-org/llama.cpp/attestations/77309344. Ensaio Windows [51057643596](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51057643596) validou hashes e inferência; não valida licença de toda a distribuição. Manter textos de licença, atribuições, NOTICE se aplicável, SBOM e auditoria de DLLs/modelos antes de empacotar. Windows Speech apenas voz instalada, não redistribuir voz sem licença específica. Piper GPLv3 e modelos de voz têm licenças próprias; não incorporar antes de auditoria. Sem API paga obrigatória, sem custo de inferência por token, sem prometer custo total zero; sem contrato. SmartScreen/assinatura exigem verificação própria. [Escopo](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/blob/lab-assistant-3.0.26/assistant_lab/IA_LOCAL_WINDOWS.md).
+
 ## 3.0.19 LAB — integração dos 32 artigos e validação do candidato
 
 2048 de Gabriele Cirulli distribuído com licença MIT e origem fixa. Fontes e ícones externos foram retirados do pacote. [Proveniência](lab/arcade2048/README.md).

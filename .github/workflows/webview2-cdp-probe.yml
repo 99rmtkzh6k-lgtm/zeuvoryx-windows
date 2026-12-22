@@ -2,7 +2,7 @@ name: ZEUVORYX lightweight WebView2 loopback diagnostic
 on:
   push:
     branches: [lab-webview2-cdp-probe-326]
-    paths: ['.github/workflows/webview2-cdp-probe.yml', 'assistant_lab/run_webview_audit.py']
+    paths: ['.github/workflows/webview2-cdp-probe.yml', 'assistant_lab/run_webview_audit.ps1']
 permissions:
   contents: read
 jobs:
@@ -55,7 +55,6 @@ jobs:
         run: |
           Set-Location (Join-Path $env:RUNNER_TEMP 'zvx-cdp-probe')
           @'
-          from run_webview_audit import launch
           import json,os,socket,subprocess,tempfile,time,urllib.request
           from pathlib import Path
           direct=urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -70,7 +69,7 @@ jobs:
                   log=Path(name+".log")
                   result={"tcp":False,"default":False,"direct":False,"list":False,"errors":{}}
                   with log.open("w") as f:
-                      proc=launch("probe.exe",env,stdout=f)
+                      proc=subprocess.Popen([str(Path("probe.exe").resolve())],env=env,stdout=f,stderr=subprocess.STDOUT)
                       try:
                           deadline=time.monotonic()+17
                           while time.monotonic()<deadline and proc.poll() is None:
@@ -107,6 +106,6 @@ jobs:
           assert a["direct"] and a["list"] and b["direct"] and b["list"],"Neither configuration exposed a usable CDP endpoint; native DOM evidence is diagnostic only"
           print("PROBE_DONE: diagnostic only; actual ZEUVORYX not built or tested",flush=True)
           '@ | Set-Content -Encoding utf8 probe.py
-          Copy-Item "$env:GITHUB_WORKSPACE\assistant_lab\run_webview_audit.py" .
-          python -u probe.py
-          if ($LASTEXITCODE -ne 0) { throw 'Isolated diagnostic failed' }
+          $env:AUDIT_RUNNER = '${{ runner.environment }}'
+          & "$env:GITHUB_WORKSPACE\assistant_lab\run_webview_audit.ps1" -ScriptPath .\probe.py
+

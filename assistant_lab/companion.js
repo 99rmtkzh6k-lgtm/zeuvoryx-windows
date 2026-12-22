@@ -24,6 +24,12 @@ function scanSnapshot(state,now){
 function supportRoute(question,language,core,items){
  const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  if(language==='pt'){
+  const intents=[];
+  if(/\b(que dia|qual (?:e a )?data|data de hoje|que horas|hora atual)\b/.test(q))intents.push(new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeStyle:'short'}).format(new Date())+' (relógio local do Windows).');
+  if(/\b(som|audio|alto.falante|microfone)\b/.test(q))intents.push('Para verificar o áudio, abra Configurações do Windows > Sistema > Som, confira o dispositivo de saída, volume e teste de som. Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio.');
+  if(/pc.*lento|computador.*lento|lentidao/.test(q))intents.push('Para investigar lentidão, confira CPU, memória e disco no Gerenciador de Tarefas. Ainda não tenho medições confirmadas desses recursos.');
+  if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))intents.push('Não vou apagar arquivos automaticamente.');
+  if(intents.length)return {text:intents.join(' '),guide:null};
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:'Não vou apagar arquivos automaticamente. Revise os alertas antes de decidir.',guide:'alertas'};
   if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Clica em Mais informações para conferir o nome do programa. Confirme se você baixou pelo GitHub oficial do ZEUVORYX. Se houver ameaça ou dúvida, não abra.',guide:null};
   if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
@@ -32,7 +38,7 @@ function supportRoute(question,language,core,items){
   if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};
   if(/onde.*varredura/.test(q)&&! /completa|defender/.test(q))return {text:'Para começar, procure a varredura rápida.',guide:'varredura rápida'};
  }
- return {...core.answer(question,language,items),guide:question};
+ return {...core.answer(question,language,items),guide:null};
 }
 function answerWithGuide(question,language,core,items,request){
  const a=supportRoute(question,language,core,items);
@@ -52,7 +58,7 @@ function install(doc,win,core,articles){
  const E=(tag,id,txt)=>{const n=doc.createElement(tag);if(id)n.id=id;if(txt)n.textContent=txt;return n};
  const B=(id)=>{const n=E('button',id);n.type='button';return n};
  const card=E('div','zCompanion');card.className='card';
- const style=E('style','zCompanionCSS');style.textContent='#zCompanion{margin:10px 0;padding:10px;overflow-wrap:anywhere}#zCompanionTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#zCompanionTop h2{margin:0;flex:1;font-size:1rem}#zCompanionFace{width:62px;height:84px;display:grid;place-items:center;position:relative;flex:none}#zCompanionPortrait{width:100%;height:100%;object-fit:contain;transform-origin:50% 96%;filter:drop-shadow(0 2px 3px #0005)}#zCompanionFace.speaking #zCompanionPortrait{animation:zCompanionSpeak .8s ease-in-out infinite alternate}@keyframes zCompanionSpeak{to{transform:rotate(2deg) translateY(-2px)}}@media(prefers-reduced-motion:reduce){#zCompanionFace.speaking #zCompanionPortrait{animation:none}}#zCompanionDetails[hidden],#zCompanionIdentity[hidden],#zCompanionConfirm[hidden]{display:none!important}#zCompanionDetails input[type=text],#zCompanionDetails input[type=search]{max-width:100%;min-width:140px}#zCompanionDetails .zCompanionRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}#zCompanionEvents{max-height:110px;overflow:auto;margin:4px 0;padding-left:1.25rem}#zCompanionDetails label{margin:5px 0;display:block}';
+ const style=E('style','zCompanionCSS');style.textContent='#zCompanion{margin:10px 0;padding:10px;overflow-wrap:anywhere}#zCompanionTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#zCompanionTop h2{margin:0;flex:1;font-size:1rem}#zCompanionFace{width:92px;height:124px;display:grid;place-items:center;position:relative;flex:none}#zCompanionPortrait{width:100%;height:100%;object-fit:contain;transform-origin:50% 96%;filter:drop-shadow(0 2px 3px #0005)}#zCompanionFace.speaking #zCompanionPortrait{animation:zCompanionSpeak .8s ease-in-out infinite alternate}@keyframes zCompanionSpeak{to{transform:rotate(2deg) translateY(-2px)}}@media(prefers-reduced-motion:reduce){#zCompanionFace.speaking #zCompanionPortrait{animation:none}}#zCompanionDetails[hidden],#zCompanionIdentity[hidden],#zCompanionConfirm[hidden]{display:none!important}#zCompanionDetails input[type=text],#zCompanionDetails input[type=search]{max-width:100%;min-width:140px}#zCompanionDetails .zCompanionRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}#zCompanionEvents{max-height:110px;overflow:auto;margin:4px 0;padding-left:1.25rem}#zCompanionDetails label{margin:5px 0;display:block}';
  doc.head.append(style);
  const top=E('div','zCompanionTop'),face=E('div','zCompanionFace');face.setAttribute('aria-hidden','true');const portrait=E('img','zCompanionPortrait');portrait.alt='';if(typeof win.ZvxCompanionRobot==='string'&&win.ZvxCompanionRobot.startsWith('data:image/webp;base64,')){portrait.src=win.ZvxCompanionRobot;face.append(portrait)}else face.hidden=true;
  const title=E('h2','zCompanionTitle'),toggle=B('zCompanionToggle');toggle.setAttribute('aria-controls','zCompanionDetails');

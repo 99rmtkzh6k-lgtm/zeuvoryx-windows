@@ -40,5 +40,6 @@ jobs:
         with:
           name: pr1-preflight-${{ github.run_id }}
           path: pr1-audit-bundle/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30

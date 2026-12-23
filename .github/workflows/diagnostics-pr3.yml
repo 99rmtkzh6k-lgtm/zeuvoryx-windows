@@ -75,13 +75,7 @@ jobs:
         shell: pwsh
         working-directory: ${{ runner.temp }}/pr3-current/generated
         run: |
-          go test -race -tags build48gate -run '^TestBuild48CancelActual
-        if: always()
-        with:
-          name: pr3-diagnostic-logs
-          path: ${{ runner.temp }}/diagnostic-logs/*.txt
-          if-no-files-found: error
- -count=1 -v . 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cancel-race.txt"
+          go test -race -tags build48gate -run '^TestBuild48CancelActual$' -count=1 -v . 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cancel-race.txt"
           exit $LASTEXITCODE
       - name: Twenty cycles isolated diagnostic
         if: success() || failure()
@@ -131,13 +125,7 @@ jobs:
           }
           '@ | Set-Content -Encoding utf8 engine/diagnostic_v2_windows_test.go
           try {
-            go test ./engine -run '^TestDiagnosticV2Cycles
-        if: always()
-        with:
-          name: pr3-diagnostic-logs
-          path: ${{ runner.temp }}/diagnostic-logs/*.txt
-          if-no-files-found: error
- -count=1 -v -timeout 15m 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cycles.txt"
+            go test ./engine -run '^TestDiagnosticV2Cycles$' -count=1 -v -timeout 15m 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cycles.txt"
             $rc = $LASTEXITCODE
           } finally {
             Remove-Item engine/diagnostic_v2_windows_test.go -Force

@@ -93,11 +93,22 @@ finally:
     $sid = $account.SID.Value
     try {
         $profile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+        # Process exit and release by the Windows profile service are distinct.
+        # Never force an unload. Observe this SID only within the existing CI budget.
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        if ($profile -and $profile.Loaded) {
+            Write-Host 'Profile still loaded after child exit'
+            while ($profile -and $profile.Loaded -and $watch.ElapsedMilliseconds -lt 5000) {
+                Start-Sleep -Milliseconds 200
+                $profile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+            }
+        }
         if (!$profile -and $Mode -eq 'interrupted') { throw 'Missing interrupted profile evidence' }
         if ($profile) {
-            if ($profile.Special -or $profile.Loaded -or (Split-Path $profile.LocalPath -Leaf) -ne $name) {
-                throw 'Cannot safely remove disposable test profile'
-            }
+            if ($profile.Special) { throw 'Refusing special profile' }
+            if ((Split-Path $profile.LocalPath -Leaf) -ne $name) { throw 'Unexpected profile identity' }
+            if ($profile.Loaded) { throw 'Profile service has not released this SID' }
+            Write-Host "Profile released, observed wait ms: $($watch.ElapsedMilliseconds)"
             $profile | Remove-CimInstance
             if (Test-Path -LiteralPath $profile.LocalPath) { throw 'Profile directory remains' }
         }

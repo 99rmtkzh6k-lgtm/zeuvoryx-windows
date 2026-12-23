@@ -192,3 +192,55 @@ test('failed profile deletion never claims successful deletion',async()=>{
  assert.equal(f.el('Answer').textContent,'');
  assert.match(f.el('ProfileStatus').textContent,/Não consegui remover/);
 });
+
+test('mixed field question answers clock, performance, audio and full scan guidance',()=>{
+ const {a,calls}=support('Que horas são, por que meu PC está lento, meu som funciona e onde vejo a varredura completa?');
+ assert.match(a.text,/relógio local/);
+ assert.match(a.text,/CPU|memória/);
+ assert.match(a.text,/áudio/);
+ assert.match(a.text,/varredura completa/i);
+ assert.deepEqual(calls,['varredura completa']);
+});
+test('trust question describes LAB limits instead of matching irrelevant help',()=>{
+ const {a,calls}=support('O ZEUVORYX é confiável?');
+ assert.match(a.text,/scanner complementar/);
+ assert.match(a.text,/LAB/);
+ assert.match(a.text,/Defender/);
+ assert.match(a.text,/não.*garantia/i);
+ assert.deepEqual(calls,[]);
+});
+test('two different explicit navigation requests require a choice, not two highlights',()=>{
+ const {a,calls}=support('Onde vejo a varredura rápida e onde vejo a varredura completa?');
+ assert.match(a.text,/rápida/);
+ assert.match(a.text,/completa/);
+ assert.deepEqual(calls,[]);
+});
+test('mixed live reply does not claim missing measurements before reporting actual observations',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ f.win.zvxAssistantSystemMetrics=async()=>({cpu:12.5,ram_total:8589934592,ram_available:4294967296,disk_total:0,at:'2026-12-23T11:00:00Z'});
+ const pending=f.submit('Que horas são, por que meu PC está lento, meu som funciona e onde vejo a varredura completa?');
+ await f.ready();f.resolveAudio();await pending;
+ const a=f.el('Answer').textContent;
+ assert.match(a,/CPU: 12.5%/);
+ assert.match(a,/Áudio segundo o Windows/);
+ assert.match(a,/varredura completa/i);
+ assert.doesNotMatch(a,/não tenho medições confirmadas|não tenho leitura confirmada/i);
+ assert.deepEqual(f.guideCalls,['varredura completa']);
+});
+test('full scan guide uses the correct motor-specific registry target',()=>{
+ const guide=require('./guide.js');
+ assert.equal(guide.intent(support('Onde vejo a varredura completa?').calls[0]),'full');
+ assert.equal(guide.intent(support('Onde vejo a verificação completa Defender?').calls[0]),'defFull');
+});
+test('mixed native reply explicitly reports unavailable tools and keeps navigation',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ f.win.zvxAssistantSystemMetrics=async()=>{throw Error('unavailable')};
+ f.win.zvxAssistantAudioInventory=async()=>{throw Error('unavailable')};
+ await f.submit('Que horas são, por que meu PC está lento, meu som funciona e onde vejo a varredura completa?');
+ const a=f.el('Answer').textContent;
+ assert.match(a,/Consulta nativa indisponível/);
+ assert.match(a,/Consulta de áudio indisponível/);
+ assert.match(a,/varredura completa/i);
+ assert.doesNotMatch(a,/CPU: [0-9]|RAM disponível: [0-9]/);
+ assert.deepEqual(f.guideCalls,['varredura completa']);
+});

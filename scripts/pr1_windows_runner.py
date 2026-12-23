@@ -60,20 +60,24 @@ def main():
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                if n != 1:
+                if n not in (1, 2):
                     raise RuntimeError(f"stage {n}: execution review not yet recorded")
-                script = work / "stage01.ps1"
+                script = work / f"stage{n:02d}.ps1"
                 script.write_text(s["body"], encoding="utf-8")
                 before = hashes(stage_root)
                 p = subprocess.run(["pwsh","-NoProfile","-NonInteractive","-File",str(script)],
                                    cwd=stage_root,capture_output=True,text=True,timeout=120)
-                (AUDIT/"stage01.log").write_text(p.stdout+"\n"+p.stderr,encoding="utf-8")
+                (AUDIT/f"stage{n:02d}.log").write_text(p.stdout+"\n"+p.stderr,encoding="utf-8")
                 after = hashes(stage_root)
                 changed = sorted(k for k in before.keys() | after.keys() if before.get(k)!=after.get(k))
                 valid = p.returncode == 0 and (stage_root/"engine/scanner.go").is_file() and not (stage_root/"scanner.go").exists()
+                if n == 2:
+                    scanner = (stage_root/"engine/scanner.go").read_text(encoding="utf-8")
+                    main_source = (stage_root/"main.go").read_text(encoding="utf-8")
+                    valid = valid and "func textSample(" in scanner and "func (s *State) quickScan(" in main_source and (stage_root/"olympus_test.go").is_file()
                 rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
                 if not valid:
-                    raise RuntimeError("stage 1 organization failed")
+                    raise RuntimeError(f"stage {n} validation failed")
         finally:
             manifest("SHA256_ORIG_POS.txt",hashes(orig))
             report(rows,"BLOCKED")

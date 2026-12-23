@@ -1,0 +1,82 @@
+name: PR3 P0 static diagnostics
+on:
+  push:
+    branches: [lab-pr3-diagnostics-3.0.27]
+    paths: ['.github/workflows/pr3-p0-diagnostics.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '17687505731'
+          run-id: '51390316287'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr3-current
+          merge-multiple: true
+      - name: Verify pinned source and integrate into isolated copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(cygpath -u "$RUNNER_TEMP")/pr3-current"
+          git show HEAD:audit/pr3-product.patch > "$base/product.patch"
+          cd "$base"
+          echo '770b2974eca7d8a582a9176a99dee1210f9aa9d85ad91b94ab8ef69e34d742e5  product.patch' | sha256sum -c -
+          echo 'd4d1c59499ee2e30dd2169790c818f9bf0d8f3a683aedfd507cf4565842a730f  GENERATED_SHA256.txt' | sha256sum -c -
+          cd generated
+          sha256sum --quiet -c ../GENERATED_SHA256.txt
+          test "$(find . -type f | wc -l)" -eq 428
+          if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then exit 1; fi
+          git apply --check ../product.patch
+          git apply ../product.patch
+          git apply --reverse --check ../product.patch
+          test -f engine/compat_pr3_test.go
+          test "$(find . -type f | wc -l)" -eq 434
+          grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+          echo "PR3 integrated, 426 original files preserved"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Collect P0 evidence without building executable
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'p0-diagnostics.txt'
+          $version = go version
+          if ($version -notmatch '^go version go1\.24\.13 windows/amd64$') { throw "Unexpected Go: $version" }
+          $version | Tee-Object -FilePath $out
+          $files = Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in '.go','.js','.cjs','.ts','.py','.ps1','.yml','.yaml','.html','.cpp','.h','.json','.mod' }
+          $patterns = [ordered]@{
+            P01 = 'LockOSThread|CoInitializeEx|GetMessage|DispatchMessage|WebView2|startScan|NewProgressQueue'
+            P02 = 'JobObject|KILL_ON_JOB_CLOSE|ProcessFailed|BrowserProcessExited|msedgewebview2|HandleCount|GetProcessHandleCount'
+            P11 = 'AddHostObjectToScript|PostWebMessage|WebMessageReceived|NavigationStarting|youtube\.com|steampowered\.com|window\.open'
+            P22 = 'UPX|packer|powershell|Invoke-WebRequest|CreateRemoteThread|WriteProcessMemory|Authenticode|signtool|quarantine'
+          }
+          foreach ($key in $patterns.Keys) {
+            "=== $key : NAO COMPROVADO (static evidence only) ===" | Tee-Object -FilePath $out -Append
+            $files | Select-String -Pattern $patterns[$key] | ForEach-Object {
+              '{0}:{1}: {2}' -f (Resolve-Path -Relative $_.Path), $_.LineNumber, $_.Line.Trim()
+            } | Tee-Object -FilePath $out -Append
+          }
+          '=== Dependency inventory (not complete SBOM) ===' | Tee-Object -FilePath $out -Append
+          go list -m -json all 2>&1 | Tee-Object -FilePath $out -Append
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory failed' }
+          Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in '.dll','.exe','.gguf' } | ForEach-Object {
+            Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName | Format-List | Out-String
+          } | Tee-Object -FilePath $out -Append
+          'Dynamic UI, 20 cycles, handle types, T17 and detected binary signature remain unverified. No product executable built or run.' | Tee-Object -FilePath $out -Append
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pr3-p0-diagnostics
+          path: ${{ runner.temp }}/p0-diagnostics.txt
+          if-no-files-found: error

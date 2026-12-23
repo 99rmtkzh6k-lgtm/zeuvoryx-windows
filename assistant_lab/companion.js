@@ -21,14 +21,47 @@ function scanSnapshot(state,now){
  }
  return {scan};
 }
+// Distinguish a reported security detection from an explicit reputation notice.
+// Neither the user's message nor the download origin proves a file is safe.
+function windowsWarning(q,language){
+ const threat=/\b(?:trojan|ransomware|malware|virus|ameaca|threat|amenaza)\s*:/i.test(q)||
+  /\b(?:defender|antivirus|seguranca do windows|windows security|seguridad de windows)\b.{0,90}\b(?:detectou|detectado|identificou|encontrou|bloqueou|quarentena|detected|found|blocked|quarantined|detecto|detectado|encontro|bloqueo|cuarentena)\b/.test(q)||
+  /\b(?:windows|defender)\b.{0,90}\b(?:bloqueou|blocked|bloqueo)\b.{0,90}\b(?:ameaca|threat|amenaza|virus|malware|trojan)\b/.test(q);
+ const reputation=/\b(?:o windows protegeu o seu pc|windows protected your pc|windows protegio su pc|windows protegio tu pc|smartscreen)\b/.test(q);
+ const ambiguous=/\b(?:windows bloqueou|windows blocked|windows bloqueo|aplicativo desconhecido|unknown app|aplicacion desconocida)\b/.test(q);
+ const kind=threat?'threat':reputation?'reputation':ambiguous?'ambiguous':null;
+ if(!kind)return null;
+ const messages={
+  pt:{
+   threat:'Você relatou uma possível detecção de ameaça. Não abra o arquivo nem o restaure da quarentena. Confira o Histórico de proteção na Segurança do Windows e mantenha o Defender ativo; não crie exclusões. Não posso confirmar se é falso positivo.',
+   reputation:'A mensagem informada pode ser um aviso de reputação do SmartScreen, distinto de uma detecção de ameaça. Confira a procedência no GitHub oficial do ZEUVORYX e a Segurança do Windows. Se houver ameaça ou dúvida, não abra.',
+   ambiguous:'Não consigo confirmar o motivo do bloqueio. Pode ser reputação, ameaça ou outra restrição. Confira a mensagem exata e o Histórico de proteção na Segurança do Windows; não abra o arquivo enquanto houver dúvida.'
+  },
+  en:{
+   threat:'You reported a possible threat detection. Do not open or restore the file from quarantine. Check Protection history in Windows Security; keep Defender enabled and do not add exclusions. I cannot confirm a false positive.',
+   reputation:'The reported message may be a SmartScreen reputation warning, not a malware detection. Check the official ZEUVORYX GitHub source and Windows Security. Do not open the file if a threat or uncertainty remains.',
+   ambiguous:'I cannot confirm the reason for the block. Check the exact message and Protection history in Windows Security. Do not open the file while uncertain.'
+  },
+  es:{
+   threat:'Has informado una posible detección de amenaza. No abras ni restaures el archivo de cuarentena. Revisa el Historial de protección de Seguridad de Windows; mantén Defender activo y no agregues exclusiones. No puedo confirmar que sea un falso positivo.',
+   reputation:'El mensaje indicado puede ser un aviso de reputación de SmartScreen, distinto de una detección de malware. Comprueba el GitHub oficial de ZEUVORYX y Seguridad de Windows. Si existe una amenaza o duda, no abras el archivo.',
+   ambiguous:'No puedo confirmar el motivo del bloqueo. Comprueba el mensaje exacto y el Historial de protección en Seguridad de Windows. No abras el archivo mientras haya dudas.'
+  }
+ };
+ return (messages[language]||messages.pt)[kind];
+}
 function supportRoute(question,language,core,items){
  const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const warning=windowsWarning(q,language);
+ if(warning&&language!=='pt')return {text:warning,guide:null};
  if(language==='pt'){
-  const intents=[];
+  const intents=warning?[warning]:[];
   if(/\b(que dia|qual (?:e a )?data|data de hoje|que horas|hora atual)\b/.test(q))intents.push(new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeStyle:'short'}).format(new Date())+' (relógio local do Windows).');
   if(/\b(som|audio|alto.falante|microfone)\b/.test(q))intents.push('Para verificar o áudio, abra Configurações do Windows > Sistema > Som, confira o dispositivo de saída, volume e teste de som. Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio.');
   if(/pc.*lento|computador.*lento|lentidao/.test(q))intents.push('Para investigar lentidão, confira CPU, memória e disco no Gerenciador de Tarefas. Ainda não tenho medições confirmadas desses recursos.');
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))intents.push('Não vou apagar arquivos automaticamente.');
+  // A Windows security warning takes precedence over all visual guidance.
+  if(warning)return {text:intents.join(' '),guide:null};
   // Keep single-topic review and performance guides below. Never route
   // a mixed request or a preservation constraint to the deletion review.
   if(intents.length>1)return {text:intents.join(' '),guide:null};
@@ -36,7 +69,6 @@ function supportRoute(question,language,core,items){
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:'Não vou apagar arquivos automaticamente. Revise os alertas antes de decidir.',guide:'alertas'};
   if(/pc.*lento|computador.*lento|lentidao/.test(q))return {text:'Ainda não tenho uma leitura confirmada da memória e do disco. Feche programas que não está usando, confira o espaço livre e aguarde a varredura terminar antes de abrir outros programas pesados.',guide:'ferramentas'};
   if(intents.length)return {text:intents[0],guide:null};
-  if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Clica em Mais informações para conferir o nome do programa. Confirme se você baixou pelo GitHub oficial do ZEUVORYX. Se houver ameaça ou dúvida, não abra.',guide:null};
   if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
   if(/sonic|video.*\b(jogo|classics)\b|\b(jogo|classics)\b.*video/.test(q))return {text:'Não consegui confirmar por que o vídeo falhou. Posso mostrar a sala Classics. Não achei um bom, deixo sem vídeo por enquanto?',guide:'sala de jogos'};
   if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};

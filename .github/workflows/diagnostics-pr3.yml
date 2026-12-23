@@ -162,6 +162,26 @@ jobs:
              counts:=map[uint32]int{}
              for i:=uint64(0);i<n;i++{off:=16+i*40;typ:=*(*uint32)(unsafe.Pointer(&b[off+28]));counts[typ]++}
              t.Logf("handle-types %s total=%d indices=%v",label,n,counts)
+             // Resolve type names only; never query object paths or close original handles.
+             query:=syscall.NewLazyDLL("ntdll.dll").NewProc("NtQueryObject")
+             if e:=query.Find();e!=nil{t.Fatal(e)}
+             names:=map[uint32]string{}
+             for i:=uint64(0);i<n;i++{
+              off:=16+i*40
+              typ:=*(*uint32)(unsafe.Pointer(&b[off+28]))
+              if _,ok:=names[typ];ok{continue}
+              handle:=*(*uintptr)(unsafe.Pointer(&b[off]))
+              buf:=make([]byte,4096);var returned uint32
+              st,_,_:=query.Call(handle,2,uintptr(unsafe.Pointer(&buf[0])),uintptr(len(buf)),uintptr(unsafe.Pointer(&returned)))
+              if uint32(st)!=0{continue}
+              length:=*(*uint16)(unsafe.Pointer(&buf[0]))
+              ptr:=*(*uintptr)(unsafe.Pointer(&buf[8]))
+              start:=uintptr(unsafe.Pointer(&buf[0]))
+              if length==0||length%2!=0||ptr<start||ptr-start>uintptr(len(buf))||uintptr(length)>uintptr(len(buf))-(ptr-start){continue}
+              offset:=ptr-start
+              names[typ]=syscall.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&buf[offset])),int(length)/2))
+             }
+             for typ,count:=range counts{t.Logf("handle-type-name %s index=%d name=%q count=%d",label,typ,names[typ],count)}
              return
             }
             t.Fatal("handle snapshot exceeds diagnostic bound")

@@ -1,0 +1,45 @@
+name: PR3 current product source compatibility (no build)
+on:
+  push:
+    branches: [lab-pr3-product-compatibility-3.0.27]
+    paths: ['.github/workflows/pr3-product-probe.yml', 'audit/product_source_probe.py', 'audit/pr2-reference.patch']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GOARCH: amd64
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: bf633fe1a640174ece4e3872fde3bcd54adf59a4
+          path: product-base
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Generate current product sources and check PR2 applicability without applying
+        shell: pwsh
+        run: |
+          python audit/product_source_probe.py product-base (Join-Path $env:RUNNER_TEMP 'zvx-product-audit') .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Preserve source and compatibility evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pr3-product-compatibility-${{ github.run_id }}
+          path: ${{ runner.temp }}/zvx-product-audit/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30

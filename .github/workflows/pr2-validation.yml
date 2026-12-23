@@ -2,7 +2,7 @@ name: PR2 Windows validation
 on:
   push:
     branches: [lab-pr2-validation-3.0.27]
-    paths: [pr2-validation.patch]
+    paths: [pr2-validation.patch, .github/workflows/pr2-validation.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,17 +22,35 @@ jobs:
           artifact-ids: '17668202049'
           run-id: '51346470617'
           github-token: ${{ github.token }}
-          path: pr1
+          path: ${{ runner.temp }}/zeuvoryx-pr2
+          merge-multiple: true
       - name: Verify and apply exact patch
         shell: bash
         run: |
           set -euo pipefail
-          echo "410227f736c1ed28aa5d98782e8a4779590b828ad90854810756ae013d26a69b  pr2-validation.patch" | sha256sum -c -
-          cd pr1/generated
-          git apply --check --ignore-space-change ../../pr2-validation.patch
-          git apply --ignore-space-change ../../pr2-validation.patch
+          # Read the exact committed bytes; Windows checkout can convert LF to CRLF.
+          temp_dir="$(cygpath -u "$RUNNER_TEMP")"
+          patch="$temp_dir/pr2-exact.patch"
+          git show HEAD:pr2-validation.patch > "$patch"
+          echo "410227f736c1ed28aa5d98782e8a4779590b828ad90854810756ae013d26a69b  $patch" | sha256sum -c -
+          bundle="$temp_dir/zeuvoryx-pr2"
+          test -f "$bundle/SHA256SUMS.txt"
+          test -f "$bundle/generated/go.mod"
+          cd "$bundle/generated"
+          sha256sum -c "$bundle/SHA256SUMS.txt"
+          # Apply outside the checkout so git apply cannot silently skip paths.
+          if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            echo "Generated tree unexpectedly inside a Git checkout" >&2
+            exit 1
+          fi
+          git apply --check --ignore-space-change "$patch"
+          git apply --ignore-space-change "$patch"
+          git apply --check --reverse --ignore-space-change "$patch"
+          test -f engine/archive_pr2.go
+          test -f engine/progress_pr2.go
+          echo "PR2_PATCH_VERIFIED_AND_APPLIED"
       - name: Windows tests
-        working-directory: pr1/generated
+        working-directory: ${{ runner.temp }}/zeuvoryx-pr2/generated
         shell: pwsh
         run: |
           go env GOOS GOARCH CGO_ENABLED

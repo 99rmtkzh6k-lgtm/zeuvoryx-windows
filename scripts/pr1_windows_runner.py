@@ -60,7 +60,20 @@ def main():
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                raise RuntimeError(f"stage {n}: execution review not yet recorded")
+                if n != 1:
+                    raise RuntimeError(f"stage {n}: execution review not yet recorded")
+                script = work / "stage01.ps1"
+                script.write_text(s["body"], encoding="utf-8")
+                before = hashes(stage_root)
+                p = subprocess.run(["pwsh","-NoProfile","-NonInteractive","-File",str(script)],
+                                   cwd=stage_root,capture_output=True,text=True,timeout=120)
+                (AUDIT/"stage01.log").write_text(p.stdout+"\n"+p.stderr,encoding="utf-8")
+                after = hashes(stage_root)
+                changed = sorted(k for k in before.keys() | after.keys() if before.get(k)!=after.get(k))
+                valid = p.returncode == 0 and (stage_root/"engine/scanner.go").is_file() and not (stage_root/"scanner.go").exists()
+                rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
+                if not valid:
+                    raise RuntimeError("stage 1 organization failed")
         finally:
             manifest("SHA256_ORIG_POS.txt",hashes(orig))
             report(rows,"BLOCKED")

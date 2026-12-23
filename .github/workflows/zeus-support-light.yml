@@ -3,7 +3,7 @@ on:
   push:
     branches: [lab-assistant-3.0.26]
   pull_request:
-    branches: [lab-assistant-3.0.26]
+    branches: [lab-assistant-3.0.26, lab-pr0-ci-326]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -32,6 +32,8 @@ jobs:
           gofmt assistant_lab/zeus_audio_windows.go.txt > /dev/null
           node --check lab/nova-sala/tunnel.js
           python3 assistant_lab/ci_contracts.py
+      - name: Engine receipts and disk export in a temporary home
+        run: python3 assistant_lab/test_engine_receipts.py
       - run: node assistant_lab/zeus_registry_check.cjs
       - run: python3 -m py_compile assistant_lab/prepare_guide.py assistant_lab/test_guide_browser.py assistant_lab/test_registry_browser.py
       - run: python3 assistant_lab/test_guide_browser.py --contract-only

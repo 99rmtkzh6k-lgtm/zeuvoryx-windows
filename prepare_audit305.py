@@ -36,6 +36,8 @@ def main(s):
     s=one(s,'s.report = engine.Report{}','''s.report = engine.Report{}
     scanID,idErr:=audit.NewID()
     mode:="custom"; if automatic { mode="full"; if path==":quick:" {mode="quick"} }
+    ownRequest:=newReceipt("ZEUVORYX",mode)
+    clamRequest:=newReceipt("CLAMAV",mode)
     started:=time.Now()
     store,storeErr:=audit.Default()
     if idErr!=nil { storeErr=idErr }
@@ -47,6 +49,9 @@ def main(s):
     rep.Summarize()
     if storeErr==nil { storeErr=store.Finish(scanID,mode,rep,audit.Event{Files:rep.Files,Bytes:rep.Bytes,Skipped:rep.Skipped,Alerts:len(rep.Findings),ErrorCount:rep.ErrorCount,Cancelled:rep.Cancelled,Partial:rep.Partial,Error:rep.ScanError}) }
     if storeErr!=nil{rep.AuditError=storeErr.Error()}
+    sessionReceipts.add(ownReceipt(ownRequest,scanID,rep.Started,rep.Finished,int64(rep.Files),rep.Partial,rep.Cancelled,rep.ScanError,
+        map[string]any{"bytes":rep.Bytes,"skipped":rep.Skipped,"error_count":rep.ErrorCount,"heuristic_alerts":receiptHeuristics(rep.Findings),"audit_error":rep.AuditError}))
+    sessionReceipts.add(clamReceipt(clamRequest,rep.SignatureState,rep.SignatureProblem,rep.SignatureReports,len(rep.SignatureReports)))
     s.report = rep''')
 def desktop(s):
     s=one(s,'import (','import (\n "github.com/zeuvoryx/zeuvoryx/audit"')

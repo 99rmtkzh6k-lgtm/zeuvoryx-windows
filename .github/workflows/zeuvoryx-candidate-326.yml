@@ -13,6 +13,7 @@ jobs:
     env:
       GOARCH: amd64
       CGO_ENABLED: '0'
+      GOTOOLCHAIN: local
       ZEUVORYX_OWNER_PUBLIC_KEY: ${{ vars.ZEUVORYX_OWNER_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: '1.24.13'
           cache: false
       - name: Check removed repository references
         shell: pwsh

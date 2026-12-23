@@ -12,7 +12,7 @@ function station(){let g=catalog[gameIndex],f=g&&facts[g.id];if(f?.platform==="p
 function clearInline(){document.querySelectorAll(".inline-preview").forEach(e=>e.replaceChildren());inlineId=null}
 function frame(g){let f=make("iframe","room-player");f.src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(g.preview.id)+"?rel=0&playsinline=1&autoplay=1";f.title=g.title+" — "+g.preview.label;f.allow="autoplay; accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";return f}
 function renderTV(){const e=station(),g=info(),screen=$("roomScreen");screen.replaceChildren();$("roomTv").dataset.tv=e.pc?(Number(e.year)>=2006?"led":"flat-crt"):tvTypes[current];$("roomTv").classList.toggle("power-off",!enabled);$("tvPower").setAttribute("aria-pressed",String(enabled));$("tunnelPreviews").checked=enabled;
-if(enabled&&tvActive&&!speaking&&!inlineId&&g.preview?.type==="youtube"){screen.append(frame(g));return}
+if(enabled&&tvActive&&nativeForeground&&!document.hidden&&!speaking&&!inlineId&&g.preview?.type==="youtube"){screen.append(frame(g));return}
 const p=make("div","room-screen-placeholder");p.append(make("span","screen-mark","ZEUVORYX CLASSICS"),make("strong","",enabled?g.title:t("TV DESLIGADA")));
 if(speaking)p.append(make("span","",t("ZEUVORYX está falando…")));else if(!enabled){let b=make("button","screen-link",t("⏻ Ligar televisão"));b.onclick=togglePower;p.append(b)}else if(inlineId)p.append(make("span","",t("Vídeo no catálogo")));else if(g.preview?.type==="youtube"){let b=make("button","screen-link","▶ "+t("Assistir na TV da sala"));b.type="button";b.onclick=()=>{tvActive=true;renderTV()};p.append(b)}else if(g.preview?.source)p.append(external(g.preview.source,"Ver prévia na fonte"));else p.append(make("span","",t("Prévia em vídeo indisponível")));screen.append(p)}
 function renderRoom(){const e=station(),g=info(),p=$("roomConsolePhoto");$("roomYear").textContent=e.year;$("roomConsole").textContent=e.console;p.src=photo(e);p.alt=e.console;p.classList.toggle("white-background",!e.pc&&["1983","1990"].includes(e.year));$("roomConsoleButton").classList.toggle("vertical-console",!e.pc&&[6,8,10].includes(current));$("consolePhotoLabel").textContent=e.console;$("gameTitle").textContent=g.title;$("gameSource").textContent=g.historical?g.provider:g.preview?.label||g.provider;$("previewType").textContent=g.historical?t("VÍDEO HISTÓRICO"):t("CATÁLOGO")+" · "+t(g.game.kind).toUpperCase();
@@ -23,7 +23,7 @@ $("eraPrev").disabled=current===0;$("eraNext").disabled=current===eras.length-1;
 function togglePower(){stop(false);clearInline();enabled=!enabled;tvActive=enabled;renderTV()}
 function choose(i){stop(false);clearInline();current=Math.max(0,Math.min(eras.length-1,i));gameIndex=-1;tvActive=false;renderRoom();const rail=$("eraRail"),b=rail.children[current];rail.scrollLeft=Math.max(0,b.offsetLeft-rail.clientWidth/2+b.clientWidth/2)}
 function selectGame(idx,inline){stop(false);clearInline();gameIndex=idx;let g=catalog[idx],f=facts[g.id];if(f.platform in platforms)current=platforms[f.platform];else if(f.platform==="pc"){current=0;for(let i=0;i<eras.length;i++){if(Number(eras[i].year)<=Number(f.year))current=i}}enabled=true;tvActive=inline!==true;
-if(inline&&g.preview?.type==="youtube"&&$("inline-"+g.id)){inlineId=g.id;renderRoom();let slot=$("inline-"+g.id),close=make("button","",t("Fechar prévia"));close.type="button";close.onclick=()=>{clearInline();tvActive=false;renderTV()};slot.append(frame(g),close)}else{renderRoom();if(inline===false)$("tunnelStage").scrollIntoView({behavior:"smooth",block:"start"})}}
+if(inline&&nativeForeground&&!document.hidden&&g.preview?.type==="youtube"&&$("inline-"+g.id)){inlineId=g.id;renderRoom();let slot=$("inline-"+g.id),close=make("button","",t("Fechar prévia"));close.type="button";close.onclick=()=>{clearInline();tvActive=false;renderTV()};slot.append(frame(g),close)}else{renderRoom();if(inline===false)$("tunnelStage").scrollIntoView({behavior:"smooth",block:"start"})}}
 function cycle(d){const m=info().game;let i=gameIndex>=0?gameIndex:m?catalog.findIndex(g=>g.id===m.id):(d>0?-1:0);selectGame((i+d+catalog.length)%catalog.length,null)}
 function transcript(consoleOnly){const e=station(),g=info(),f=g.game&&facts[g.game.id],l=T.lang;let title,sub,story,url,id;
 if(!consoleOnly&&f){title=g.game.title;sub=f.year+" · "+f.developer;story=f.curiosity[l]+(f.salesVerified?"":" "+t("Sem número de vendas confirmado."));url=f.source;id=g.game.id}
@@ -33,9 +33,18 @@ $("historyTitle").textContent=title;$("historySubtitle").textContent=sub;$("hist
 function status(active,msg){speaking=active;$("robotGuide").classList.toggle("speaking",active);$("robotGuide").setAttribute("aria-pressed",String(active));$("stopSpeech").hidden=!active;$("speechStatus").textContent=msg||t("Toque no robô para conversar.")}
 let speechWatchdog=null;
 let nativeForeground=true;
-window.addEventListener('zvx-room-foreground',event=>{nativeForeground=event.detail===true;lastAction=Date.now();if(!nativeForeground){stop(false);renderTV()}});
+window.addEventListener('zvx-room-foreground',event=>{nativeForeground=event.detail===true;lastAction=Date.now();if(!nativeForeground)pauseForAway()});
 function clearSpeechWatchdog(){if(speechWatchdog!==null){clearTimeout(speechWatchdog);speechWatchdog=null}}
 function stop(render=true){generation++;clearSpeechWatchdog();audio.pause();try{audio.currentTime=0}catch{}if("speechSynthesis"in window)speechSynthesis.cancel();status(false);if(render)renderTV()}
+// An external departure must discard the old voice generation and media,
+// without restarting them when the user returns to the room.
+function pauseForAway(render=true){stop(false);clearInline();tvActive=false;activated=false;lastAction=Date.now();if(render)renderTV();else{ $("roomScreen").querySelector("iframe")?.remove();const token=generation;setTimeout(()=>{if(token===generation&&!tvActive&&!inlineId)renderTV()},0)}}
+document.addEventListener("click",event=>{
+ if(event.defaultPrevented)return;
+ const link=event.target?.closest?.("a[href]");if(!link)return;
+ try{const url=new URL(link.href,document.baseURI);if(url.protocol==="https:"&&url.origin!==window.location.origin)pauseForAway(false)}catch{}
+},true);
+
 let robotIntroduced=false;
 function fallback(text,token,retried=false){if(token!==generation)return;if(!("speechSynthesis"in window)){status(false,t("Voz indisponível neste dispositivo."));renderTV();return}const lang={pt:"pt-BR",en:"en-US",es:"es-MX"}[T.lang],voices=speechSynthesis.getVoices(),matching=voices.filter(v=>v.localService===true&&v.lang.toLowerCase().startsWith(T.lang)),female=matching.find(v=>/Francisca|Jenny|Dalia|Luciana|Joana|Maria|Michelle|Samantha|Zira|Monica|Paulina|Helena|Ava|Aria|Sonia|Elvira|Google.*(Portugu|English|espa)/i.test(v.name));if(!female&&!retried&&voices.length===0){setTimeout(()=>fallback(text,token,true),750);return}if(!female){if(token===generation){status(false,{pt:"Voz feminina indisponível neste dispositivo. Leia a curiosidade abaixo.",en:"Female voice unavailable on this device. Read the facts below.",es:"Voz femenina no disponible. Lee la curiosidad abajo."}[T.lang]);renderTV()}return}
 if(!robotIntroduced){text=({pt:'Olá! Meu nome é Zeus. ',en:'Hello! My name is Zeus. ',es:'¡Hola! Me llamo Zeus. '}[T.lang]||'')+text;robotIntroduced=true}if(T.lang==='pt')text=text.replace(/ZEUVORYX/g,'Zeuvórix');let u=new SpeechSynthesisUtterance(text);u.lang=lang;u.voice=female;u.rate=.94;const finish=()=>{if(token===generation){clearSpeechWatchdog();status(false);renderTV();lastAction=Date.now()}};u.onend=finish;u.onerror=finish;speechWatchdog=setTimeout(()=>{if(token===generation){stop(false);renderTV()}},Math.min(180000,Math.max(15000,text.length*180)));try{speechSynthesis.speak(u)}catch{finish()}}
@@ -49,9 +58,8 @@ addEventListener("zeuvoryx:catalog-render",()=>{if(inlineId){clearInline();rende
 addEventListener("zeuvoryx:language",()=>{stop(false);clearInline();renderRoom()});
 for(const ev of ["pointerdown","keydown","wheel","touchstart"])addEventListener(ev,()=>{activated=true;lastAction=Date.now()},{passive:true});
 setInterval(()=>{if(activated&&$("idleGuide").checked&&!speaking&&nativeForeground&&!document.hidden&&document.hasFocus()&&!inlineId&&!$("roomScreen").querySelector("iframe")&&Date.now()-lastAction>90000){lastAction=Date.now();speak("idle")}},5000);
-window.addEventListener("blur",()=>{stop(false);lastAction=Date.now();renderTV()});
+window.addEventListener("blur",()=>{if(document.activeElement?.tagName==="IFRAME"&&document.hasFocus()){stop(false);lastAction=Date.now();return}pauseForAway()});
 window.addEventListener("focus",()=>{lastAction=Date.now()});
-window.addEventListener("pagehide",()=>stop(false));
-document.addEventListener("visibilitychange",()=>{if(document.hidden){stop(false);clearInline();tvActive=false;renderTV()}});
-addEventListener("pagehide",()=>{stop(false);clearInline();$("roomScreen").replaceChildren()});addEventListener("pageshow",e=>{if(e.persisted)renderTV()});renderRoom();status(false);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pauseForAway()});
+addEventListener("pagehide",()=>{pauseForAway();$("roomScreen").replaceChildren()});addEventListener("pageshow",e=>{if(e.persisted)renderTV()});renderRoom();status(false);
 })();

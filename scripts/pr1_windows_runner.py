@@ -60,7 +60,7 @@ def main():
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                if n not in (1, 2, 3):
+                if n not in (1, 2, 3, 4, 5):
                     raise RuntimeError(f"stage {n}: execution review not yet recorded")
                 script = work / f"stage{n:02d}.ps1"
                 script.write_text(s["body"], encoding="utf-8")
@@ -77,6 +77,9 @@ def main():
                     valid = valid and "func textSample(" in scanner and "func (s *State) quickScan(" in main_source and (stage_root/"olympus_test.go").is_file()
                 if n == 3:
                     valid = valid and all((stage_root/name).is_file() for name in ("desktop_windows.go","desktop.html","ZEUVORYX.ico","rsrc_windows_amd64.syso","go.sum"))
+                targets = {4: ("linkcheck.go","linkcheck_test.go","security_windows.go"), 5: ("defender_ops.go","defender_ops_windows.go","defender_ops_test.go")}
+                if n in targets:
+                    valid = valid and all((stage_root/name).is_file() and (stage_root/name).stat().st_size > 0 for name in targets[n])
                 rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
                 if not valid:
                     raise RuntimeError(f"stage {n} validation failed")

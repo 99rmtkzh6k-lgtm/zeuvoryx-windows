@@ -1,4 +1,4 @@
-name: PR3 diagnostics
+name: PR3 diagnostics V2
 on:
   push:
     branches: [lab-pr3-diagnostics-3.0.27]
@@ -10,7 +10,7 @@ permissions:
 jobs:
   diagnostics:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -37,8 +37,16 @@ jobs:
           git apply ../product.patch
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
-          go-version: '1.23.2'
+          go-version: '1.24.13'
           cache: false
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          $env:GOTOOLCHAIN = 'local'
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/diagnostic-logs" | Out-Null
+          go version | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/version.txt"
+          if ((go env GOVERSION) -ne 'go1.24.13') { throw 'Unexpected Go version' }
+          'GOTOOLCHAIN=local' >> $env:GITHUB_ENV
       - name: Vet
         shell: pwsh
         working-directory: ${{ runner.temp }}/pr3-current/generated
@@ -62,6 +70,79 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/diagnostic-logs" | Out-Null
           go test -tags build48gate -run '^TestBuild48CancelActual$' -count=1 -v . 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cancel.txt"
           exit $LASTEXITCODE
+      - name: Cancellation timing race
+        if: success() || failure()
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          go test -race -tags build48gate -run '^TestBuild48CancelActual
+        if: always()
+        with:
+          name: pr3-diagnostic-logs
+          path: ${{ runner.temp }}/diagnostic-logs/*.txt
+          if-no-files-found: error
+ -count=1 -v . 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cancel-race.txt"
+          exit $LASTEXITCODE
+      - name: Twenty cycles isolated diagnostic
+        if: success() || failure()
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          @'
+          package engine
+          import("context";"os";"path/filepath";"runtime";"syscall";"testing";"time";"unsafe";"fmt";"sync")
+          func TestDiagnosticV2Cycles(t *testing.T){
+           d:=t.TempDir()
+           payload:=make([]byte,1<<20)
+           for i:=0;i<128;i++{if e:=os.WriteFile(filepath.Join(d,fmt.Sprintf("%03d.bin",i)),payload,0600);e!=nil{t.Fatal(e)}}
+           payload=nil
+           s:=New()
+           k:=syscall.NewLazyDLL("kernel32.dll")
+           p:=k.NewProc("GetProcessHandleCount")
+           h:=k.NewProc("GetCurrentProcess")
+           proc,_,_:=h.Call()
+           type sample struct{a,i uint64;g int;h uint32}
+           measure:=func()sample{runtime.GC();var m runtime.MemStats;runtime.ReadMemStats(&m);var n uint32;ok,_,e:=p.Call(proc,uintptr(unsafe.Pointer(&n)));if ok==0{t.Fatal(e)};return sample{m.HeapAlloc,m.HeapInuse,runtime.NumGoroutine(),n}}
+           base:=measure()
+           t.Logf("baseline HeapAlloc=%d HeapInuse=%d NumGoroutine=%d handles=%d",base.a,base.i,base.g,base.h)
+           var samples []sample
+           for i:=1;i<=20;i++{
+           ctx,cancel:=context.WithCancel(context.Background())
+           var once sync.Once
+           entered:=make(chan time.Time,1)
+           r,e:=s.Scan(ctx,d,func(_ int,_ int64){once.Do(func(){entered<-time.Now();cancel()})})
+           cancel()
+           select{case start:=<-entered:t.Logf("cycle=%d cancel_upper_bound=%s cancelled=%v",i,time.Since(start),r.Cancelled);default:t.Fatal("no progress before cancellation")}
+           if e!=nil||!r.Cancelled{t.Fatalf("cancel not observed: %v",e)}
+           r,e=s.Scan(context.Background(),d,nil)
+           if e!=nil||r.Files!=128||r.ErrorCount!=0||r.Skipped!=0{t.Fatalf("rescan failed: %+v %v",r,e)}
+           time.Sleep(200*time.Millisecond)
+           v:=measure();samples=append(samples,v)
+           t.Logf("cycle=%d HeapAlloc=%d delta=%d HeapInuse=%d delta=%d NumGoroutine=%d delta=%d handles=%d delta=%d",i,v.a,int64(v.a)-int64(base.a),v.i,int64(v.i)-int64(base.i),v.g,v.g-base.g,v.h,int64(v.h)-int64(base.h))
+           }
+           last:=samples[19]
+           if last.g>base.g||last.h>base.h{t.Error("resources did not return to baseline")}
+           // Compare late five-cycle range against preceding five-cycle range; overlapping ranges are not evidence of sustained growth.
+           minA,minI:=samples[15].a,samples[15].i
+           maxA,maxI:=samples[10].a,samples[10].i
+           for _,v:=range samples[15:]{if v.a<minA{minA=v.a};if v.i<minI{minI=v.i}}
+           for _,v:=range samples[10:15]{if v.a>maxA{maxA=v.a};if v.i>maxI{maxI=v.i}}
+           if minA>maxA||minI>maxI{t.Error("late heap windows show upward shift; investigate")}
+          }
+          '@ | Set-Content -Encoding utf8 engine/diagnostic_v2_windows_test.go
+          try {
+            go test ./engine -run '^TestDiagnosticV2Cycles
+        if: always()
+        with:
+          name: pr3-diagnostic-logs
+          path: ${{ runner.temp }}/diagnostic-logs/*.txt
+          if-no-files-found: error
+ -count=1 -v -timeout 15m 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cycles.txt"
+            $rc = $LASTEXITCODE
+          } finally {
+            Remove-Item engine/diagnostic_v2_windows_test.go -Force
+          }
+          exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:

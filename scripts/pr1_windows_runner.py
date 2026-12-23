@@ -60,7 +60,7 @@ def main():
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                if n not in (1, 2, 3, 4, 5):
+                if n not in range(1, 10):
                     raise RuntimeError(f"stage {n}: execution review not yet recorded")
                 script = work / f"stage{n:02d}.ps1"
                 script.write_text(s["body"], encoding="utf-8")
@@ -77,9 +77,13 @@ def main():
                     valid = valid and "func textSample(" in scanner and "func (s *State) quickScan(" in main_source and (stage_root/"olympus_test.go").is_file()
                 if n == 3:
                     valid = valid and all((stage_root/name).is_file() for name in ("desktop_windows.go","desktop.html","ZEUVORYX.ico","rsrc_windows_amd64.syso","go.sum"))
-                targets = {4: ("linkcheck.go","linkcheck_test.go","security_windows.go"), 5: ("defender_ops.go","defender_ops_windows.go","defender_ops_test.go")}
+                targets = {4: ("linkcheck.go","linkcheck_test.go","security_windows.go"), 5: ("defender_ops.go","defender_ops_windows.go","defender_ops_test.go"), 6: ("intel.go","intel_test.go","engine/readguard.go","engine/readguard_test.go","patch_guard.py"), 7: ("fraud.go","fraud_test.go"), 8: ("persistent.go","reputation.go","clam_windows.go","persistent_test.go"), 9: ("diagnostics.go","diagnostics_test.go","prepare_diagnostics.py")}
                 if n in targets:
                     valid = valid and all((stage_root/name).is_file() and (stage_root/name).stat().st_size > 0 for name in targets[n])
+                if n == 6:
+                    valid = valid and "guardedReader" in (stage_root/"engine/scanner.go").read_text(encoding="utf-8")
+                if n == 9:
+                    valid = valid and "diagStart" in (stage_root/"desktop_windows.go").read_text(encoding="utf-8") and "diagRefresh" in (stage_root/"desktop.html").read_text(encoding="utf-8")
                 rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
                 if not valid:
                     raise RuntimeError(f"stage {n} validation failed")

@@ -27,6 +27,8 @@ def integrate_html(html,js):
     anchor="const s=await window.getScanState(),r=s.report||{};"
     # Existing native refresh already gets the real report, no extra polling,
     # no mutation and a companion failure cannot interrupt scanner rendering.
+    if "window.zvxAssistantObserve?.(s)" in html:
+        raise ValueError("duplicate observer")
     html=once(html,anchor,anchor+"try{window.zvxAssistantObserve?.(s)}catch(_assistantError){};")
     return attach(html,js)
 def integrate_go(go):

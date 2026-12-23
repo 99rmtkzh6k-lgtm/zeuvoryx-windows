@@ -97,3 +97,98 @@ test('ordinary virus information is not classified as a user-reported detection'
  const a=support('O ZEUVORYX substitui o Defender?');
  assert.doesNotMatch(a.a.text,/Você relatou uma possível detecção/);
 });
+
+// Minimal DOM and native boundary stubs exercise the real install handlers.
+function profileFixture(saved={name:'Maria',voice:false,reminders:true}){
+ class Element{
+  constructor(){this.children=[];this.style={};this._text='';this.value='';this.hidden=false;this.checked=false;this.classList={add(){},remove(){}};}
+  get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
+  set textContent(v){this._text=String(v);this.children=[];}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;this._text='';}
+  after(...nodes){this.append(...nodes);}
+  setAttribute(){} addEventListener(){} focus(){}
+ }
+ const nodes=[];const header=new Element();const doc={head:new Element(),documentElement:{lang:'pt'},querySelector:()=>header,getElementById:id=>nodes.find(n=>n.id===id),createElement:()=>{const n=new Element();nodes.push(n);return n}};
+ let store=saved, guideCalls=[], audioResolve, voiceCancels=0;
+ const win={
+  MutationObserver:class{observe(){}},zvxAssistantProfileLoad:async()=>store,zvxAssistantProfileSave:async p=>(store=p),
+  zvxAssistantProfileForget:async()=>{store={name:'',voice:false,reminders:true};return true},
+  zvxGuideRequest:q=>{guideCalls.push(q);return 'Controle destacado';},
+  zvxAssistantAudioInventory:()=>new Promise(resolve=>{audioResolve=resolve}),
+  SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},
+  speechSynthesis:{speaking:false,pending:false,getVoices:()=>[{localService:true,lang:'pt-BR',name:'Maria'}],speak(){},cancel(){voiceCancels++}}
+ };
+ require('./companion.js').install(doc,win,core,{pt:[]});
+ const el=id=>doc.getElementById('zCompanion'+id);
+ return {win,el,guideCalls,store:()=>store,voiceCancels:()=>voiceCancels,resolveAudio:()=>audioResolve({status:'observed',endpoints:[]}),
+  ready:()=>new Promise(resolve=>setImmediate(resolve)),submit:q=>{el('Question').value=q;return el('Form').onsubmit({preventDefault(){}})}};
+}
+test('profile change clears draft, transcript, sources and previous guide request',async()=>{
+ const f=profileFixture();await f.ready();
+ f.el('Yes').onclick();
+ await f.submit('Como funciona o ClamAV?');
+ assert.match(f.el('Answer').textContent,/ClamAV/);
+ assert.ok(f.el('Source').textContent);
+ assert.equal(f.el('Change').hidden,false);
+ f.el('Question').value='rascunho pessoal';
+ f.el('Change').onclick();
+ for(const k of ['Answer','Source'])assert.equal(f.el(k).textContent,'');
+ assert.equal(f.el('Question').value,'');
+ f.el('Guide').onclick();
+ assert.deepEqual(f.guideCalls,[]);
+ f.el('Name').value='João';await f.el('Use').onclick();
+ assert.match(f.el('Greeting').textContent,/João/);
+ assert.doesNotMatch(f.el('Answer').textContent,/ClamAV|rascunho pessoal/);
+ assert.equal(f.store().name,'Maria');
+});
+test('profile switch while audio is pending prevents stale reply from entering new profile',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ const pending=f.submit('O meu microfone funciona?');
+ f.el('Change').onclick();
+ f.el('Name').value='João';await f.el('Use').onclick();
+ await f.submit('Como funciona o ClamAV?');
+ f.resolveAudio();await pending;
+ assert.match(f.el('Answer').textContent,/ClamAV/);
+ assert.doesNotMatch(f.el('Answer').textContent,/microfone funciona/);
+});
+test('forget clears chat and voice even for an unsaved current identity',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ f.el('Change').onclick();f.el('Name').value='João';await f.el('Use').onclick();
+ f.el('Voice').checked=true;f.el('Voice').onchange();
+ await f.submit('Como funciona o ClamAV?');
+ await f.el('Forget').onclick();
+ assert.equal(f.el('Answer').textContent,'');
+ assert.equal(f.el('Source').textContent,'');
+ assert.equal(f.el('Question').value,'');
+ assert.equal(f.el('Voice').checked,false);
+ assert.equal(f.voiceCancels(),1);
+ assert.equal(f.store().name,'Maria');
+});
+test('forget confirmed remembered identity removes the saved profile and session',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ await f.submit('Como funciona o ClamAV?');
+ await f.el('Forget').onclick();
+ assert.equal(f.store().name,'');
+ assert.equal(f.el('Answer').textContent,'');
+ assert.equal(f.el('Source').textContent,'');
+ assert.equal(f.el('Question').value,'');
+});
+test('forget during pending native read drops late result',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ const pending=f.submit('O meu microfone funciona?');
+ await f.el('Forget').onclick();
+ f.resolveAudio();await pending;
+ assert.equal(f.store().name,'');
+ assert.equal(f.el('Answer').textContent,'');
+ assert.equal(f.el('Source').textContent,'');
+});
+test('failed profile deletion never claims successful deletion',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ await f.submit('Como funciona o ClamAV?');
+ f.win.zvxAssistantProfileForget=async()=>false;
+ await f.el('Forget').onclick();
+ assert.equal(f.store().name,'Maria');
+ assert.equal(f.el('Answer').textContent,'');
+ assert.match(f.el('ProfileStatus').textContent,/Não consegui remover/);
+});

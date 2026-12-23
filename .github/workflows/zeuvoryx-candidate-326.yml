@@ -1919,7 +1919,7 @@ jobs:
           	p := filepath.Join(root, "ClamAV", "clamscan.exe")
           	st, e := os.Lstat(p)
           	if e != nil || !st.Mode().IsRegular() {
-          		return "", fmt.Errorf("ClamAV não instalado no diretório oficial Program Files\\ClamAV")
+          		return "", fmt.Errorf("ClamAV não incluído nesta edição. Verificador externo opcional indisponível.")
           	}
           	return p, nil
           }

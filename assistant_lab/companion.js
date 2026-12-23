@@ -50,7 +50,7 @@ function windowsWarning(q,language){
  };
  return (messages[language]||messages.pt)[kind];
 }
-function supportRoute(question,language,core,items){
+function supportRouteSingle(question,language,core,items){
  const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const warning=windowsWarning(q,language);
  if(warning&&language!=='pt')return {text:warning,guide:null};
@@ -71,13 +71,37 @@ function supportRoute(question,language,core,items){
   if(intents.length)return {text:intents[0],guide:null};
   if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
   if(/sonic|video.*\b(jogo|classics)\b|\b(jogo|classics)\b.*video/.test(q))return {text:'Não consegui confirmar por que o vídeo falhou. Posso mostrar a sala Classics. Não achei um bom, deixo sem vídeo por enquanto?',guide:'sala de jogos'};
-  if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};
-  if(/onde.*varredura/.test(q)&&! /completa|defender/.test(q))return {text:'Para começar, procure a varredura rápida.',guide:'varredura rápida'};
+  if(/\bzeuvoryx\b/.test(q)&&/\b(confiavel|segur[oa]|confianca|confiar|confio)\b/.test(q))return {text:'O ZEUVORYX é um scanner complementar em edição LAB. Mantenha o Microsoft Defender ativo. A cobertura depende dos motores disponíveis e dos arquivos acessíveis; o produto ainda exige validação no Windows. Procedência e integridade devem ser conferidas; não há garantia de proteção completa.',guide:null,source:'ZEUVORYX LAB'};
+  if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:/\bdefender\b/.test(q)?'Motor Defender':/\bcompleta\b/.test(q)?'varredura completa':'varredura rápida'};
+  if(/\b(varredura|scan|verificacao|analise)\b/.test(q)&&/\b(onde|localizar|mostrar|como faco|como iniciar|como abrir)\b/.test(q)){
+   const full=/\b(completa|completo|full)\b/.test(q),quick=/\b(rapida|rapido|quick)\b/.test(q),defender=/\bdefender\b/.test(q);
+   if(full&&quick)return {text:'A varredura rápida e a completa são opções distintas. Qual delas você quer localizar?',guide:null};
+   const target=defender?(full?'verificação completa Defender':quick?'verificação rápida Defender':'Motor Defender'):(full?'varredura completa':'varredura rápida');
+   return {text:'Para localizar '+target+', confira o controle indicado; a análise só começa se você escolher iniciar.',guide:target,explicitGuide:true};
+  }
  }
  return {...core.answer(question,language,items),guide:null};
 }
-function answerWithGuide(question,language,core,items,request){
+// Explicitly delimited independent questions can be answered separately; do not
+// split arbitrary conjunctions, or route more than one visual target at once.
+function supportRoute(question,language,core,items){
+ const raw=String(question||'');
+ const q=raw.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ if(language!=='pt'||windowsWarning(q,language))return supportRouteSingle(raw,language,core,items);
+ const parts=raw.split(/[?;]\s*|,\s*(?=(?:por que|porque|como|onde|qual|que horas|meu|minha)\b)|\s+e\s+(?=(?:por que|porque|como|onde|qual|que horas|meu|minha)\b)/iu).map(p=>p.trim()).filter(Boolean);
+ if(parts.length<=1)return supportRouteSingle(raw,language,core,items);
+ if(parts.length>6)return {text:'Há muitas perguntas juntas. Envie até seis perguntas por vez para que eu possa responder sem omitir informações.',guide:null};
+ const results=parts.map(part=>supportRouteSingle(part,language,core,items));
+ const guides=[...new Set(results.filter(r=>r.explicitGuide).map(r=>r.guide).filter(Boolean))];
+ const sources=[...new Set(results.map(r=>r.source).filter(Boolean))];
+ const text=[...new Set(results.map(r=>r.text))].join(' ')+(guides.length>1?' Escolha uma ferramenta por vez para eu destacar.':'');
+ return {text,guide:guides.length===1?guides[0]:null,source:sources.join(' · ')||null};
+}
+function answerWithGuide(question,language,core,items,request,live=false){
  const a=supportRoute(question,language,core,items);
+ // The form appends the successful native observation or a qualified error.
+ // Do not pre-announce unavailability before that read completes.
+ if(live&&language==='pt')a.text=a.text.replace(/ Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio\.| Ainda não tenho medições confirmadas desses recursos\./g,'').replace('Ainda não tenho uma leitura confirmada da memória e do disco. ','');
  if(a.guide&&typeof request==='function'){try{const result=request(a.guide);return {...a,text:a.text+' '+(typeof result==='string'&&result?result:(language==='pt'?'Confira a orientação visual.':'Check the visual guide.'))};}catch{}}
  return {...a,text:a.text+(a.guide&&language==='pt'?' Não consegui localizar, me fala o que você vê na tela?':'')};
 }
@@ -183,7 +207,7 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(question,lang(),core,items,win.zvxGuideRequest);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(lang()==='pt'&&/microfone|alto[ -]?falante|[áa]udio|\bsom\b|\bfones?\b|headset|me ouvir|me escut|caixa de som/i.test(question)){a.text+=' '+await queryAudio(win)}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(lang()==='pt'&&/microfone|alto[ -]?falante|[áa]udio|\bsom\b|\bfones?\b|headset|me ouvir|me escut|caixa de som/i.test(question)){a.text+=' '+await queryAudio(win)}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.

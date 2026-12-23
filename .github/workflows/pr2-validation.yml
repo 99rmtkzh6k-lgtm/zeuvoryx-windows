@@ -1,0 +1,42 @@
+name: PR2 Windows validation
+on:
+  push:
+    branches: [lab-pr2-validation-3.0.27]
+    paths: [pr2-validation.patch]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17668202049'
+          run-id: '51346470617'
+          github-token: ${{ github.token }}
+          path: pr1
+      - name: Verify and apply exact patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "410227f736c1ed28aa5d98782e8a4779590b828ad90854810756ae013d26a69b  pr2-validation.patch" | sha256sum -c -
+          cd pr1/generated
+          git apply --check --ignore-space-change ../../pr2-validation.patch
+          git apply --ignore-space-change ../../pr2-validation.patch
+      - name: Windows tests
+        working-directory: pr1/generated
+        shell: pwsh
+        run: |
+          go env GOOS GOARCH CGO_ENABLED
+          go test -count=1 -v ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -race -count=1 -v ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -52,3 +52,48 @@ test('preservation constraint does not divert performance and audio to Alerts',(
  assert.match(a.text,/Não vou apagar/); assert.deepEqual(calls,[]);
  assert.deepEqual(support('Não apagar arquivos').calls,[]);
 });
+
+test('Defender malware warning is not treated as first-open reputation',()=>{
+ const {a,calls}=support('O Windows bloqueou o ZEUVORYX. Defender detectou Trojan:Win32/Bearfoos.B!ml');
+ assert.match(a.text,/não abra/i);
+ assert.match(a.text,/Segurança do Windows/i);
+ assert.match(a.text,/não.*exclusões/i);
+ assert.doesNotMatch(a.text,/aviso de primeira abertura|Mais informações|executar mesmo assim/i);
+ assert.deepEqual(calls,[]);
+});
+test('ambiguous Windows block is not assumed to be SmartScreen',()=>{
+ const {a,calls}=support('O Windows bloqueou o programa');
+ assert.match(a.text,/não.*confirmar/i);
+ assert.match(a.text,/Segurança do Windows/i);
+ assert.doesNotMatch(a.text,/aviso de primeira abertura|Mais informações|executar mesmo assim/i);
+ assert.deepEqual(calls,[]);
+});
+test('user mentions Defender detection and another intent: safety is not omitted',()=>{
+ const {a,calls}=support('Que horas são? O Windows bloqueou o ZEUVORYX por ameaça');
+ assert.match(a.text,/não abra/i);
+ assert.match(a.text,/Segurança do Windows/i);
+ assert.match(a.text,/relógio local/i);
+ assert.doesNotMatch(a.text,/Mais informações|executar mesmo assim/i);
+ assert.deepEqual(calls,[]);
+});
+test('reputation warning does not override a reported detection',()=>{
+ const {a,calls}=support('O SmartScreen apareceu e o Defender encontrou malware');
+ assert.match(a.text,/possível detecção/i);
+ assert.doesNotMatch(a.text,/aviso de reputação/i);
+ assert.deepEqual(calls,[]);
+});
+test('Defender warnings are conservative in English and Spanish',()=>{
+ for(const [q,lang,expected] of [
+  ['Windows blocked ZEUVORYX and Defender detected a threat','en',/Do not open/],
+  ['Windows bloqueó ZEUVORYX y Defender detectó una amenaza','es',/No abras/]
+ ]){
+  const calls=[];
+  const a=answerWithGuide(q,lang,core,[],x=>calls.push(x));
+  assert.match(a.text,expected);
+  assert.deepEqual(calls,[]);
+ }
+});
+test('ordinary virus information is not classified as a user-reported detection',()=>{
+ const a=support('O ZEUVORYX substitui o Defender?');
+ assert.doesNotMatch(a.a.text,/Você relatou uma possível detecção/);
+});

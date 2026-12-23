@@ -1,0 +1,26 @@
+name: ZEUVORYX isolated correction regression
+on:
+  push:
+    branches: [lab-pr7-light-regression-326]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  javascript-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Syntax checks
+        run: |
+          node --check assistant_lab/companion.js
+          node --check lab/nova-sala/tunnel.js
+      - name: Regression tests (no native build, no media or network in fixtures)
+        run: node --test assistant_lab/*.test.cjs lab/nova-sala/tunnel-focus.test.cjs
+      - name: Registry assertions
+        run: node assistant_lab/zeus_registry_check.cjs

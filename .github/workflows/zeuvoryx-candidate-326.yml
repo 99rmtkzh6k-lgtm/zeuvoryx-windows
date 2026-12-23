@@ -16,11 +16,11 @@ jobs:
       GOTOOLCHAIN: local
       ZEUVORYX_OWNER_PUBLIC_KEY: ${{ vars.ZEUVORYX_OWNER_PUBLIC_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.24.13'
           cache: false
@@ -31,13 +31,13 @@ jobs:
           if ($LASTEXITCODE -eq 1) { Write-Host 'GREP: 0 matches'; exit 0 }
           if ($LASTEXITCODE -eq 0) { throw 'Removed repository reference found' }
           throw 'git grep failed'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Validate upgrade prerequisites
@@ -2629,7 +2629,7 @@ jobs:
           $hash=(Get-FileHash dist/ZEUVORYX.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           @("Commit: $env:GITHUB_SHA","Run: $env:GITHUB_RUN_ID","SHA256: $hash","ZEUVORYX 3.0.26 LAB - Windows x64; compilation candidate, not a public release.","Extract all files together; keep Windows protection active.","ClamAV is optional and not bundled in this compile-only candidate.","The compiled candidate is retained for diagnosis, even if later runtime checks fail. Do not distribute or treat it as approved. No installer, signed update or public release. Physical Windows validation remains pending.") | Set-Content -Encoding utf8 dist/LEIA-ME-LAB.txt
           "$hash  ZEUVORYX.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ZEUVORYX-3.0.26-LAB-Windows-x64-candidate-not-homologated
           path: dist/
@@ -2640,7 +2640,7 @@ jobs:
         run: |
           python assistant_lab/test_webview2_candidate.py
           if ($LASTEXITCODE -ne 0) { throw 'Actual native WebView2 audit failed' }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: ZEUVORYX-3.0.26-LAB-startup-evidence

@@ -121,7 +121,7 @@ function profileFixture(saved={name:'Maria',voice:false,reminders:true}){
  };
  require('./companion.js').install(doc,win,core,{pt:[]});
  const el=id=>doc.getElementById('zCompanion'+id);
- return {win,el,guideCalls,store:()=>store,voiceCancels:()=>voiceCancels,resolveAudio:()=>audioResolve({status:'observed',endpoints:[]}),
+ return {win,el,document:doc,guideCalls,store:()=>store,voiceCancels:()=>voiceCancels,resolveAudio:()=>audioResolve({status:'observed',endpoints:[]}),
   ready:()=>new Promise(resolve=>setImmediate(resolve)),submit:q=>{el('Question').value=q;return el('Form').onsubmit({preventDefault(){}})}};
 }
 test('profile change clears draft, transcript, sources and previous guide request',async()=>{
@@ -243,4 +243,57 @@ test('mixed native reply explicitly reports unavailable tools and keeps navigati
  assert.match(a,/varredura completa/i);
  assert.doesNotMatch(a,/CPU: [0-9]|RAM disponível: [0-9]/);
  assert.deepEqual(f.guideCalls,['varredura completa']);
+});
+
+test('audio bridge is single-flight even when an earlier UI request times out',async()=>{
+ const {queryAudio}=require('./companion.js');
+ let calls=0,complete;
+ const win={zvxAssistantAudioInventory:()=>{calls++;return new Promise(resolve=>{complete=resolve})}};
+ const a=queryAudio(win,5);const b=queryAudio(win,5);
+ for(const v of await Promise.all([a,b]))assert.match(v,/resultado não confirmado/);assert.equal(calls,1);
+ const c=queryAudio(win,100);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(calls,1);complete({status:'observed',endpoints:[]});
+ assert.match(await c,/Áudio segundo o Windows/);
+});
+test('endpoint identity determines direction, ambiguous names are not proof of microphone or speaker',()=>{
+ const {describeAudio}=require('./companion.js');
+ const a=describeAudio({status:'observed',endpoints:[
+  {InstanceId:'SWD\\MMDEVAPI\\{0.0.1.abc}',FriendlyName:'Headset USB',Status:'OK'},
+  {InstanceId:'SWD\\MMDEVAPI\\{0.0.0.xyz}',FriendlyName:'Headset USB output',Status:'OK'},
+  {FriendlyName:'Headset Bluetooth',Status:'Unknown'}
+ ]});
+ assert.match(a,/Entrada de áudio.*Headset USB \(OK\)/);
+ assert.match(a,/Saída de áudio.*Headset USB output/);
+ assert.match(a,/Sem classificação.*Headset Bluetooth/);
+ assert.match(a,/não confirma funcionamento/);
+});
+test('audio detection uses the native inventory in English and Spanish as well as Portuguese',async()=>{
+ for(const [lang,question,expected] of [['en','Does my microphone work?',/Audio inventory from Windows/],['es','¿Mi micrófono funciona?',/Inventario de audio de Windows/]]){
+  const f=profileFixture();await f.ready();f.el('Yes').onclick();
+  // Native responses are independent of language.
+  f.win.zvxAssistantAudioInventory=async()=>({status:'observed',endpoints:[]});
+  f.el('Question').value=question;
+  // exercise the real install closure language, not a different mock route
+  f.document.documentElement.lang=lang;
+  await f.submit(question);
+  assert.match(f.el('Answer').textContent,expected);
+ }
+});
+test('malformed or missing audio inventory is not reported as absent hardware',()=>{
+ const {describeAudio}=require('./companion.js');
+ for(const x of [null,{}, {status:'unavailable'}, {status:'observed',endpoints:null}]){
+  assert.match(describeAudio(x),/indisponível/);
+  assert.doesNotMatch(describeAudio(x),/nenhum dispositivo identificado/);
+ }
+ const a=describeAudio({status:'observed',endpoints:[{FriendlyName:'Microfone virtual',Status:'OK'}]});
+ assert.match(a,/Entrada de áudio.*nenhum dispositivo identificado/);
+ assert.match(a,/Sem classificação.*Microfone virtual/);
+ assert.match(a,/não confirma funcionamento/);
+});
+test('after actual native completion a new audio read is permitted',async()=>{
+ const {queryAudio}=require('./companion.js');
+ let calls=0;
+ const win={zvxAssistantAudioInventory:async()=>{calls++;return {status:'observed',endpoints:[]}}};
+ await queryAudio(win,100);await queryAudio(win,100);
+ assert.equal(calls,2);
 });

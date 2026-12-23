@@ -1,0 +1,70 @@
+name: PR3 diagnostics
+on:
+  push:
+    branches: [lab-pr3-diagnostics-3.0.27]
+    paths: ['.github/workflows/diagnostics-pr3.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostics:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '17687505731'
+          run-id: '51390316287'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr3-current
+          merge-multiple: true
+      - name: Verify and apply isolated patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(cygpath -u "$RUNNER_TEMP")/pr3-current"
+          git show HEAD:audit/pr3-product.patch > "$base/product.patch"
+          cd "$base"
+          echo '770b2974eca7d8a582a9176a99dee1210f9aa9d85ad91b94ab8ef69e34d742e5  product.patch' | sha256sum -c -
+          echo 'd4d1c59499ee2e30dd2169790c818f9bf0d8f3a683aedfd507cf4565842a730f  GENERATED_SHA256.txt' | sha256sum -c -
+          cd generated
+          sha256sum --quiet -c ../GENERATED_SHA256.txt
+          git apply --check ../product.patch
+          git apply ../product.patch
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.23.2'
+          cache: false
+      - name: Vet
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/diagnostic-logs" | Out-Null
+          go vet ./... 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/vet.txt"
+          exit $LASTEXITCODE
+      - name: PR2 PR3 race tests
+        if: success() || failure()
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/diagnostic-logs" | Out-Null
+          go test ./engine -run 'PR2|PR3' -race -count=1 -v 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/race.txt"
+          exit $LASTEXITCODE
+      - name: Cancellation timing
+        if: success() || failure()
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/diagnostic-logs" | Out-Null
+          go test -tags build48gate -run '^TestBuild48CancelActual$' -count=1 -v . 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/cancel.txt"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr3-diagnostic-logs
+          path: ${{ runner.temp }}/diagnostic-logs/*.txt
+          if-no-files-found: error

@@ -1,0 +1,559 @@
+diff --git a/engine/archive_pr2.go b/engine/archive_pr2.go
+new file mode 100644
+index 0000000..c61d32c
+--- /dev/null
++++ b/engine/archive_pr2.go
+@@ -0,0 +1,46 @@
++package engine
++
++import (
++	"context"
++	"errors"
++	"io"
++)
++
++// Allocate exactly the declared entry size, not a growing ReadAll buffer.
++// Reject inconsistent sizes and read through EOF to validate ZIP CRC.
++func readArchiveEntry(ctx context.Context, r io.Reader, size uint64, limit int64) ([]byte, error) {
++	if limit < 0 || size > uint64(limit) || size > uint64(^uint(0)>>1) {
++		return nil, errors.New("archive entry exceeds limit")
++	}
++	data := make([]byte, int(size))
++	rd := guardedReader{ctx, r}
++	// Keep errors returned alongside the last bytes, including zip.ErrChecksum.
++	for offset := 0; offset < len(data); {
++		n, err := rd.Read(data[offset:])
++		offset += n
++		if err == io.EOF {
++			if offset == len(data) {
++				return data, nil
++			}
++			return data[:offset], io.ErrUnexpectedEOF
++		}
++		if err != nil {
++			return data[:offset], err
++		}
++		if n == 0 {
++			return data[:offset], io.ErrNoProgress
++		}
++	}
++	var extra [1]byte
++	n, err := rd.Read(extra[:])
++	if n != 0 {
++		return data, errors.New("archive entry exceeds declared size")
++	}
++	if err == nil {
++		return data, io.ErrNoProgress
++	}
++	if err != io.EOF {
++		return data, err
++	}
++	return data, nil
++}
+diff --git a/engine/archive_pr2_test.go b/engine/archive_pr2_test.go
+new file mode 100644
+index 0000000..0469bda
+--- /dev/null
++++ b/engine/archive_pr2_test.go
+@@ -0,0 +1,61 @@
++package engine
++
++import (
++	"bytes"
++	"context"
++	"runtime"
++	"sync"
++	"testing"
++)
++
++func TestPR2ArchiveEntry(t *testing.T) {
++	for _, x := range []struct {
++		data  string
++		size  uint64
++		limit int64
++		ok    bool
++	}{{"abc", 3, 3, true}, {"abcd", 3, 4, false}, {"ab", 3, 3, false}, {"abc", 3, 2, false}, {"", 0, 0, true}} {
++		b, e := readArchiveEntry(context.Background(), bytes.NewBufferString(x.data), x.size, x.limit)
++		if (e == nil) != x.ok {
++			t.Fatalf("%+v: %v", x, e)
++		}
++		if x.ok && string(b) != x.data {
++			t.Fatal(b)
++		}
++	}
++}
++
++func TestPR2ConcurrentArchiveMemory(t *testing.T) {
++	const workers = 4
++	const size = 8 << 20
++	payload := bytes.Repeat([]byte{42}, size)
++	runtime.GC()
++	var before, after runtime.MemStats
++	runtime.ReadMemStats(&before)
++	var wg sync.WaitGroup
++	results := make(chan []byte, workers)
++	errs := make(chan error, workers)
++	for i := 0; i < workers; i++ {
++		wg.Add(1)
++		go func() {
++			defer wg.Done()
++			b, e := readArchiveEntry(context.Background(), bytes.NewReader(payload), size, size)
++			results <- b
++			errs <- e
++		}()
++	}
++	wg.Wait()
++	runtime.ReadMemStats(&after)
++	t.Logf("heap before=%d after=%d total allocated=%d", before.HeapAlloc, after.HeapAlloc, after.TotalAlloc-before.TotalAlloc)
++	if after.TotalAlloc-before.TotalAlloc > workers*size+4<<20 {
++		t.Fatal("allocation budget exceeded")
++	}
++	for i := 0; i < workers; i++ {
++		if e := <-errs; e != nil {
++			t.Fatal(e)
++		}
++		if !bytes.Equal(<-results, payload) {
++			t.Fatal("coverage mismatch")
++		}
++	}
++}
+diff --git a/engine/compat_pr3_test.go b/engine/compat_pr3_test.go
+new file mode 100644
+index 0000000..d7186c9
+--- /dev/null
++++ b/engine/compat_pr3_test.go
+@@ -0,0 +1,68 @@
++package engine
++
++import (
++	"archive/zip"
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/hex"
++	"os"
++	"path/filepath"
++	"sync"
++	"testing"
++	"time"
++)
++
++func TestPR3DamagedEntryPreservesOtherFindings(t *testing.T) {
++	var buf bytes.Buffer
++	w := zip.NewWriter(&buf)
++	for _, name := range []string{"first", "broken", "last"} {
++		z, err := w.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
++		if err != nil { t.Fatal(err) }
++		if _, err = z.Write([]byte("fixture-" + name)); err != nil { t.Fatal(err) }
++	}
++	if err := w.Close(); err != nil { t.Fatal(err) }
++	data := buf.Bytes()
++	i := bytes.Index(data, []byte("fixture-broken"))
++	if i < 0 { t.Fatal("stored fixture missing") }
++	data[i] ^= 1
++	dir := t.TempDir()
++	if err := os.WriteFile(filepath.Join(dir, "test.zip"), data, 0600); err != nil { t.Fatal(err) }
++	s := New()
++	for _, name := range []string{"first", "last"} {
++		hash := sha256.Sum256([]byte("fixture-" + name))
++		s.IOC[hex.EncodeToString(hash[:])] = "synthetic"
++	}
++	r, err := s.Scan(context.Background(), dir, nil)
++	if err != nil || !r.Partial || r.ErrorCount != 1 || r.Skipped != 1 || r.IOCMatches != 2 {
++		t.Fatalf("incomplete ZIP coverage not reported accurately: %+v %v", r, err)
++	}
++}
++
++func TestPR3BlockedProgressDoesNotHoldWorkers(t *testing.T) {
++	dir := t.TempDir()
++	for i := 0; i < 8; i++ {
++		if err := os.WriteFile(filepath.Join(dir, string(rune('a'+i))), []byte("ok"), 0600); err != nil { t.Fatal(err) }
++	}
++	release := make(chan struct{})
++	entered := make(chan struct{})
++	defer close(release)
++	var once sync.Once
++	done := make(chan Report, 1)
++	go func() {
++		r, _ := New().Scan(context.Background(), dir, func(int, int64) {
++			once.Do(func() { close(entered) })
++			<-release
++		})
++		done <- r
++	}()
++	select {
++	case <-entered:
++	case <-time.After(3*time.Second): t.Fatal("callback did not run")
++	}
++	select {
++	case r := <-done:
++		if r.Files != 8 || r.Bytes != 16 { t.Fatalf("coverage: %+v", r) }
++	case <-time.After(2*time.Second): t.Fatal("callback blocked scanner")
++	}
++}
+diff --git a/engine/full_memory_pr2_test.go b/engine/full_memory_pr2_test.go
+new file mode 100644
+index 0000000..9b0a67e
+--- /dev/null
++++ b/engine/full_memory_pr2_test.go
+@@ -0,0 +1,7 @@
++package engine
++import("archive/zip";"context";"os";"path/filepath";"fmt";"runtime";"sync/atomic";"testing";"time";"crypto/sha256";"encoding/hex")
++func TestPR2FullScannerMemory(t *testing.T){
++ d:=t.TempDir(); s:=New(); payload:=make([]byte,8<<20); copy(payload,[]byte("synthetic harmless fixture")); h:=sha256.Sum256(payload); s.IOC[hex.EncodeToString(h[:])]="synthetic-test"
++ for i:=0;i<8;i++{f,e:=os.Create(filepath.Join(d,fmt.Sprintf("%d.zip",i)));if e!=nil{t.Fatal(e)};w:=zip.NewWriter(f);for j:=0;j<8;j++{z,e:=w.Create(fmt.Sprintf("%d.bin",j));if e!=nil{t.Fatal(e)};if _,e=z.Write(payload);e!=nil{t.Fatal(e)}};if e=w.Close();e!=nil{t.Fatal(e)};if e=f.Close();e!=nil{t.Fatal(e)}}
++ payload=nil;runtime.GC();var m runtime.MemStats;runtime.ReadMemStats(&m);base:=m.HeapAlloc;total:=m.TotalAlloc;var peak atomic.Uint64;peak.Store(base);done:=make(chan struct{});finished:=make(chan struct{});go func(){defer close(finished);ticker:=time.NewTicker(time.Millisecond);defer ticker.Stop();for{select{case <-done:return;case <-ticker.C:var v runtime.MemStats;runtime.ReadMemStats(&v);if v.HeapAlloc>peak.Load(){peak.Store(v.HeapAlloc)}}}}();r,e:=s.Scan(context.Background(),d,nil);close(done);<-finished;runtime.ReadMemStats(&m);t.Logf("files=%d findings=%d errors=%d skipped=%d baseline=%d sampled_peak=%d total_alloc_delta=%d",r.Files,len(r.Findings),r.ErrorCount,r.Skipped,base,peak.Load(),m.TotalAlloc-total);if e!=nil||r.Files!=8||len(r.Findings)!=64||r.ErrorCount!=0||r.Skipped!=0{t.Fatalf("coverage mismatch: %v %+v",e,r)}
++}
+diff --git a/engine/progress_pr2.go b/engine/progress_pr2.go
+new file mode 100644
+index 0000000..f544760
+--- /dev/null
++++ b/engine/progress_pr2.go
+@@ -0,0 +1,97 @@
++package engine
++
++import (
++	"context"
++	"sync"
++	"time"
++)
++
++type Progress struct {
++	Files int
++	Bytes int64
++}
++type ProgressQueue struct {
++	pending chan Progress
++	done    chan struct{}
++	ctx     context.Context
++	cancel  context.CancelFunc
++	once    sync.Once
++	mu sync.Mutex
++	closed bool
++}
++
++func NewProgressQueue(ctx context.Context, callback func(context.Context, Progress)) *ProgressQueue {
++	ctx, cancel := context.WithCancel(ctx)
++	q := &ProgressQueue{ctx: ctx, cancel: cancel, done: make(chan struct{})}
++	if callback == nil {
++		close(q.done)
++		return q
++	}
++	q.pending = make(chan Progress, 1)
++	go func() {
++		defer close(q.done)
++		for {
++			select {
++			case <-ctx.Done():
++				return
++			case u, ok := <-q.pending:
++				if !ok || ctx.Err() != nil {
++					return
++				}
++				callback(ctx, u)
++			}
++		}
++	}()
++	return q
++}
++// Keep the scanner's existing callback contract for the desktop and parallel scans.
++func NewScanProgress(ctx context.Context, callback func(int, int64)) *ProgressQueue {
++	if callback == nil {
++		return NewProgressQueue(ctx, nil)
++	}
++	return NewProgressQueue(ctx, func(c context.Context, u Progress) {
++		if c.Err() == nil {
++			callback(u.Files, u.Bytes)
++		}
++	})
++}
++
++func (q *ProgressQueue) Publish(files int, bytes int64) {
++	q.mu.Lock()
++	defer q.mu.Unlock()
++	if !q.closed && q.pending != nil && q.ctx.Err() == nil {
++		q.replace(Progress{files, bytes})
++	}
++}
++
++// Only producers hold mu. Delivery never calls client code under this lock.
++func (q *ProgressQueue) replace(u Progress) {
++	select {
++	case <-q.pending:
++	default:
++	}
++	q.pending <- u
++}
++
++// Drain the final count for responsive consumers. A stuck callback cannot
++// hold up the scan indefinitely. The returned report is authoritative.
++func (q *ProgressQueue) Finish(files int, bytes int64) {
++	q.once.Do(func() {
++		defer q.cancel()
++		q.mu.Lock()
++		q.closed = true
++		if q.pending != nil {
++			if q.ctx.Err() == nil {
++				q.replace(Progress{files, bytes})
++			}
++			close(q.pending)
++		}
++		q.mu.Unlock()
++		timer := time.NewTimer(100 * time.Millisecond)
++		defer timer.Stop()
++		select {
++		case <-q.done:
++		case <-timer.C:
++		}
++	})
++}
+diff --git a/engine/progress_pr2_test.go b/engine/progress_pr2_test.go
+new file mode 100644
+index 0000000..ed48199
+--- /dev/null
++++ b/engine/progress_pr2_test.go
+@@ -0,0 +1,46 @@
++package engine
++
++import (
++	"context"
++	"testing"
++	"time"
++)
++
++func TestPR2ProgressCoalesces(t *testing.T) {
++	entered := make(chan struct{})
++	q := NewProgressQueue(context.Background(), func(ctx context.Context, u Progress) { close(entered); <-ctx.Done() })
++	q.Publish(1, 1)
++	select {
++	case <-entered:
++	case <-time.After(time.Second):
++		t.Fatal("callback not started")
++	}
++	for i := 2; i <= 1000; i++ {
++		q.Publish(i, int64(i))
++	}
++	if len(q.pending) > 1 {
++		t.Fatal("queue exceeded")
++	}
++	q.Finish(1001, 1001)
++	select {
++	case <-q.done:
++	case <-time.After(time.Second):
++		t.Fatal("consumer leak")
++	}
++}
++func TestPR2UncooperativeCallback(t *testing.T) {
++	entered, release := make(chan struct{}), make(chan struct{})
++	q := NewProgressQueue(context.Background(), func(ctx context.Context, u Progress) { close(entered); <-release })
++	defer close(release)
++	q.Publish(1, 1)
++	select {
++	case <-entered:
++	case <-time.After(time.Second):
++		t.Fatal("not started")
++	}
++	start := time.Now()
++	q.Finish(2, 2)
++	if time.Since(start) > 500*time.Millisecond {
++		t.Fatal("finish blocked")
++	}
++}
+diff --git a/engine/scanner.go b/engine/scanner.go
+index 6e5f633..6fab847 100644
+--- a/engine/scanner.go
++++ b/engine/scanner.go
+@@ -329,6 +329,7 @@ func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64)
+ 		maybeSignature(path, b, hit)
+ 		found = append(found, *hit)
+ 	}
++	var archiveErr error
+ 	if zipCandidate323(path, b) {
+ 		archive, e := zip.NewReader(f, size)
+ 		if e == nil {
+@@ -352,8 +353,10 @@ func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64)
+ 				if z.FileInfo().IsDir() || z.UncompressedSize64 > uint64(entryMax) || z.UncompressedSize64 > uint64(totalLimit)-totalUncompressed {
+ 					continue
+ 				}
++				if ctx.Err() != nil { return nil, ctx.Err() }
+ 				r, e := z.Open()
+ 				if e != nil {
++					archiveErr = e
+ 					continue
+ 				}
+ 				remaining := uint64(totalLimit) - totalUncompressed
+@@ -361,13 +364,15 @@ func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64)
+ 				if uint64(allowed) > remaining {
+ 					allowed = int64(remaining)
+ 				}
+-				data, e := io.ReadAll(io.LimitReader(guardedReader{ctx, r}, allowed+1))
++				data, e := readArchiveEntry(ctx, r, z.UncompressedSize64, allowed)
+ 				r.Close()
+ 				if int64(len(data)) > allowed {
+ 					break
+ 				}
+-				totalUncompressed += uint64(len(data))
+-				if e != nil || uint64(len(data)) != z.UncompressedSize64 {
++				// Charge the full declared size even for a damaged entry.
++				totalUncompressed += z.UncompressedSize64
++				if e != nil {
++					archiveErr = e
+ 					continue
+ 				}
+ 				sum := sha256.Sum256(data)
+@@ -387,7 +392,7 @@ func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64)
+ 	if !stableFile(path, before, after) {
+ 		return nil, errors.New("arquivo mudou durante a análise")
+ 	}
+-	return found, nil
++	return found, archiveErr
+ }
+ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int64)) (report Report, err error) {
+ 	abs, e := filepath.Abs(root)
+@@ -400,7 +405,12 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 	}
+ 	report = Report{Started: time.Now(), Root: abs, Findings: []Finding{}}
+ 	publishLiveReport(ctx, report)
+-	defer func() { report.Summarize(); publishLiveReport(ctx, report) }()
++	updates := NewScanProgress(ctx, progress)
++	defer func() {
++		updates.Finish(report.Files, report.Bytes)
++		report.Summarize()
++		publishLiveReport(ctx, report)
++	}()
+ 	if ctx.Err() != nil {
+ 		report.Cancelled = true
+ 		report.Finished = time.Now()
+@@ -414,8 +424,10 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 			return report, nil
+ 		}
+ 		if e != nil {
++			report.Findings = append(report.Findings, hits...)
+ 			report.Skipped = 1
+ 			report.ErrorCount++
++			CountScanError(&report, e)
+ 			RecordSkipped(&report, abs, e)
+ 			report.Errors = append(report.Errors, abs+": "+e.Error())
+ 			report.Finished = time.Now()
+@@ -459,6 +471,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 					report.Skipped++
+ 					if e != nil {
+ 						report.ErrorCount++
++						CountScanError(&report, e)
+ 						RecordSkipped(&report, path, e)
+ 						if len(report.Errors) < 10000 {
+ 							report.Errors = append(report.Errors, path+": "+e.Error())
+@@ -469,10 +482,15 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 					continue
+ 				}
+ 				hits, e := s.examine(ctx, path, st.Size())
++				if ctx.Err() != nil && (errors.Is(e, context.Canceled) || errors.Is(e, context.DeadlineExceeded)) {
++					return
++				}
+ 				mu.Lock()
++				report.Findings = append(report.Findings, hits...)
+ 				if e != nil {
+ 					report.Skipped++
+ 					report.ErrorCount++
++					CountScanError(&report, e)
+ 					RecordSkipped(&report, path, e)
+ 					if len(report.Errors) < 10000 {
+ 						report.Errors = append(report.Errors, path+": "+e.Error())
+@@ -480,12 +498,9 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 				} else {
+ 					report.Files++
+ 					report.Bytes += st.Size()
+-					report.Findings = append(report.Findings, hits...)
+-				}
+-				if progress != nil {
+-					progress(report.Files, report.Bytes)
+ 				}
+ 				publishLiveReport(ctx, report)
++				updates.Publish(report.Files, report.Bytes)
+ 				mu.Unlock()
+ 			}
+ 		}()
+@@ -498,6 +513,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 			mu.Lock()
+ 			report.Skipped++
+ 			report.ErrorCount++
++			CountScanError(&report, e)
+ 			RecordSkipped(&report, path, e)
+ 			if len(report.Errors) < 10000 {
+ 				report.Errors = append(report.Errors, path+": "+e.Error())
+@@ -506,10 +522,12 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
+ 			mu.Unlock()
+ 			return nil
+ 		}
+-		if d.Type()&os.ModeSymlink != 0 {
+-			return nil
+-		}
+ 		if !d.Type().IsRegular() {
++			if !d.IsDir() {
++				mu.Lock()
++				report.Skipped++
++				mu.Unlock()
++			}
+ 			return nil
+ 		}
+ 		select {
+diff --git a/main.go b/main.go
+index c93cc63..7073df6 100644
+--- a/main.go
++++ b/main.go
+@@ -307,6 +307,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
+ 	if workers < 1 {
+ 		workers = 1
+ 	}
++	updates := engine.NewScanProgress(ctx, progress)
+ 	lastProgress := time.Time{}
+ 	for i := 0; i < workers; i++ {
+ 		wg.Add(1)
+@@ -330,6 +331,11 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
+ 				}
+ 				hits, err := s.scanner.ExamineRegular(ctx, path, info.Size())
+ 				if err != nil {
++					if len(hits) > 0 {
++						mu.Lock()
++						r.Findings = append(r.Findings, hits...)
++						mu.Unlock()
++					}
+ 					addError(path, err)
+ 					continue
+ 				}
+@@ -345,7 +351,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
+ 					s.publishLive(r)
+ 				}
+ 				if progress != nil && time.Since(lastProgress) >= 200*time.Millisecond {
+-					progress(r.Files, r.Bytes)
++					updates.Publish(r.Files, r.Bytes)
+ 					lastProgress = time.Now()
+ 				}
+ 				mu.Unlock()
+@@ -403,9 +409,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
+ 	r.Cancelled = ctx.Err() != nil
+ 	r.Finished = time.Now()
+ 	s.publishLive(r)
+-	if progress != nil {
+-		progress(r.Files, r.Bytes)
+-	}
++	updates.Finish(r.Files, r.Bytes)
+ 	sort.SliceStable(r.Findings, func(i, j int) bool { return r.Findings[i].Risk > r.Findings[j].Risk })
+ 	return r
+ }
+@@ -514,10 +518,13 @@ func (s *State) startScan(path string, automatic bool) bool {
+ 	go func() {
+ 		defer cancel()
+ 
++		scanCtx := ctx
+ 		progress := func(n int, b int64) {
+ 			s.mu.Lock()
+-			s.files = n
+-			s.bytes = b
++			if scanCtx.Err() == nil && s.running && s.report.ScanID == scanID && n >= s.files && b >= s.bytes {
++				s.files = n
++				s.bytes = b
++			}
+ 			s.mu.Unlock()
+ 		}
+ 

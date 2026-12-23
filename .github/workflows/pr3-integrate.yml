@@ -1,0 +1,71 @@
+name: PR3 Windows product integration
+on:
+  push:
+    branches: [lab-pr3-product-compatibility-3.0.27]
+    paths: ['.github/workflows/pr3-integrate.yml', 'audit/pr3-product.patch']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integration:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '17687505731'
+          run-id: '51390316287'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr3-current
+          merge-multiple: true
+      - name: Verify pinned source and integrate into isolated copy
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(cygpath -u "$RUNNER_TEMP")/pr3-current"
+          git show HEAD:audit/pr3-product.patch > "$base/product.patch"
+          cd "$base"
+          echo '770b2974eca7d8a582a9176a99dee1210f9aa9d85ad91b94ab8ef69e34d742e5  product.patch' | sha256sum -c -
+          echo 'd4d1c59499ee2e30dd2169790c818f9bf0d8f3a683aedfd507cf4565842a730f  GENERATED_SHA256.txt' | sha256sum -c -
+          cd generated
+          sha256sum --quiet -c ../GENERATED_SHA256.txt
+          test "$(find . -type f | wc -l)" -eq 428
+          if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then exit 1; fi
+          git apply --check ../product.patch
+          git apply ../product.patch
+          git apply --reverse --check ../product.patch
+          test -f engine/compat_pr3_test.go
+          test "$(find . -type f | wc -l)" -eq 434
+          grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+          echo "PR3 integrated, 426 original files preserved"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Windows scanner and desktop regressions
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          go version
+          go test -count=1 -timeout=5m -v ./engine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout=3m -tags build48gate -v -run '^Test(Build48|CompanionProfile|306ControlledRoots|P0WindowsLocked|OlympusParallel|309|314SignatureReport|EngineReceipts|NoAttribution|ConcurrentReceipts)' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Race detector on integrated scanner and desktop
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          go test -race -count=1 -timeout=6m -v -tags build48gate -run '^Test(PR2|PR3|UpgradeProgress|ConcurrentScans|Build48|OlympusParallel|309|306ControlledRoots|P0WindowsLocked|ConcurrentReceipts)' ./engine .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check source integrity after tests
+        shell: bash
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          set -euo pipefail
+          git apply --reverse --check ../product.patch
+          grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+          sha256sum main.go engine/scanner.go

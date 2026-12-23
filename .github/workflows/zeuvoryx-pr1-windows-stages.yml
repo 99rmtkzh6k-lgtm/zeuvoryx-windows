@@ -1,0 +1,40 @@
+name: ZEUVORYX PR-1 isolated preflight
+on:
+  push:
+    branches: [lab-stability-3.0.27]
+    paths:
+      - '.github/workflows/zeuvoryx-pr1-windows-stages.yml'
+      - 'scripts/pr1_windows_runner.py'
+      - 'pr1-source-audit/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/lab-stability-3.0.27'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lab-stability-3.0.27
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate fixed source and isolated preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:GITHUB_SHA) { throw 'Checkout SHA mismatch' }
+          python scripts/pr1_windows_runner.py
+          if ($LASTEXITCODE -ne 0) { throw 'PR-1 preflight blocked' }
+      - name: Preserve audit evidence even when blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pr1-preflight-${{ github.run_id }}
+          path: pr1-audit-bundle/
+          if-no-files-found: error
+          retention-days: 30

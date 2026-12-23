@@ -29,12 +29,16 @@ function supportRoute(question,language,core,items){
   if(/\b(som|audio|alto.falante|microfone)\b/.test(q))intents.push('Para verificar o áudio, abra Configurações do Windows > Sistema > Som, confira o dispositivo de saída, volume e teste de som. Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio.');
   if(/pc.*lento|computador.*lento|lentidao/.test(q))intents.push('Para investigar lentidão, confira CPU, memória e disco no Gerenciador de Tarefas. Ainda não tenho medições confirmadas desses recursos.');
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))intents.push('Não vou apagar arquivos automaticamente.');
-  if(intents.length)return {text:intents.join(' '),guide:null};
+  // Keep single-topic review and performance guides below. Never route
+  // a mixed request or a preservation constraint to the deletion review.
+  if(intents.length>1)return {text:intents.join(' '),guide:null};
+  if(intents.length && /\b(sem|nao)\b.*\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:intents[0],guide:null};
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))return {text:'Não vou apagar arquivos automaticamente. Revise os alertas antes de decidir.',guide:'alertas'};
+  if(/pc.*lento|computador.*lento|lentidao/.test(q))return {text:'Ainda não tenho uma leitura confirmada da memória e do disco. Feche programas que não está usando, confira o espaço livre e aguarde a varredura terminar antes de abrir outros programas pesados.',guide:'ferramentas'};
+  if(intents.length)return {text:intents[0],guide:null};
   if(/windows protegeu|aplicativo desconhecido|windows bloqueou/.test(q))return {text:'Esse é um aviso de primeira abertura. Clica em Mais informações para conferir o nome do programa. Confirme se você baixou pelo GitHub oficial do ZEUVORYX. Se houver ameaça ou dúvida, não abra.',guide:null};
   if(/tela azul|reiniciar|stop code/.test(q))return {text:'Uma tela azul não comprova vírus. Apareceu O Windows protegeu o seu PC ou um erro pedindo para reiniciar? Se for erro grave, aguarde a reinicialização, desligue normalmente se possível e procure ajuda se persistir.',guide:null};
   if(/sonic|video.*\b(jogo|classics)\b|\b(jogo|classics)\b.*video/.test(q))return {text:'Não consegui confirmar por que o vídeo falhou. Posso mostrar a sala Classics. Não achei um bom, deixo sem vídeo por enquanto?',guide:'sala de jogos'};
-  if(/pc.*lento|computador.*lento|lentidao/.test(q))return {text:'Ainda não tenho uma leitura confirmada da memória e do disco. Feche programas que não está usando, confira o espaço livre e aguarde a varredura terminar antes de abrir outros programas pesados.',guide:'ferramentas'};
   if(/varredura|scan/.test(q)&&/sem internet|offline/.test(q))return {text:'A análise de arquivos locais pode funcionar sem internet. Consultas e atualizações online podem ficar indisponíveis.',guide:'varredura rápida'};
   if(/onde.*varredura/.test(q)&&! /completa|defender/.test(q))return {text:'Para começar, procure a varredura rápida.',guide:'varredura rápida'};
  }

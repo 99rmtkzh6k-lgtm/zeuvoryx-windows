@@ -45,3 +45,10 @@ test('destructive request only routes to review',()=>{const {a,calls}=support('E
 test('first opening uses plain language and retains warning',()=>{const {a}=support('O Windows protegeu o seu PC');assert.doesNotMatch(a.text,/SHA-256/);assert.match(a.text,/Se houver ameaça ou dúvida, não abra/);});
 
 test('slow PC: no invented readings',()=>{const {a,calls}=support('Meu PC está lento');assert.match(a.text,/não tenho uma leitura confirmada/);assert.deepEqual(calls,['ferramentas']);});
+
+test('preservation constraint does not divert performance and audio to Alerts',()=>{
+ const {a,calls}=support('Meu computador está lento e sem som. Resolva sem apagar meus arquivos.');
+ assert.match(a.text,/áudio/); assert.match(a.text,/lentidão/);
+ assert.match(a.text,/Não vou apagar/); assert.deepEqual(calls,[]);
+ assert.deepEqual(support('Não apagar arquivos').calls,[]);
+});

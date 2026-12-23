@@ -131,6 +131,37 @@ jobs:
             Remove-Item engine/diagnostic_v2_windows_test.go -Force
           }
           exit $rc
+      - name: Independent handle attribution control
+        if: success() || failure()
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          @'
+          package engine
+          import("context";"os";"path/filepath";"runtime";"runtime/pprof";"syscall";"testing";"time";"unsafe";"fmt";"sync")
+          func TestDiagnosticHandleControl(t *testing.T){
+           d:=t.TempDir()
+           for i:=0;i<128;i++{if e:=os.WriteFile(filepath.Join(d,fmt.Sprintf("%03d.bin",i)),make([]byte,1<<20),0600);e!=nil{t.Fatal(e)}}
+           k:=syscall.NewLazyDLL("kernel32.dll")
+           p:=k.NewProc("GetProcessHandleCount")
+           proc,_,_:=k.NewProc("GetCurrentProcess").Call()
+           measure:=func(label string){runtime.GC();time.Sleep(200*time.Millisecond);var n uint32;ok,_,e:=p.Call(proc,uintptr(unsafe.Pointer(&n)));if ok==0{t.Fatal(e)};var m runtime.MemStats;runtime.ReadMemStats(&m);t.Logf("%s handles=%d goroutines=%d threadcreate_profile=%d HeapAlloc=%d HeapInuse=%d",label,n,runtime.NumGoroutine(),pprof.Lookup("threadcreate").Count(),m.HeapAlloc,m.HeapInuse)}
+           measure("cold")
+           // Control: concurrent ordinary Windows file I/O without scanner.
+           for round:=0;round<3;round++{var wg sync.WaitGroup;for i:=0;i<32;i++{wg.Add(1);go func(i int){defer wg.Done();for j:=0;j<4;j++{_,e:=os.ReadFile(filepath.Join(d,fmt.Sprintf("%03d.bin",i*4+j)));if e!=nil{t.Error(e)}}}(i)};wg.Wait();measure(fmt.Sprintf("io-control-%d",round))}
+           s:=New();measure("scanner-created")
+           for i:=0;i<5;i++{r,e:=s.Scan(context.Background(),d,nil);if e!=nil||r.Files!=128||r.ErrorCount!=0||r.Skipped!=0{t.Fatalf("scan coverage: %+v %v",r,e)};measure(fmt.Sprintf("scanner-%d",i))}
+           // Thread creation profile is cumulative, not a live thread or handle inventory.
+           if e:=pprof.Lookup("threadcreate").WriteTo(os.Stdout,1);e!=nil{t.Fatal(e)}
+          }
+          '@ | Set-Content -Encoding utf8 engine/diagnostic_handles_windows_test.go
+          try {
+            go test ./engine -run '^TestDiagnosticHandleControl$' -count=1 -v -timeout 5m 2>&1 | Tee-Object "$env:RUNNER_TEMP/diagnostic-logs/handles-control.txt"
+            $rc = $LASTEXITCODE
+          } finally {
+            Remove-Item engine/diagnostic_handles_windows_test.go -Force
+          }
+          exit $rc
       - uses: actions/upload-artifact@v4
         if: always()
         with:

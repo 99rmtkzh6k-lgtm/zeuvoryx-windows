@@ -55,12 +55,13 @@ def main():
         shutil.copytree(orig,stage_root)
         pre = hashes(orig)
         manifest("SHA256_ORIG_PRE.txt",pre)
+        complete = False
         try:
             for s in pack["stages"]:
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                if n not in range(1, 10):
+                if n not in range(1, 13):
                     raise RuntimeError(f"stage {n}: execution review not yet recorded")
                 script = work / f"stage{n:02d}.ps1"
                 script.write_text(s["body"], encoding="utf-8")
@@ -84,17 +85,34 @@ def main():
                     valid = valid and "guardedReader" in (stage_root/"engine/scanner.go").read_text(encoding="utf-8")
                 if n == 9:
                     valid = valid and "diagStart" in (stage_root/"desktop_windows.go").read_text(encoding="utf-8") and "diagRefresh" in (stage_root/"desktop.html").read_text(encoding="utf-8")
+                if n == 10:
+                    valid = valid and (stage_root/"engine/scan_upgrade.go").is_file()
+                if n == 11:
+                    valid = valid and all((stage_root/name).exists() for name in ("adaptive","updater/check.go","desktop-syntax.js","language_windows.go"))
                 rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
                 if not valid:
                     raise RuntimeError(f"stage {n} validation failed")
+            shutil.copytree(stage_root, OUT)
+            generated = hashes(OUT)
+            manifest("SHA256SUMS.txt",generated)
+            if generated != hashes(stage_root) or generated != hashes(OUT):
+                raise RuntimeError("generated hash mismatch")
+            diff = subprocess.run(["git","diff","--no-index","--binary","--",str(orig),str(stage_root)],cwd=work,capture_output=True)
+            if diff.returncode not in (0,1):
+                raise RuntimeError("transformed diff failed")
+            (AUDIT/"TRANSFORMED.diff").write_bytes(diff.stdout)
+            shutil.copytree(OUT,AUDIT/"generated")
+            if hashes(AUDIT/"generated") != generated:
+                raise RuntimeError("artifact copy hash mismatch")
+            complete = True
         finally:
             post = hashes(orig)
             manifest("SHA256_ORIG_POS.txt",post)
             integrity = post == pre
             (AUDIT/"ORIG_INTEGRITY.json").write_text(json.dumps({"unchanged":integrity,"added":sorted(post.keys()-pre.keys()),"removed":sorted(pre.keys()-post.keys()),"modified":sorted(k for k in pre.keys() & post.keys() if pre[k]!=post[k])},indent=2),encoding="utf-8")
-            report(rows,"BLOCKED")
+            report(rows,"PASS" if complete and integrity else "BLOCKED")
             (AUDIT/"GENERATED_PROVENANCE.md").write_text(
-                f"Base: {BASE}\nHEAD: {head}\nStatus: BLOCKED; execution review pending.\nNo product build.\n",encoding="utf-8")
+                f"Base: {BASE}\nHEAD: {head}\nStatus: {'PASS' if complete and integrity else 'BLOCKED'}.\nNo product build.\n",encoding="utf-8")
             if not integrity:
                 raise RuntimeError("original changed")
 

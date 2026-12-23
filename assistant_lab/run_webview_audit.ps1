@@ -1,5 +1,5 @@
 # Run only on disposable GitHub-hosted Windows runners. No policy changes.
-param([ValidateSet('profile','candidate')][string]$Mode='profile')
+param([ValidateSet('profile','interrupted','candidate')][string]$Mode='profile')
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_OS -ne 'Windows' -or $env:GITHUB_ACTIONS -ne 'true' -or $env:AUDIT_RUNNER -ne 'github-hosted') {
     throw 'Requires a disposable GitHub-hosted Windows runner'
@@ -19,7 +19,7 @@ try {
     icacls $work /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "*$($account.SID.Value):(OI)(CI)M" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Isolated test directory unavailable' }
     $root = Split-Path $script
-    if ($Mode -eq 'profile') {
+    if ($Mode -ne 'candidate') {
         $target = 'verify_profile.py'
         @'
 from pathlib import Path
@@ -30,8 +30,15 @@ for key in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP"):
         raise RuntimeError("Inconsistent " + key)
 with tempfile.TemporaryDirectory() as directory:
     (Path(directory) / "probe").write_text("ok")
+    if Path("interrupt.test").is_file():
+        # Leave the temporary directory behind to exercise parent cleanup.
+        Path("child.ready").write_text(str(os.getpid()), encoding="ascii")
+        os._exit(73)
 print("STANDARD_PROFILE_WRITABLE")
 '@ | Set-Content -Encoding utf8 (Join-Path $work $target)
+        if ($Mode -eq 'interrupted') {
+            New-Item -ItemType File -Path (Join-Path $work 'interrupt.test') | Out-Null
+        }
     } else {
         $base = Split-Path $root
         Copy-Item (Join-Path $base 'dist') -Destination $work -Recurse
@@ -75,11 +82,18 @@ finally:
     if ($Mode -eq 'candidate' -and (Test-Path "$work\native-webview2-evidence")) {
         Copy-Item "$work\native-webview2-evidence" -Destination $base -Recurse -Force
     }
-    if ($p.ExitCode -ne 0) { throw "Standard user audit failed ($($p.ExitCode))" }
+    if ($Mode -eq 'interrupted') {
+        $marker = Get-Content -LiteralPath (Join-Path $work 'child.ready') -Raw
+        if ($p.ExitCode -ne 73 -or $marker -ne [string]$p.Id -or !$p.HasExited) {
+            throw 'Unexpected child interruption result'
+        }
+        Write-Host "Verified abrupt exit of test child $marker with code 73"
+    } elseif ($p.ExitCode -ne 0) { throw "Standard user audit failed ($($p.ExitCode))" }
 } finally {
     $sid = $account.SID.Value
     try {
         $profile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+        if (!$profile -and $Mode -eq 'interrupted') { throw 'Missing interrupted profile evidence' }
         if ($profile) {
             if ($profile.Special -or $profile.Loaded -or (Split-Path $profile.LocalPath -Leaf) -ne $name) {
                 throw 'Cannot safely remove disposable test profile'

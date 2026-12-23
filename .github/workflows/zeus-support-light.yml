@@ -50,9 +50,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify disposable standard profile twice without building
+      - name: Verify normal and interrupted child cleanup twice without building
         shell: pwsh
         env:
           AUDIT_RUNNER: ${{ runner.environment }}
         run: |
-          1..2 | ForEach-Object { & ./assistant_lab/run_webview_audit.ps1 -Mode profile }
+          1..2 | ForEach-Object {
+            & ./assistant_lab/run_webview_audit.ps1 -Mode profile
+            & ./assistant_lab/run_webview_audit.ps1 -Mode interrupted
+          }

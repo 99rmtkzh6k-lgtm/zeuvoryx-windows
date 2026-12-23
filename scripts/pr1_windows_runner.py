@@ -79,12 +79,15 @@ def main():
                 if not valid:
                     raise RuntimeError(f"stage {n} validation failed")
         finally:
-            manifest("SHA256_ORIG_POS.txt",hashes(orig))
+            post = hashes(orig)
+            manifest("SHA256_ORIG_POS.txt",post)
+            integrity = post == pre
+            (AUDIT/"ORIG_INTEGRITY.json").write_text(json.dumps({"unchanged":integrity,"added":sorted(post.keys()-pre.keys()),"removed":sorted(pre.keys()-post.keys()),"modified":sorted(k for k in pre.keys() & post.keys() if pre[k]!=post[k])},indent=2),encoding="utf-8")
             report(rows,"BLOCKED")
             (AUDIT/"GENERATED_PROVENANCE.md").write_text(
                 f"Base: {BASE}\nHEAD: {head}\nStatus: BLOCKED; execution review pending.\nNo product build.\n",encoding="utf-8")
-        if hashes(orig)!=pre:
-            raise RuntimeError("original changed")
+            if not integrity:
+                raise RuntimeError("original changed")
 
 if __name__ == "__main__":
     main()

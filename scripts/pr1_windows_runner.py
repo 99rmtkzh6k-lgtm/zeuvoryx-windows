@@ -60,13 +60,13 @@ def main():
                 n=s["stage"]
                 # Explicit review gate: never execute unreviewed original blocks.
                 # A separate audited approval manifest is required before replay.
-                if n not in (1, 2):
+                if n not in (1, 2, 3):
                     raise RuntimeError(f"stage {n}: execution review not yet recorded")
                 script = work / f"stage{n:02d}.ps1"
                 script.write_text(s["body"], encoding="utf-8")
                 before = hashes(stage_root)
                 p = subprocess.run(["pwsh","-NoProfile","-NonInteractive","-File",str(script)],
-                                   cwd=stage_root,capture_output=True,text=True,timeout=120)
+                                   cwd=stage_root,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=600)
                 (AUDIT/f"stage{n:02d}.log").write_text(p.stdout+"\n"+p.stderr,encoding="utf-8")
                 after = hashes(stage_root)
                 changed = sorted(k for k in before.keys() | after.keys() if before.get(k)!=after.get(k))
@@ -75,6 +75,8 @@ def main():
                     scanner = (stage_root/"engine/scanner.go").read_text(encoding="utf-8")
                     main_source = (stage_root/"main.go").read_text(encoding="utf-8")
                     valid = valid and "func textSample(" in scanner and "func (s *State) quickScan(" in main_source and (stage_root/"olympus_test.go").is_file()
+                if n == 3:
+                    valid = valid and all((stage_root/name).is_file() for name in ("desktop_windows.go","desktop.html","ZEUVORYX.ico","rsrc_windows_amd64.syso","go.sum"))
                 rows.append({"stage":n,"status":"PASS" if valid else "FAIL","rc":p.returncode,"changed":changed})
                 if not valid:
                     raise RuntimeError(f"stage {n} validation failed")

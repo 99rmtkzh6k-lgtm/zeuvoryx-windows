@@ -50,14 +50,21 @@ function windowsWarning(q,language){
  };
  return (messages[language]||messages.pt)[kind];
 }
+function audioIntent(question,language){
+ const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+ const terms={pt:/\b(?:microfones?|alto[ -]?falantes?|audio|som|fones?|headset|me ouvir|me ouve|me escut(?:a|ar|ando)|caixa de som)\b/,en:/\b(?:microphone|microphones|mic|speaker|speakers|sound|audio|headphones|headset)\b/,es:/\b(?:microfono|microfonos|altavoz|altavoces|parlantes?|sonido|audio|auriculares|audifonos)\b/};
+ return (terms[language]||terms.pt).test(q);
+}
 function supportRouteSingle(question,language,core,items){
  const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  const warning=windowsWarning(q,language);
  if(warning&&language!=='pt')return {text:warning,guide:null};
+ if(language==='en'&&audioIntent(q,language))return {text:'Check the selected output, volume and sound test in Windows Settings > System > Sound.',guide:null};
+ if(language==='es'&&audioIntent(q,language))return {text:'Comprueba la salida elegida, el volumen y la prueba de sonido en Configuración de Windows > Sistema > Sonido.',guide:null};
  if(language==='pt'){
   const intents=warning?[warning]:[];
   if(/\b(que dia|qual (?:e a )?data|data de hoje|que horas|hora atual)\b/.test(q))intents.push(new Intl.DateTimeFormat('pt-BR',{dateStyle:'full',timeStyle:'short'}).format(new Date())+' (relógio local do Windows).');
-  if(/\b(som|audio|alto.falante|microfone)\b/.test(q))intents.push('Para verificar o áudio, abra Configurações do Windows > Sistema > Som, confira o dispositivo de saída, volume e teste de som. Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio.');
+  if(audioIntent(q,language))intents.push('Para verificar o áudio, abra Configurações do Windows > Sistema > Som, confira o dispositivo de saída, volume e teste de som. Ainda não tenho leitura confirmada dos dispositivos ou serviços de áudio.');
   if(/pc.*lento|computador.*lento|lentidao/.test(q))intents.push('Para investigar lentidão, confira CPU, memória e disco no Gerenciador de Tarefas. Ainda não tenho medições confirmadas desses recursos.');
   if(/\b(exclui|excluir|apaga|apagar|deleta|deletar)\b/.test(q))intents.push('Não vou apagar arquivos automaticamente.');
   // A Windows security warning takes precedence over all visual guidance.
@@ -110,33 +117,48 @@ const COPY={
  en:{title:'ZEUVORYX Assistant',toggle:'Talk',close:'Minimize',name:'What should I call you?',remember:'Remember my name on this Windows account',use:'Continue',yes:'That is me',change:'Change name',forget:'Forget my profile',voice:'Local voice (when available)',save:'Save preferences',q:'Ask about a feature',ask:'Ask',guide:'Show me where',privacy:'Only name and preferences are saved with your consent.',bad:'Enter a valid name.',saved:'Profile saved for this Windows user.',unsaved:'Could not save the profile. Continuing for this session.',forgot:'Profile removed.',forgotSession:'Session profile removed. The previously remembered Windows profile was retained.',forgetFailed:'Could not remove the saved profile. This session conversation was cleared.',unknown:'Scan status unavailable.',idle:'No verified scan in this session.',voicefail:'Local voice unavailable; continue in text.',source:'Source',noanswer:'Use visual guidance to locate the feature.',status:'Scanner events'},
  es:{title:'Asistente ZEUVORYX',toggle:'Conversar',close:'Minimizar',name:'¿Cómo debo llamarte?',remember:'Recordar mi nombre en esta cuenta de Windows',use:'Continuar',yes:'Soy yo',change:'Cambiar nombre',forget:'Olvidar mi perfil',voice:'Voz local (cuando esté disponible)',save:'Guardar preferencias',q:'Pregunta sobre una función',ask:'Preguntar',guide:'Mostrar ubicación',privacy:'Solo se guardan el nombre y las preferencias con tu permiso.',bad:'Introduce un nombre válido.',saved:'Perfil guardado para este usuario de Windows.',unsaved:'No se pudo guardar el perfil. Continuamos en esta sesión.',forgot:'Perfil eliminado.',forgotSession:'Perfil de esta sesión eliminado. Se conservó el perfil anterior recordado en Windows.',forgetFailed:'No se pudo eliminar el perfil guardado. Se borró la conversación de esta sesión.',unknown:'Estado del análisis no disponible.',idle:'No hay análisis confirmado en esta sesión.',voicefail:'Voz local no disponible; continúa por texto.',source:'Fuente',noanswer:'Usa la guía visual para encontrar la función.',status:'Eventos del escáner'}
 };
-function describeAudio(d){
- if(!d||d.status!=='observed'||!Array.isArray(d.endpoints))return 'Inventário de áudio indisponível.';
+const AUDIO_COPY={
+ pt:{missing:'Inventário de áudio indisponível.',error:'Consulta de áudio indisponível.',timeout:'Consulta de áudio ainda sem resposta; resultado não confirmado.',unknownName:'Sem nome',unknownStatus:'estado desconhecido',none:'nenhum dispositivo identificado',intro:'Áudio segundo o Windows. Entrada de áudio (microfone ou outra fonte) — ',output:'. Saída de áudio (alto-falante ou fone) — ',other:' Sem classificação — ',limit:' A lista não confirma funcionamento nem qual dispositivo é o padrão.'},
+ en:{missing:'Audio inventory unavailable.',error:'Audio query unavailable.',timeout:'Audio query has not responded; result not confirmed.',unknownName:'Unnamed',unknownStatus:'unknown status',none:'no device identified',intro:'Audio inventory from Windows. Audio input (microphone or other source) — ',output:'. Audio output (speaker or headphones) — ',other:' Unclassified — ',limit:' The list does not verify functionality or the default device.'},
+ es:{missing:'Inventario de audio no disponible.',error:'Consulta de audio no disponible.',timeout:'La consulta de audio aún no respondió; resultado no confirmado.',unknownName:'Sin nombre',unknownStatus:'estado desconocido',none:'ningún dispositivo identificado',intro:'Inventario de audio de Windows. Entrada de audio (micrófono u otra fuente) — ',output:'. Salida de audio (altavoz o auriculares) — ',other:' Sin clasificación — ',limit:' La lista no confirma el funcionamiento ni cuál es el dispositivo predeterminado.'}
+};
+function describeAudio(d,language='pt'){
+ const t=AUDIO_COPY[language]||AUDIO_COPY.pt;
+ if(!d||d.status!=='observed'||!Array.isArray(d.endpoints))return t.missing;
  const inputs=[],outputs=[],other=[];
  for(const ep of d.endpoints){
   if(!ep||typeof ep!=='object')continue;
-  const name=String(ep.FriendlyName||'Sem nome').replace(/\s+/g,' ').trim().slice(0,120);
+  const name=String(ep.FriendlyName||t.unknownName).replace(/\s+/g,' ').trim().slice(0,120);
   const id=String(ep.InstanceId||ep.DeviceID||ep.PNPDeviceID||'');
   const direction=/^SWD\\MMDEVAPI\\\{0\.0\.([01])\./i.exec(id);
-  const mic=/\b(microfone|microphone|mic)\b/i.test(name);
-  const speaker=/\b(alto[ -]?falantes?|speakers?|headphones?|fones? de ouvido)\b/i.test(name);
-  const group=direction?(direction[1]==='1'?inputs:outputs):mic===speaker?other:mic?inputs:outputs;
-  group.push(name+' ('+String(ep.Status||'estado desconhecido').slice(0,40)+')');
+  // A friendly name is mutable/localized; do not infer physical direction from it.
+  const group=direction?(direction[1]==='1'?inputs:outputs):other;
+  group.push(name+' ('+String(ep.Status||t.unknownStatus).slice(0,40)+')');
  }
- const list=a=>a.length?a.join(', '):'nenhum dispositivo identificado';
- return 'Áudio segundo o Windows. Entrada de áudio (microfone ou outra fonte) — '+list(inputs)+
-  '. Saída de áudio (alto-falante ou fone) — '+list(outputs)+'.'+
-  (other.length?' Sem classificação — '+list(other)+'.':'')+
-  ' A lista não confirma funcionamento nem qual dispositivo é o padrão.';
+ const list=a=>a.length?a.join(', '):t.none;
+ return t.intro+list(inputs)+t.output+list(outputs)+'.'+(other.length?t.other+list(other)+'.':'')+t.limit;
 }
-async function queryAudio(win,timeoutMs=5000){
+// The Windows bridge allows up to eight seconds. Join an existing request
+// until it actually settles, even if one presentation deadline expired.
+const audioReads=new WeakMap();
+async function queryAudio(win,timeoutMs=9000,language='pt'){
+ const t=AUDIO_COPY[language]||AUDIO_COPY.pt;
  let timer;
  try{
-  const limit=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),timeoutMs)});
-  return describeAudio(await Promise.race([win.zvxAssistantAudioInventory(),limit]));
- }catch{return 'Consulta de áudio indisponível.'}
+  let read=audioReads.get(win);
+  if(!read){
+   const pending=Promise.resolve().then(()=>win.zvxAssistantAudioInventory());
+   read=pending.finally(()=>{if(audioReads.get(win)===read)audioReads.delete(win)});
+   audioReads.set(win,read);
+  }
+  const timedOut=Symbol('audio-timeout');
+  const limit=new Promise(resolve=>{timer=setTimeout(()=>resolve(timedOut),timeoutMs)});
+  const result=await Promise.race([read,limit]);
+  return result===timedOut?t.timeout:describeAudio(result,language);
+ }catch{return t.error}
  finally{clearTimeout(timer)}
 }
+
 function install(doc,win,core,articles){
  if(!core||doc.getElementById('zCompanion'))return null;
  const header=doc.querySelector('main header');if(!header)return null;
@@ -207,7 +229,7 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(lang()==='pt'&&/microfone|alto[ -]?falante|[áa]udio|\bsom\b|\bfones?\b|headset|me ouvir|me escut|caixa de som/i.test(question)){a.text+=' '+await queryAudio(win)}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.

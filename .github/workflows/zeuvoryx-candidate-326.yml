@@ -1,13 +1,14 @@
 name: ZEUVORYX 3.0.26 LAB - Candidate compile only
 on:
-  push:
-    branches: [lab-assistant-3.0.26]
-    paths: ['.github/workflows/zeuvoryx-candidate-326.yml', 'assistant_lab/prepare_candidate326.py', 'assistant_lab/test_webview2_candidate.py', 'lab/nova-sala/gallery/catalog.js', 'lab/room-host/**', 'lab/room-tests/smoke.cjs']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  contracts:
+    uses: ./.github/workflows/zeus-support-light.yml
   scanner:
+    needs: contracts
+    if: github.ref == 'refs/heads/lab-assistant-3.0.26'
     runs-on: windows-latest
     timeout-minutes: 35
     env:
@@ -2636,8 +2637,10 @@ jobs:
           retention-days: 7
       - name: Audit actual desktop and isolated Classics native WebView2
         shell: pwsh
+        env:
+          AUDIT_RUNNER: ${{ runner.environment }}
         run: |
-          python assistant_lab/test_webview2_candidate.py
+          & ./assistant_lab/run_webview_audit.ps1 -Mode candidate
           if ($LASTEXITCODE -ne 0) { throw 'Actual native WebView2 audit failed' }
       - uses: actions/upload-artifact@v4
         if: always()

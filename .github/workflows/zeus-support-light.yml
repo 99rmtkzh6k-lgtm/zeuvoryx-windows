@@ -2,18 +2,10 @@ name: Zeus support lightweight tests
 on:
   push:
     branches: [lab-assistant-3.0.26]
-    paths:
-      - '.github/workflows/zeus-support-light.yml'
-      - 'assistant_lab/companion.js'
-      - 'assistant_lab/companion.test.cjs'
-      - 'assistant_lab/guide.js'
-      - 'assistant_lab/guide.test.cjs'
-      - 'assistant_lab/test_registry_browser.py'
-      - 'assistant_lab/zeus_registry.json'
-      - 'assistant_lab/zeus_registry_check.cjs'
-      - 'assistant_lab/prepare_guide.py'
-      - 'assistant_lab/test_guide_browser.py'
+  pull_request:
+    branches: [lab-assistant-3.0.26]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -24,10 +16,43 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check generated inputs without building a Windows application
+        run: |
+          python3 -m compileall -q assistant_lab prepare_reports315.py prepare_integrated312.py prepare_bundle314.py
+          gofmt assistant_lab/zeus_audio_windows.go.txt > /dev/null
+          node --check lab/nova-sala/tunnel.js
+          python3 assistant_lab/ci_contracts.py
       - run: node assistant_lab/zeus_registry_check.cjs
       - run: python3 -m py_compile assistant_lab/prepare_guide.py assistant_lab/test_guide_browser.py assistant_lab/test_registry_browser.py
       - run: python3 assistant_lab/test_guide_browser.py --contract-only
       - run: node --test assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/core.test.cjs
+
+  profile:
+    needs: support
+    # Never execute a privileged profile check for an external fork.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify disposable standard profile twice without building
+        shell: pwsh
+        env:
+          AUDIT_RUNNER: ${{ runner.environment }}
+        run: |
+          1..2 | ForEach-Object { & ./assistant_lab/run_webview_audit.ps1 -Mode profile }

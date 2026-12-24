@@ -171,9 +171,11 @@ jobs:
             foreach ($f in @('main.go','engine/scanner.go')) {
               $before=Join-Path $evidence ($f.Replace('/','_')+'.before')
               git diff --no-index -- $before $f | Out-File -Append "$evidence/patch.diff"
+              if ($LASTEXITCODE -notin @(0,1)) { throw "Diff failed: $LASTEXITCODE" }
             }
           }
           Write-Host 'Checkpoint only: downstream generators and build NOT authorized'
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

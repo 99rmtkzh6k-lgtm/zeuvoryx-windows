@@ -40,3 +40,5 @@ jobs:
           path: tree-gate-evidence.json
           if-no-files-found: error
           retention-days: 30
+
+# Execute bootstrap validation after duplicate removal.

@@ -2336,4 +2336,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Adaptive integration failed' }
 Snapshot '20-after-adaptive'
 foreach ($f in @('engine/scanner.go','desktop.html')) { Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.t11-1')); git diff --no-index -- (Join-Path $evidence ($f.Replace('/','_')+'.before-t11-1')) $f | Out-File -Append "$evidence/adaptive.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T11.1 diff failed: $f" } }
 Write-Host 'T11.1 historical adaptive generation complete; no compilation or tests executed'
+Snapshot '21-before-i18n'
+foreach ($f in @('desktop.html','desktop_windows.go')) { Copy-Item $f (Join-Path $evidence ($f+'.before-t11-2')) }
+python zeuvoryx_i18n.py
+if ($LASTEXITCODE -ne 0) { throw 'Localization integration failed' }
+Snapshot '22-after-i18n'
+foreach ($f in @('desktop.html','desktop_windows.go')) { Copy-Item $f (Join-Path $evidence ($f+'.t11-2')); git diff --no-index -- (Join-Path $evidence ($f+'.before-t11-2')) $f | Out-File -Append "$evidence/i18n.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T11.2 diff failed: $f" } }
+Write-Host 'T11.2 historical i18n generation complete; no compilation or tests executed'
 exit 0

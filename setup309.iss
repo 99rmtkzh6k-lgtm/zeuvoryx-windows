@@ -26,7 +26,7 @@ WizardStyle=modern
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Criar atalho na área de trabalho"
-Name: "autostart"; Description: "Abrir ZEUVORYX ao entrar no Windows (sem varredura automática)"
+Name: "autostart"; Description: "Abrir ZEUVORYX ao entrar no Windows (sem varredura automática)"; Flags: unchecked
 [Files]
 Source: "ops\Observe-Zeuvoryx.ps1"; DestDir: "{app}\ops"; Flags: ignoreversion
 Source: "dist\ZEUVORYX.exe"; DestDir: "{app}"; Flags: ignoreversion

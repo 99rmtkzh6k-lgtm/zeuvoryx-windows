@@ -58,3 +58,13 @@ API por commit 03ed3b87874426f45ba0dd032d76bb090974c390 confirma completed/failu
 
 ## Regra permanente — autoridade da árvore aprovada (Leonardo, 24/12/2026)
 A árvore aprovada é lei de execução: seguir literalmente ordem, escopo, exclusões e gates. Autonomia somente dentro da árvore. Se erro comprovado exigir desvio, parar antes de alterar, publicar ou redisparar; comunicar Leonardo com evidência, nó, desvio necessário e impacto; aguardar pareceres Meta e Gemini e autorização explícita. Proibido corrigir ou contornar silenciosamente e avisar depois. Registrar aderência nos commits futuros. Recuperar árvore integral e certificar nó por nó. Defender: restauração textual b2285eb06ddd9fdf2071cc366625a2fe47227f73; confirmação sintática e artefato pendentes de verificação. Não avançar patch_guard antes de fechar controle. MAIN, original, main.go e patrimônio preservados. Trava anti-ciclo mantida.
+
+
+### Fechamento documental Defender — Run 7
+- Run 51663351702, job 159697730213, commit eb6b5a04f06002e92cca2bb04b7ff25bbb3fefb6: success.
+- Artefato 17799626675, 534204 bytes, SHA-256 informado pela API: 3a463c81f572cc6f450df79b4fa4f5c0ec6a941a119be1f4122b9e6b9ef314c5.
+- Comparação literal do bloco gerador histórico (blob 4a396f8a4bbe93a7f8654dc8e562162b37ec2357, linhas 977–1191) com script corrigido (blob 52bb757aa0b222f54c1dbc1a191b751b072798d8): igualdade confirmada; nenhuma interpolação indevida no script.
+- Contratos presentes: allowlist, concorrência, administração para operações sensíveis, erros explícitos, distinção entre solicitação e conclusão de scan; cinco testes localizados, não executados.
+- Limitação: comparação individual dos três arquivos gerados e hashes locais não certificados nesta rodada; ferramenta anterior falhou. Não confundir hashes anteriormente relatados com prova independente.
+- Nó Defender aprovado exclusivamente para geração documental, por autorização expressa do idealizador. Homologação funcional pendente. patch_guard bloqueado até autenticação da árvore e gate mecânico.
+- Trava anti-ciclo: nenhuma alteração de rota antes de evidência, impacto, pareceres Meta/Gemini e autorização Leonardo. MAIN, original e main.go protegidos.

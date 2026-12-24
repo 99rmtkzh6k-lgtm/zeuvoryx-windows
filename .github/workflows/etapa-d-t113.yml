@@ -1,0 +1,64 @@
+name: Etapa D - T11.3 reproduction
+on:
+  push:
+    branches: [lab-etapa-d-327]
+    paths: ['.github/workflows/etapa-d-t113.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reproduce:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17803258846'
+          run-id: '51672634377'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/t112
+      - name: Reproduce and verify approved output
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 't113'
+          $out = Join-Path $env:RUNNER_TEMP 't113-evidence'
+          New-Item -ItemType Directory -Path $root,$out | Out-Null
+          $blob = git hash-object zeuvoryx_lab303.py
+          if ($LASTEXITCODE -ne 0 -or $blob -ne '3bdaff80d7a76d7f381725440923551f8c01fd3b') { throw "LAB303 blob mismatch: $blob" }
+          Copy-Item zeuvoryx_lab303.py $root
+          $input = Join-Path $env:RUNNER_TEMP 't112'
+          $expected = @{
+            'desktop.html' = '4f4680e76768ed3a3f74b997a100ba461ffba3845bf62920c6a36e209ccbf54c'
+            'desktop_windows.go' = '348030d93817167f79a00c49d68c6faa6e073e2c3e1b947dcc5ce159892bc5af'
+          }
+          foreach ($f in $expected.Keys) {
+            $matches = @(Get-ChildItem $input -Recurse -File -Filter "$f.t11-2")
+            if ($matches.Count -ne 1) { throw "Input $f count $($matches.Count)" }
+            Copy-Item $matches[0].FullName (Join-Path $root $f)
+            Copy-Item $matches[0].FullName (Join-Path $out "$f.before")
+          }
+          Set-Location $root
+          python zeuvoryx_lab303.py
+          if ($LASTEXITCODE -ne 0) { throw 'LAB303 generator failed; see traceback' }
+          foreach ($f in $expected.Keys) {
+            Copy-Item $f (Join-Path $out "$f.t11-3")
+            $actual = (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$f expected=$($expected[$f]) actual=$actual" | Tee-Object -FilePath "$out/hashes.txt" -Append
+            git diff --no-index -- (Join-Path $out "$f.before") $f | Out-File -Append "$out/lab303.diff"
+            if ($LASTEXITCODE -notin @(0,1)) { throw "Diff failed: $f" }
+            if ($actual -ne $expected[$f]) { throw "T11.3 output mismatch: $f" }
+          }
+          'PASS: both historical output hashes match. Original local ZIP SHA ec9a7d3cff52195fa473e905206d797dc9ea81304cbffba0c7be72d77b64dafd; archive metadata not compared. No compilation. No UPDATE authorization by this gate alone.' | Set-Content "$out/result.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: t113-reproduction-evidence
+          path: ${{ runner.temp }}/t113-evidence

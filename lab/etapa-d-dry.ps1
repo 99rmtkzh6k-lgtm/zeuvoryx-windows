@@ -1650,4 +1650,349 @@ func TestSyntheticFraudMillion(t *testing.T){if os.Getenv("ZEUVORYX_STRESS")!="1
 Snapshot '12-after-fraud'
 foreach ($f in @('fraud.go','fraud_test.go')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T07 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t07')); git diff --no-index -- NUL $f | Out-File -Append "$evidence/fraud.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T07 diff failed: $f" } }
 Write-Host 'T07 source generation complete; no remediation or tests executed'
+Snapshot '13-before-persistent'
+foreach ($f in @('persistent.go','reputation.go','clam_windows.go','persistent_test.go')) { if (Test-Path $f) { throw "Collision T08: $f" } }
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$source = @'
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type intelSnapshot struct {
+	Version int               `json:"version"`
+	Updated time.Time         `json:"updated"`
+	Hashes  map[string]string `json:"hashes"`
+	URLs    map[string]bool   `json:"urls"`
+}
+
+const maxSnapshotBytes = 48 << 20
+const maxReputationURLs = 100000
+
+func newIntelSnapshot() intelSnapshot {
+	return intelSnapshot{Version: 1, Hashes: map[string]string{}, URLs: map[string]bool{}}
+}
+func intelSnapshotPath() (string, error) {
+	d, e := os.UserConfigDir()
+	if e != nil {
+		return "", e
+	}
+	return filepath.Join(d, "ZEUVORYX", "intelligence", "snapshot.json"), nil
+}
+func validateSnapshot(v intelSnapshot) error {
+	if v.Version != 1 || v.Hashes == nil || v.URLs == nil || len(v.Hashes) > maxIndicators || len(v.URLs) > maxReputationURLs {
+		return fmt.Errorf("Base inválida ou acima do limite")
+	}
+	for k, label := range v.Hashes {
+		if !validHash(k) || k != strings.ToLower(k) || len(label) > 512 {
+			return fmt.Errorf("Indicador inválido na base")
+		}
+	}
+	for k, b := range v.URLs {
+		if !b || !validReputationURL(k) {
+			return fmt.Errorf("URL inválida na base")
+		}
+	}
+	return nil
+}
+func loadSnapshot(path string) (intelSnapshot, error) {
+	v := newIntelSnapshot()
+	f, e := os.Open(path)
+	if os.IsNotExist(e) {
+		return v, nil
+	}
+	if e != nil {
+		return v, e
+	}
+	defer f.Close()
+	b, e := io.ReadAll(io.LimitReader(f, maxSnapshotBytes+1))
+	if e != nil {
+		return v, e
+	}
+	if len(b) > maxSnapshotBytes {
+		return v, fmt.Errorf("Base acima do limite")
+	}
+	if e = json.Unmarshal(b, &v); e != nil {
+		return newIntelSnapshot(), e
+	}
+	if e = validateSnapshot(v); e != nil {
+		return newIntelSnapshot(), e
+	}
+	return v, nil
+}
+func saveSnapshot(path string, v intelSnapshot) error {
+	if e := validateSnapshot(v); e != nil {
+		return e
+	}
+	b, e := json.Marshal(v)
+	if e != nil {
+		return e
+	}
+	if len(b) > maxSnapshotBytes {
+		return fmt.Errorf("Base acima do limite")
+	}
+	dir := filepath.Dir(path)
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	f, e := os.CreateTemp(dir, ".snapshot-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(b)
+	if e == nil {
+		e = f.Sync()
+	}
+	ce := f.Close()
+	if e == nil {
+		e = ce
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), path)
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'persistent.go'), $source, $utf8)
+$source = @'
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"net/url"
+	"strings"
+	"unicode"
+)
+
+// Exact URLs only. Never opens links or sends them outside the device.
+func validReputationURL(s string) bool {
+	if len(s) == 0 || len(s) > 8192 || strings.Contains(s, "\\") || strings.IndexFunc(s, unicode.IsSpace) >= 0 || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		return false
+	}
+	u, e := url.Parse(s)
+	return e == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.Opaque == "" && u.Fragment == ""
+}
+func canonicalReputationURL(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.Contains(s, "\\") || strings.IndexFunc(s, unicode.IsSpace) >= 0 || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		return ""
+	}
+	u, e := url.Parse(s)
+	if e != nil {
+		return ""
+	}
+	u.Fragment = ""
+	u.RawFragment = ""
+	u.Host = strings.ToLower(u.Host)
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	v := u.String()
+	if !validReputationURL(v) {
+		return ""
+	}
+	return v
+}
+func parseReputationList(raw string) (map[string]bool, error) {
+	if len(raw) > maxIntelBytes {
+		return nil, fmt.Errorf("Lista acima do limite de 8 MiB")
+	}
+	out := map[string]bool{}
+	s := bufio.NewScanner(strings.NewReader(raw))
+	s.Buffer(make([]byte, 4096), 16384)
+	for s.Scan() {
+		v := strings.TrimSpace(s.Text())
+		if v == "" || strings.HasPrefix(v, "#") {
+			continue
+		}
+		k := canonicalReputationURL(v)
+		if k == "" {
+			return nil, fmt.Errorf("Lista contém URL inválida")
+		}
+		out[k] = true
+		if len(out) > maxReputationURLs {
+			return nil, fmt.Errorf("Limite de URLs atingido")
+		}
+	}
+	if e := s.Err(); e != nil {
+		return nil, e
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("Lista vazia")
+	}
+	return out, nil
+}
+func assessWithReputation(raw string, urls map[string]bool) (LinkAssessment, error) {
+	r, e := assessLink(raw)
+	if e != nil {
+		return r, e
+	}
+	if urls[canonicalReputationURL(raw)] {
+		r.Signals = append(r.Signals, "Correspondência exata na lista local importada; confirme a procedência e não abra o link")
+		r.Assessment = "Atenção: URL presente na base de reputação importada"
+	}
+	return r, nil
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'reputation.go'), $source, $utf8)
+$source = @'
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+func clamExecutable() (string, error) {
+	root := os.Getenv("ProgramFiles")
+	if !filepath.IsAbs(root) {
+		return "", fmt.Errorf("Program Files indisponível")
+	}
+	p := filepath.Join(root, "ClamAV", "clamscan.exe")
+	st, e := os.Lstat(p)
+	if e != nil || !st.Mode().IsRegular() {
+		return "", fmt.Errorf("ClamAV não instalado no diretório oficial Program Files\\ClamAV")
+	}
+	return p, nil
+}
+func clamScanFile(path string) (map[string]any, error) {
+	tool, e := clamExecutable()
+	if e != nil {
+		return nil, e
+	}
+	path, e = filepath.Abs(strings.TrimSpace(path))
+	if e != nil {
+		return nil, e
+	}
+	if strings.HasPrefix(path, `\\`) {
+		return nil, fmt.Errorf("Selecione um arquivo local")
+	}
+	st, e := os.Lstat(path)
+	if e != nil || !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("Selecione um arquivo regular")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, tool, "--no-summary", "--", path)
+	cmd.Dir = filepath.Dir(tool)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	out := &limitedMediaOutput{n: 1 << 20}
+	cmd.Stdout = out
+	cmd.Stderr = out
+	e = cmd.Run()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	code := 0
+	if e != nil {
+		if x, ok := e.(*exec.ExitError); ok {
+			code = x.ExitCode()
+		} else {
+			return nil, e
+		}
+	}
+	status := "Inconclusivo: erro do ClamAV"
+	if code == 0 {
+		status = "Nenhuma detecção reportada pelo ClamAV; não comprova segurança"
+	} else if code == 1 {
+		status = "Alerta do ClamAV: não execute o arquivo; use a central Defender para tratamento"
+	}
+	return map[string]any{"status": status, "code": code, "details": out.b.String()}, nil
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'clam_windows.go'), $source, $utf8)
+$source = @'
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestSnapshotRoundtrip(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "intel", "snapshot.json")
+	v := newIntelSnapshot()
+	v.Hashes[strings.Repeat("a", 64)] = "test"
+	v.URLs["https://example.invalid/a"] = true
+	v.Updated = time.Now()
+	if e := saveSnapshot(p, v); e != nil {
+		t.Fatal(e)
+	}
+	r, e := loadSnapshot(p)
+	if e != nil || len(r.Hashes) != 1 || len(r.URLs) != 1 {
+		t.Fatal(r, e)
+	}
+	v.Hashes[strings.Repeat("b", 64)] = "second"
+	if e = saveSnapshot(p, v); e != nil {
+		t.Fatal(e)
+	}
+	r, e = loadSnapshot(p)
+	if e != nil || len(r.Hashes) != 2 {
+		t.Fatal(r, e)
+	}
+}
+func TestInvalidSnapshotDoesNotOverwrite(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "snapshot.json")
+	v := newIntelSnapshot()
+	if e := saveSnapshot(p, v); e != nil {
+		t.Fatal(e)
+	}
+	v.Hashes["bad"] = "test"
+	if e := saveSnapshot(p, v); e == nil {
+		t.Fatal("invalid accepted")
+	}
+	r, e := loadSnapshot(p)
+	if e != nil || len(r.Hashes) != 0 {
+		t.Fatal(r, e)
+	}
+	os.WriteFile(p, []byte("broken"), 0600)
+	if _, e = loadSnapshot(p); e == nil {
+		t.Fatal("corruption hidden")
+	}
+}
+func TestReputationExact(t *testing.T) {
+	m, e := parseReputationList("# example\nhttps://EXAMPLE.invalid/a\n")
+	if e != nil {
+		t.Fatal(e)
+	}
+	r, e := assessWithReputation("https://example.invalid/a#x", m)
+	if e != nil || len(r.Signals) != 1 {
+		t.Fatal(r, e)
+	}
+	r, e = assessWithReputation("https://example.invalid/b", m)
+	if e != nil || len(r.Signals) != 0 {
+		t.Fatal(r, e)
+	}
+}
+func TestReputationInvalid(t *testing.T) {
+	for _, s := range []string{"file:///tmp/a", "https://x.invalid@other.invalid/", "https://x.invalid/a b", ""} {
+		if _, e := parseReputationList(s); e == nil {
+			t.Fatal(s)
+		}
+	}
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'persistent_test.go'), $source, $utf8)
+Snapshot '14-after-persistent'
+foreach ($f in @('persistent.go','reputation.go','clam_windows.go','persistent_test.go')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T08 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t08')); git diff --no-index -- NUL $f | Out-File -Append "$evidence/persistent.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T08 diff failed: $f" } }
+Write-Host 'T08 source generation complete; no ClamAV or tests executed'
 exit 0

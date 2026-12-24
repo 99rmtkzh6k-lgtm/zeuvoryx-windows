@@ -2329,4 +2329,11 @@ Snapshot '18-after-upgrade'
 foreach ($f in ($upgradeExisting + $upgradeNew)) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T10 output: $f" }; Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.t10')) }
 foreach ($f in $upgradeExisting) { git diff --no-index -- (Join-Path $evidence ($f.Replace('/','_')+'.before-t10')) $f | Out-File -Append "$evidence/upgrade.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T10 diff failed: $f" } }
 Write-Host 'T10 historical generation complete; no compilation or tests executed'
+Snapshot '19-before-adaptive'
+foreach ($f in @('engine/scanner.go','desktop.html')) { Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.before-t11-1')) }
+python zeuvoryx_adaptive.py
+if ($LASTEXITCODE -ne 0) { throw 'Adaptive integration failed' }
+Snapshot '20-after-adaptive'
+foreach ($f in @('engine/scanner.go','desktop.html')) { Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.t11-1')); git diff --no-index -- (Join-Path $evidence ($f.Replace('/','_')+'.before-t11-1')) $f | Out-File -Append "$evidence/adaptive.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T11.1 diff failed: $f" } }
+Write-Host 'T11.1 historical adaptive generation complete; no compilation or tests executed'
 exit 0

@@ -348,3 +348,28 @@ Grupo 11: /O delega escolha de otimização ao Windows; não forçar defrag em S
 - impact/snapshot_test.go
 - labcheck/check.go
 - labcheck/check_test.go
+
+## Grupos 13 e 14 — fechamento documental 24/12/2026
+
+Grupos 11–12 aceitos 65/77. Últimos 12 arquivos lidos integralmente no Git. Grupo 13: 72/77; Grupo 14: 77/77 revisados documentalmente, saldo nominal zero, sem equivalência semântica com gerado ou testes físicos comprovados.
+
+| Arquivo / blob Git | Decisão | REQ/teste futuro | Risco |
+|---|---|---|---|
+| globalintel/daily314.go 5d62d423c40ec65e9a3d8e4b00e614fc47b40b51 | Mesclar seletivo | 5–17 cache e offline; 18–35 persistência e intervalo 24h; testar falha parcial, relógio, reinício | Cache sem assinatura própria; caminho/consentimento U |
+| globalintel/daily314_test.go 17b1088871d1e2c17c36b1e587c7bde7c0447fa6 | Preservar | 3–10 fixture, cache, intervalo | Não executado; não prova rede real |
+| globalintel/feed.go 1e74bf3ae336b8b6773eb88009178706c224b769 | Mesclar seletivo | 19–48 HTTPS fixo, GET sem corpo, timeout e limite; 51–95 validação, expiração e match local | TLS e metadados não equivalem assinatura do feed; licença redistribuição U |
+| globalintel/feed_test.go 31ed33c1b911b42b8a5b512a96455ddd27fa3491 | Preservar | 6–26 validação, transporte simulado, falha parcial | Não executado; TLS real U |
+| globalintel/link.go 5fdd23ded15fce481791a774b0a5e01b4571e60a | Mesclar seletivo | 4–13 parse local, sem visitar/resolver host; testar URL inválida e feed vencido | Não listado não significa seguro; domínio sem reputação |
+| globalintel/link_test.go e12ef69a85cb5a89f3b318c0c70a6e37a43eb22e | Preservar | 3–10 estados consultivos e entradas inválidas | Não executado |
+| globalintel/seed.go 2311a0d5c81ce65a14e3baaa35390fe522d2b65c | Mesclar seletivo | 11–20 seed incorporado vigente; 23–36 coleta manual e bytes originais; testar offline e licença | Seed vence; procedência/licença dos bytes U |
+| impact/snapshot.go 811b7abfdb19cac1fb8bba35b8d1706ed70e8af3 | Mesclar seletivo | 26–36 Ed25519, sequência, idade, soma; 38–43 rating; testar chave confiável e persistência anti-replay | Assinatura não prova veracidade; origem serviço e chave U |
+| impact/snapshot_test.go cf4d746f754b9bf817c70ec95e6eb813dd500f6e | Preservar | 3–30 assinatura, replay, overflow, fuzz | Dados fictícios, não métricas reais; não executado |
+| labcheck/check.go b697a6dad2848a594317d37284cd74c382a37e7d | Mesclar seletivo | 13–15 imports locais; 25–36 releaseguard manifesto/pacote/replay; 37–45 impact/remediation; testar isolamento | Chave efêmera e pacote inerte não certificam release real |
+| labcheck/check_test.go 295224500c504bd7d387b4b675814d3f9df90fa9 | Preservar | 3–5 exige três diagnósticos | Não executado |
+| go.mod 4ab7b20e2ace9a23c319a6084e2c297b2b03eb32 | Mesclar seletivo | 1–3 módulo github.com/zeuvoryx/zeuvoryx, go 1.23, sem require; confrontar toolchain gerada, go.sum, SBOM, licenças e origem | crypto/pbkdf2 em familygate exige Go 1.24+; declaração 1.23 não garante compatibilidade; inventário transitivo U |
+
+GlobalIntel: feed.go 21–22 Spamhaus DROP v4/v6, 40–48 GET HTTPS sem corpo, Accept e User-Agent ZEUVORYX-LAB/3.0.14; servidor/proxy pode observar IP de origem e metadados de conexão. Nenhum envio de arquivo ou IP pesquisado nesse fluxo; 89–94 match local; link.go 4–13 sem DNS/visita. Consentimento e disparadores U. daily314.go 3,18–35 cache JSON de bytes v4/v6 e horário de tentativa, caminho fornecido, sem política de exclusão demonstrada. 24h tentativa, 26h validade; seed.go 11–20 offline somente base vigente, sem inventar resultado quando vencida. Não há assinatura digital independente do feed em feed.go; copyright e timestamp não autenticam conteúdo. Termos/licença Spamhaus e seed original U, verificar antes distribuição. Impact não contém transporte no arquivo lido. LabCheck usa chave gerada e dados inertes, não produção. go.mod sem dependências externas declaradas nesta versão Git; bibliotecas padrão Go, origem oficial e licença BSD do Go a verificar no inventário de distribuição, demais dependências/gerado U.
+
+## Fechamento Etapa 00 — inventário documental 77/77
+
+Denominador 74 conteudo_real + 3 pares canônicos. Ratificação Grupo1 e absorção Grupo15 mantidas. Saldo nominal zero. Fechamento de leitura e decisões, não aprovação técnica nem liberação de Etapa01. Gates pendentes: confronto semântico Git/gerado por unidade, 54 decisões e 133 vínculos reconciliar, exclusões/cadeia, testes físicos scanner Build48 e cancelamento/quarentena, Grupo8 guia P0/navegação/WebView2 foco recuperação encerramento/DPI/ícone/VERSIONINFO/rsrc; privacidade consentimento retenção transmissão e ACL; Zeus voz A1, offline e perguntas múltiplas, E2 órfãos, E3 recuperação WebView2, relatórios independentes, Windows primeira abertura; Classics 100 links, áudio/foco/robô/galeria 12 originais; cadeia de suprimento, assinatura e licenças. Nenhum gate aprovado por esta leitura. MAIN sem alteração nesta operação, sem compilação, commit documental [skip ci]. Etapa01 barrada até decisão expressa do idealizador.

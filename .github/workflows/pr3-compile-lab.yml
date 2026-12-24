@@ -1,0 +1,144 @@
+name: ZEUVORYX 3.0.27 LAB compile - NOT HOMOLOGATED
+on:
+  push:
+    branches: [lab-pr3-version-audit-3.0.27]
+    paths: ['.github/workflows/pr3-compile-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/lab-pr3-version-audit-3.0.27'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      GOTOOLCHAIN: local
+      GOOS: windows
+      GOARCH: amd64
+      CGO_ENABLED: '0'
+      GOFLAGS: '-mod=readonly'
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '17773989615'
+          run-id: '51602735090'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+          merge-multiple: true
+      - name: Authenticate candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")/candidate/generated"
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+          test "$(find . -type f | wc -l)" -eq 434
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../RECHECK.txt
+          cmp ../CANDIDATE_SHA256.txt ../RECHECK.txt
+          echo '71772f75d7b579a6a96036dc7763212ae7d878d0ae4f691ec80024acc8cdd4ae  rsrc_windows_amd64.syso' | sha256sum -c -
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Verify pinned modules and record dependencies
+        working-directory: ${{ runner.temp }}/candidate/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'lab-output'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          go version
+          if ((go env GOVERSION) -ne 'go1.24.13') { throw 'Go version mismatch' }
+          go mod download
+          if ($LASTEXITCODE -ne 0) { throw 'Module download failed' }
+          go mod verify
+          if ($LASTEXITCODE -ne 0) { throw 'Module verification failed' }
+          $env:GOPROXY = 'off'
+          go list -m all | Tee-Object "$out/modules.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Module list failed' }
+          'GOPROXY=off' | Out-File $env:GITHUB_ENV -Append
+          Get-ChildItem -Recurse -File | Where-Object { $_.Name -match 'webview2loader|llama|vosk|\.dll$' } | Select-Object FullName,Length | Out-String | Tee-Object "$out/native-dependencies.txt"
+      - name: Regression gates
+        working-directory: ${{ runner.temp }}/candidate/generated
+        shell: pwsh
+        run: |
+          go test -count=1 -timeout=5m ./engine
+          if ($LASTEXITCODE -ne 0) { throw 'Engine regression failed' }
+          go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
+          if ($LASTEXITCODE -ne 0) { throw 'PR3 regression failed' }
+      - name: Compile product LAB
+        working-directory: ${{ runner.temp }}/candidate/generated
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'lab-output'
+          $exe = Join-Path $out 'ZEUVORYX.exe'
+          go env GOOS GOARCH CGO_ENABLED GOFLAGS GOPROXY
+          Write-Host 'go build -trimpath -buildvcs=false -ldflags=-H=windowsgui -o ZEUVORYX.exe .'
+          go build -trimpath -buildvcs=false '-ldflags=-H=windowsgui' -o $exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Product compilation failed' }
+          go version -m $exe | Tee-Object "$out/build-info.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Build metadata failed' }
+      - name: Verify PE identity and resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'lab-output'
+          $exe = Join-Path $out 'ZEUVORYX.exe'
+          $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          $f = '{0}.{1}.{2}.{3}' -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart,$v.FilePrivatePart
+          $p = '{0}.{1}.{2}.{3}' -f $v.ProductMajorPart,$v.ProductMinorPart,$v.ProductBuildPart,$v.ProductPrivatePart
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          $sig = Get-AuthenticodeSignature $exe
+          @("SHA256=$hash","BYTES=$((Get-Item $exe).Length)","FileVersion=$($v.FileVersion)","ProductVersion=$($v.ProductVersion)","FixedFile=$f","FixedProduct=$p","CompanyName=$($v.CompanyName)","OriginalFilename=$($v.OriginalFilename)","Signature=$($sig.Status)") | Tee-Object "$out/identity.txt"
+          if ($f -ne '3.0.27.0' -or $p -ne '3.0.27.0' -or $v.FileVersion -ne '3.0.27.0' -or $v.ProductVersion -ne '3.0.27.0' -or $v.CompanyName -cne 'Leonardo A Botelho' -or $v.OriginalFilename -cne 'ZEUVORYX.exe') { throw 'Identity mismatch' }
+          $b = [IO.File]::ReadAllBytes($exe)
+          $pe = [BitConverter]::ToInt32($b,60)
+          if ([BitConverter]::ToUInt16($b,0) -ne 0x5a4d -or [BitConverter]::ToUInt32($b,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($b,$pe+4) -ne 0x8664 -or [BitConverter]::ToUInt16($b,$pe+24) -ne 0x20b) { throw 'Not AMD64 PE32+' }
+          $obj = Get-Command objdump.exe -ErrorAction SilentlyContinue
+          $tool = if ($obj) { $obj.Source } else { 'C:\msys64\mingw64\bin\objdump.exe' }
+          if (-not (Test-Path $tool)) { throw 'objdump unavailable' }
+          & $tool -x $exe | Tee-Object "$out/pe-inspection.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'PE inspection failed' }
+          $script = @'
+          import struct, sys
+          from pathlib import Path
+          b = Path(sys.argv[1]).read_bytes()
+          pe = struct.unpack_from('<I', b, 60)[0]
+          n = struct.unpack_from('<H', b, pe+6)[0]
+          opt = pe+24
+          rva, size = struct.unpack_from('<II', b, opt+112+16)
+          assert rva and size
+          sh = opt+struct.unpack_from('<H', b, pe+20)[0]
+          for i in range(n):
+              off = sh+40*i
+              vs, va, rawsize, raw = struct.unpack_from('<IIII', b, off+8)
+              if va <= rva < va+max(vs,rawsize):
+                  root = raw+rva-va
+                  break
+          else:
+              raise AssertionError('Resource section missing')
+          named, ids = struct.unpack_from('<HH', b, root+12)
+          types = {struct.unpack_from('<I', b, root+16+8*i)[0] for i in range(named+ids)}
+          assert {3,14,16} <= types, types
+          print('AMD64 PE32+; RT_ICON, RT_GROUP_ICON, RT_VERSION present')
+          '@
+          $script | Set-Content "$out/verify-pe.py" -Encoding utf8
+          python "$out/verify-pe.py" $exe | Tee-Object "$out/resource-types.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Resource verification failed' }
+          Select-String -Path "$out/pe-inspection.txt" -Pattern 'DLL Name:' | ForEach-Object { $_.Line.Trim() } | Tee-Object "$out/imported-dlls.txt"
+          'PENDING: physical GUI/WebView2/20 cycles/Defender; NOT COMMERCIALLY HOMOLOGATED' | Tee-Object "$out/pending.txt"
+      - name: Verify source unchanged
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(cygpath -u "$RUNNER_TEMP")/candidate/generated"
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../AFTER.txt
+          cmp ../CANDIDATE_SHA256.txt ../AFTER.txt
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+      - name: Upload LAB only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ZEUVORYX-3.0.27-LAB-NOT-HOMOLOGATED
+          path: ${{ runner.temp }}/lab-output
+          if-no-files-found: error
+          retention-days: 7

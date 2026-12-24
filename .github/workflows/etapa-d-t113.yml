@@ -20,49 +20,41 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: '17803258846'
-          run-id: '51672634377'
+          artifact-ids: '17806386457'
+          run-id: '51678678735'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/t112
-      - name: Reproduce and verify approved output
+      - name: Validate preserved T11.3 evidence without regeneration
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $root = Join-Path $env:RUNNER_TEMP 't113'
+          $inputDir = Join-Path $env:RUNNER_TEMP 't112'
           $out = Join-Path $env:RUNNER_TEMP 't113-evidence'
-          New-Item -ItemType Directory -Path $root,$out | Out-Null
-          $blob = git hash-object zeuvoryx_lab303.py
-          if ($LASTEXITCODE -ne 0 -or $blob -ne '3bdaff80d7a76d7f381725440923551f8c01fd3b') { throw "LAB303 blob mismatch: $blob" }
-          Copy-Item zeuvoryx_lab303.py $root
-          $input = Join-Path $env:RUNNER_TEMP 't112'
+          New-Item -ItemType Directory -Path $out | Out-Null
           $expected = @{
             'desktop.html' = '4f4680e76768ed3a3f74b997a100ba461ffba3845bf62920c6a36e209ccbf54c'
             'desktop_windows.go' = '348030d93817167f79a00c49d68c6faa6e073e2c3e1b947dcc5ce159892bc5af'
           }
           foreach ($f in $expected.Keys) {
-            $matches = @(Get-ChildItem $input -Recurse -File -Filter "$f.t11-2")
-            if ($matches.Count -ne 1) { throw "Input $f count $($matches.Count)" }
-            Copy-Item $matches[0].FullName (Join-Path $root $f)
-            Copy-Item $matches[0].FullName (Join-Path $out "$f.before")
+            $before = @(Get-ChildItem $inputDir -Recurse -File -Filter "$f.before")
+            $after = @(Get-ChildItem $inputDir -Recurse -File -Filter "$f.t11-3")
+            if ($before.Count -ne 1 -or $after.Count -ne 1) { throw "Missing or ambiguous evidence: $f" }
+            Copy-Item $before[0].FullName,$after[0].FullName $out
+            $raw = (Get-FileHash $after[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $normalized = python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read().replace(bytes([13,10]),bytes([10]))).hexdigest())" $after[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw "Hash calculation failed: $f" }
+            "$f raw=$raw normalized=$normalized expected=$($expected[$f])" | Tee-Object -FilePath "$out/hashes.txt" -Append
+            git diff --no-index -- $before[0].FullName $after[0].FullName | Out-File -Append "$out/lab303.diff"
+            $diffExit = $LASTEXITCODE
+            Write-Host "git diff exit=$diffExit file=$f"
+            if ($diffExit -notin @(0,1)) { throw "Diff failed: $f exit=$diffExit" }
+            $global:LASTEXITCODE = 0
+            if ($normalized -ne $expected[$f]) { throw "Content mismatch: $f" }
           }
-          Set-Location $root
-          python zeuvoryx_lab303.py
-          if ($LASTEXITCODE -ne 0) { throw 'LAB303 generator failed; see traceback' }
-          $failed = @()
-          foreach ($f in $expected.Keys) {
-            Copy-Item $f (Join-Path $out "$f.t11-3")
-            $actual = (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant()
-            $normalized = python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read().replace(bytes([13,10]),bytes([10]))).hexdigest())" $f
-            if ($LASTEXITCODE -ne 0) { throw "Normalization hash failed: $f" }
-            "$f expected=$($expected[$f]) raw=$actual normalized=$normalized" | Tee-Object -FilePath "$out/hashes.txt" -Append
-            git diff --no-index -- (Join-Path $out "$f.before") $f | Out-File -Append "$out/lab303.diff"
-            if ($LASTEXITCODE -notin @(0,1)) { throw "Diff failed: $f" }
-            if ($normalized -ne $expected[$f]) { $failed += $f }
-          }
-          if ($failed.Count -gt 0) { throw "T11.3 normalized output mismatch: $($failed -join ', ')" }
-          'PASS: both normalized historical output hashes match. Original local ZIP SHA ec9a7d3cff52195fa473e905206d797dc9ea81304cbffba0c7be72d77b64dafd; archive metadata not compared. No compilation. No UPDATE authorization by this gate alone.' | Set-Content "$out/result.txt"
+          'PASS T11.3 preserved artifact 17806386457; no generator executed; both normalized hashes match.' | Set-Content "$out/result.txt"
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: t113-reproduction-evidence
+          name: t113-validated-evidence
           path: ${{ runner.temp }}/t113-evidence

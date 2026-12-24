@@ -65,3 +65,35 @@ jobs:
           set -euo pipefail
           git apply --reverse --check ../product.patch
           grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+      - name: Prepare reversible version-only source candidate
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $paths = @('desktop_windows.go','desktop.html','engine_receipts.go','performance308_windows.go','stability_windows.go','setup309.iss','audit/audit.go','engine/scan_upgrade.go','globalintel/feed.go','updater/check.go','updater/secure_test.go','assistant_lab/core.test.cjs')
+          $utf8 = [Text.UTF8Encoding]::new($false,$true)
+          foreach ($p in $paths) {
+            $full = (Resolve-Path -LiteralPath $p).Path
+            $before = [IO.File]::ReadAllText($full,$utf8)
+            $after = $before.Replace('3.0.26','3.0.27')
+            if ($before -ceq $after) { throw "Expected version absent: $p" }
+            if ($after.Replace('3.0.27','3.0.26') -cne $before) { throw "Non-reversible version edit: $p" }
+            [IO.File]::WriteAllText($full,$after,$utf8)
+            Write-Host "Version-only candidate: $p"
+          }
+          foreach ($p in $paths) {
+            if (Select-String -LiteralPath $p -Pattern '3\.0\.26' -Quiet) { throw "Residual version: $p" }
+          }
+          Write-Host 'Candidate only: workflow generation, PE metadata, executable identity and runtime gates remain pending.'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Validate scanner tests after version-only candidate
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          go test -count=1 -timeout=5m ./engine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

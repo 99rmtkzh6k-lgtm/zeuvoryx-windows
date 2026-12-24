@@ -12,3 +12,6 @@ Base b36150cbf299674311742f5398e17c239ab44dcf; MAIN 0bc833b65cc6d28b436465f77c89
 - Matriz 54/133 e grafo 78/23 permanecem pendências paralelas sem contagem inventada.
 
 Sem compilação integral, publicação, homologação ou execução de testes. Etapa D parcial.
+
+## Baseline Windows 24/12
+Run 51658356112 job 159681181299 failure; Go 1.24.13 windows/amd64 confirmed. EXIT dependencies=1 build=1 tests=1. 20 packages pass, 2 fail (root and engine), 4 skip. main.go:23 missing internal ui; engine/live_report309.go:4–6 undefined Report. Root scanner.go defines Report; root ui.go package ui; target engine/scanner.go and ui/ui.go absent. Historical windows-build.yml Organize project moves these sources and assets. No evidence of missing go.sum as primary cause. Commit edec69fac67bd3a358fe7fec8fee31673df5eeb7 reproduces layout only in runner, collision guard, no source change. Further generators and product artifact pending. Gate blocked.

@@ -1,3 +1,4 @@
+
 name: PR3 version identity audit - no executable
 on:
   push:
@@ -9,12 +10,14 @@ permissions:
   actions: read
 jobs:
   integration:
+    if: github.ref == 'refs/heads/lab-pr3-version-audit-3.0.27'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           artifact-ids: '17687505731'
@@ -22,7 +25,8 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/pr3-current
           merge-multiple: true
-      - name: Verify pinned source and integrate into isolated copy
+
+      - name: Verify pinned source and integrate PR3
         shell: bash
         run: |
           set -euo pipefail
@@ -41,87 +45,351 @@ jobs:
           test -f engine/compat_pr3_test.go
           test "$(find . -type f | wc -l)" -eq 434
           grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
-          echo "PR3 integrated, 426 original files preserved"
-      - name: Inventory version surfaces without modifying source
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../PR3_BASELINE_SHA256.txt
+          echo 'PASS: PR3 authenticated integration'
+
+      - name: Audit historical workflows without executing them
         working-directory: ${{ runner.temp }}/pr3-current/generated
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $extensions = @('.go','.html','.js','.cjs','.json','.rc','.manifest','.iss','.py','.yml','.yaml','.txt')
-          $files = Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in $extensions }
-          foreach ($f in $files) {
-            $relative = [IO.Path]::GetRelativePath((Get-Location).Path,$f.FullName)
-            $matches = Select-String -LiteralPath $f.FullName -Pattern '3\.0\.26|3\.0\.27|lab-assistant-3\.0\.26|VERSIONINFO|FileVersion|ProductVersion|zvxFirstOpening326|ZEUVORYX\.exe'
-            foreach ($m in $matches) {
-              $tokens = ($m.Matches | ForEach-Object { $_.Value }) -join ','
-              Write-Host "$relative : $($m.LineNumber) : $tokens"
+          $targets = @(
+            '.github/workflows/assistant-guide-windows.yml',
+            '.github/workflows/assistant-local-windows.yml',
+            '.github/workflows/zeus-support-light.yml',
+            '.github/workflows/zeuvoryx-candidate-326.yml',
+            'assistant_lab/prepare_candidate326.py'
+          )
+          foreach ($p in $targets) {
+            if (-not (Test-Path -LiteralPath $p)) {
+              throw "FAIL: historical source missing $p"
+            }
+            $hash = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash
+            Write-Host "LEGACY_SOURCE: $p SHA256=$hash"
+            if ($p.EndsWith('.yml')) {
+              $content = Get-Content -LiteralPath $p -Raw
+              if ($content -notmatch 'lab-assistant-3\.0\.26') {
+                throw "FAIL: historical branch reference changed $p"
+              }
+              Write-Host 'Historical workflow retained; not invoked by this pipeline.'
+              Select-String -LiteralPath $p -Pattern '^\s*on:|^\s*push:|^\s*branches:|^\s*workflow_dispatch:' |
+                ForEach-Object {
+                  Write-Host "$($_.LineNumber): $($_.Line.Trim())"
+                }
+            } else {
+              Write-Host 'Historical generator retained; execution prohibited in this pipeline.'
             }
           }
-          Write-Host 'Inventory only; no version or functional approval, no executable.'
-      - name: Verify PR3 remains unchanged
-        working-directory: ${{ runner.temp }}/pr3-current/generated
-        shell: bash
-        run: |
-          set -euo pipefail
-          git apply --reverse --check ../product.patch
-          grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+
       - name: Prepare reversible version-only source candidate
         working-directory: ${{ runner.temp }}/pr3-current/generated
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $paths = @('desktop_windows.go','desktop.html','engine_receipts.go','performance308_windows.go','stability_windows.go','setup309.iss','audit/audit.go','engine/scan_upgrade.go','globalintel/feed.go','updater/check.go','updater/secure_test.go','assistant_lab/core.test.cjs')
+          $paths = @(
+            'desktop_windows.go',
+            'desktop.html',
+            'engine_receipts.go',
+            'performance308_windows.go',
+            'stability_windows.go',
+            'setup309.iss',
+            'audit/audit.go',
+            'engine/scan_upgrade.go',
+            'globalintel/feed.go',
+            'updater/check.go',
+            'updater/secure_test.go',
+            'assistant_lab/core.test.cjs'
+          )
           $utf8 = [Text.UTF8Encoding]::new($false,$true)
+          $uiBefore = (Get-FileHash -LiteralPath 'desktop.html' -Algorithm SHA256).Hash
+          Write-Host "UI_BEFORE_SHA256=$uiBefore"
+
           foreach ($p in $paths) {
             $full = (Resolve-Path -LiteralPath $p).Path
             $before = [IO.File]::ReadAllText($full,$utf8)
             $after = $before.Replace('3.0.26','3.0.27')
-            if ($before -ceq $after) { throw "Expected version absent: $p" }
-            if ($after.Replace('3.0.27','3.0.26') -cne $before) { throw "Non-reversible version edit: $p" }
+            if ($before -ceq $after) {
+              throw "FAIL: expected version absent $p"
+            }
+            if ($after.Replace('3.0.27','3.0.26') -cne $before) {
+              throw "FAIL: non-reversible version edit $p"
+            }
             [IO.File]::WriteAllText($full,$after,$utf8)
-            Write-Host "Version-only candidate: $p"
+            Write-Host "VERSION_ONLY: $p"
           }
+
           foreach ($p in $paths) {
-            if (Select-String -LiteralPath $p -Pattern '3\.0\.26' -Quiet) { throw "Residual version: $p" }
+            if (Select-String -LiteralPath $p -Pattern '3\.0\.26' -Quiet) {
+              throw "FAIL: residual active version $p"
+            }
           }
-          Write-Host 'Candidate only: workflow generation, PE metadata, executable identity and runtime gates remain pending.'
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-        with:
-          go-version: '1.24.13'
-          cache: false
-      - name: Validate scanner tests after version-only candidate
-        working-directory: ${{ runner.temp }}/pr3-current/generated
-        shell: pwsh
-        run: |
-          go test -count=1 -timeout=5m ./engine
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Audit Windows version resource and remaining build identity
+
+          $uiAfter = (Get-FileHash -LiteralPath 'desktop.html' -Algorithm SHA256).Hash
+          Write-Host "UI_AFTER_SHA256=$uiAfter"
+
+      - name: Verify complete authenticated source after version preparation
         working-directory: ${{ runner.temp }}/pr3-current/generated
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in @('.rc','.syso','.manifest','.iss') } | ForEach-Object {
-            Write-Host ([IO.Path]::GetRelativePath((Get-Location).Path,$_.FullName))
-            if ($_.Extension -ne '.syso') {
-              Select-String -LiteralPath $_.FullName -Pattern 'FILEVERSION|PRODUCTVERSION|FileVersion|ProductVersion|VersionInfo|AppVersion' | ForEach-Object { Write-Host ($_.Line.Substring(0,[Math]::Min(240,$_.Line.Length))) }
+          $root = (Get-Location).Path
+          $base = "$env:RUNNER_TEMP/pr3-current"
+          $utf8 = [Text.UTF8Encoding]::new($false,$true)
+          $allowed = @(
+            'desktop_windows.go',
+            'desktop.html',
+            'engine_receipts.go',
+            'performance308_windows.go',
+            'stability_windows.go',
+            'setup309.iss',
+            'audit/audit.go',
+            'engine/scan_upgrade.go',
+            'globalintel/feed.go',
+            'updater/check.go',
+            'updater/secure_test.go',
+            'assistant_lab/core.test.cjs'
+          )
+
+          $count = 0
+          foreach ($line in Get-Content "$base/PR3_BASELINE_SHA256.txt") {
+            if ($line -notmatch '^([a-fA-F0-9]{64})\s+[*]?(.+)$') {
+              throw 'FAIL: invalid baseline manifest'
+            }
+
+            $expected = $Matches[1].ToLowerInvariant()
+            $relative = $Matches[2] -replace '^\./',''
+            $path = Join-Path $root $relative
+
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "FAIL: missing file $relative"
+            }
+
+            if ($relative -in $allowed) {
+              $current = [IO.File]::ReadAllText($path,$utf8)
+              $restored = $current.Replace('3.0.27','3.0.26')
+              $actual = [Convert]::ToHexString(
+                [Security.Cryptography.SHA256]::HashData(
+                  $utf8.GetBytes($restored)
+                )
+              ).ToLowerInvariant()
+            } else {
+              $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            }
+
+            if ($actual -ne $expected) {
+              throw "FAIL: unauthorized modification $relative"
+            }
+            $count++
+          }
+
+          if ($count -ne 434) {
+            throw 'FAIL: baseline count mismatch'
+          }
+
+          $files = @(Get-ChildItem -LiteralPath $root -Recurse -Force -File)
+          if ($files.Count -ne 434) {
+            throw 'FAIL: unexpected source file count'
+          }
+
+          Write-Host 'PASS: all PR3 source files preserved except authorized version replacements'
+
+      - name: Record prepared source manifest
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../PRE_TEST_SHA256.txt
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+
+      - name: Validate scanner regression tests
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go version
+          go test -count=1 -timeout=5m ./engine
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Inspect Windows resource identity with isolated PE probe
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $resource = Join-Path (Get-Location).Path 'rsrc_windows_amd64.syso'
+          if (-not (Test-Path -LiteralPath $resource -PathType Leaf)) {
+            throw 'FAIL: Windows resource missing'
+          }
+
+          $hash = (Get-FileHash -LiteralPath $resource -Algorithm SHA256).Hash
+          Write-Host "SYSO_SHA256=$hash"
+
+          $probe = Join-Path $env:RUNNER_TEMP 'pr3-resource-probe'
+          New-Item -ItemType Directory -Path $probe -Force | Out-Null
+          Copy-Item -LiteralPath $resource -Destination $probe
+
+          Set-Content -LiteralPath "$probe/main.go" -Encoding utf8 -Value @(
+            'package main',
+            'func main() {}'
+          )
+
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          $env:GO111MODULE = 'off'
+
+          Push-Location $probe
+          try {
+            go build -trimpath -o resource-probe.exe .
+            if ($LASTEXITCODE -ne 0) {
+              throw 'FAIL: resource probe link failed'
+            }
+
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo(
+              (Join-Path $probe 'resource-probe.exe')
+            )
+
+            $fixedFile = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart,$info.FileMinorPart,$info.FileBuildPart,$info.FilePrivatePart
+            $fixedProduct = '{0}.{1}.{2}.{3}' -f $info.ProductMajorPart,$info.ProductMinorPart,$info.ProductBuildPart,$info.ProductPrivatePart
+
+            Write-Host "FILE_VERSION=$($info.FileVersion)"
+            Write-Host "PRODUCT_VERSION=$($info.ProductVersion)"
+            Write-Host "FIXED_FILE_VERSION=$fixedFile"
+            Write-Host "FIXED_PRODUCT_VERSION=$fixedProduct"
+            Write-Host "COMPANY_NAME=$($info.CompanyName)"
+            Write-Host "ORIGINAL_FILENAME=$($info.OriginalFilename)"
+
+            if ($fixedFile -ne '3.0.27.0' -or $fixedProduct -ne '3.0.27.0') {
+              throw 'FAIL: incompatible Windows VERSIONINFO'
+            }
+
+            if ($info.FileVersion -notin @('3.0.27','3.0.27.0')) {
+              throw 'FAIL: incompatible FileVersion string'
+            }
+
+            if ($info.ProductVersion -notin @('3.0.27','3.0.27.0')) {
+              throw 'FAIL: incompatible ProductVersion string'
+            }
+
+            if ([string]::IsNullOrWhiteSpace($info.CompanyName) -or
+                [string]::IsNullOrWhiteSpace($info.OriginalFilename)) {
+              throw 'FAIL: incomplete Windows identity'
+            }
+
+            Write-Host 'PASS: resource probe version fields'
+            Write-Host 'PENDING: approved company and original filename comparison'
+            Write-Host 'PENDING: final product executable identity'
+          } finally {
+            Pop-Location
+            Remove-Item -LiteralPath $probe -Recurse -Force
+          }
+
+      - name: Screen source for sensitive material and hidden files
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $entries = @(Get-ChildItem -LiteralPath $root -Recurse -Force)
+          $hidden = @()
+
+          foreach ($entry in $entries) {
+            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+              throw 'FAIL: reparse point detected'
+            }
+
+            if ($entry.PSIsContainer) {
+              continue
+            }
+
+            $relative = [IO.Path]::GetRelativePath($root,$entry.FullName).Replace('\','/')
+
+            if ($relative -match '(^|/)\.') {
+              $hidden += $relative
+            }
+
+            if ($entry.Name -match '(?i)^\.env($|\.)|^id_rsa$|^id_ed25519$|\.(pfx|p12|key)$') {
+              throw 'FAIL: potentially sensitive filename'
+            }
+
+            $content = [IO.File]::ReadAllText($entry.FullName)
+
+            if ($content -match '-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}') {
+              throw 'FAIL: potential secret material detected'
             }
           }
-          Write-Host 'Microsoft VERSIONINFO reference: https://learn.microsoft.com/windows/win32/menurc/versioninfo-resource'
-          Write-Host 'PE resource identity remains unverified until a separately authorized binary test.'
-          Get-ChildItem -Recurse -File -Filter '*.exe' | ForEach-Object { Write-Host "Existing input executable: $($_.Name)" }
-      - name: Preserve tested source candidate and hashes
+
+          $hiddenPath = "$env:RUNNER_TEMP/pr3-current/HIDDEN_FILES.txt"
+          [IO.File]::WriteAllLines(
+            $hiddenPath,
+            [string[]]@($hidden | Sort-Object),
+            [Text.UTF8Encoding]::new($false)
+          )
+
+          Write-Host "HIDDEN_FILE_COUNT=$($hidden.Count)"
+          $hidden | Sort-Object | ForEach-Object {
+            Write-Host $_
+          }
+          Write-Host 'PASS: basic secret screening'
+
+      - name: Verify source unchanged after tests
         working-directory: ${{ runner.temp }}/pr3-current/generated
         shell: bash
         run: |
           set -euo pipefail
           find . -type f -print0 | sort -z | xargs -0 sha256sum > ../CANDIDATE_SHA256.txt
+          cmp ../PRE_TEST_SHA256.txt ../CANDIDATE_SHA256.txt
+          test "$(wc -l < ../CANDIDATE_SHA256.txt)" -eq 434
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+          echo 'PASS: source unchanged after regression tests'
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PR3-3.0.27-version-source-candidate-not-homologated
           path: |
             ${{ runner.temp }}/pr3-current/generated
             ${{ runner.temp }}/pr3-current/CANDIDATE_SHA256.txt
+            ${{ runner.temp }}/pr3-current/HIDDEN_FILES.txt
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 30
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PR3-3.0.27-version-source-candidate-not-homologated
+          path: ${{ runner.temp }}/pr3-verified
+
+      - name: Verify actual downloaded artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(cygpath -u "$RUNNER_TEMP")"
+          original="$temp/pr3-current"
+          downloaded="$temp/pr3-verified"
+
+          cmp "$original/CANDIDATE_SHA256.txt" "$downloaded/CANDIDATE_SHA256.txt"
+          cmp "$original/HIDDEN_FILES.txt" "$downloaded/HIDDEN_FILES.txt"
+
+          cd "$downloaded/generated"
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$downloaded/VERIFIED_SHA256.txt"
+
+          cmp "$original/CANDIDATE_SHA256.txt" "$downloaded/VERIFIED_SHA256.txt"
+          test "$(find . -type f | wc -l)" -eq 434
+
+          echo 'PASS: actual downloaded source integrity'
+          echo 'PENDING: final EXE identity'
+          echo 'PENDING: Authenticode signing'
+          echo 'PENDING: WebView2 runtime recovery'
+          echo 'PENDING: Defender physical validation'
+          echo 'NOT COMMERCIALLY HOMOLOGATED'

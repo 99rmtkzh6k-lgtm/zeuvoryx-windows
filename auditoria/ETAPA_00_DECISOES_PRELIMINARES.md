@@ -252,3 +252,28 @@ ui/index.html não encontrado neste ref; index.html na raiz foi lido. Guia P0, n
 ### Grupo 9 — modelo adaptativo, complemento
 
 adaptive/model.go blob 19169a0b5c95d6932099d1e22f62fb6f61aa4830: 5–9 imports errors/math/sync; 13–18 cinco indicadores numéricos e rótulo; 29–36 cálculo local; 38–49 treino recebe exemplos revisados, não abre arquivos; 68–80 dados sintéticos; 82–87 modelo inicial em memória via sync.Once. Neste arquivo não há gravação em disco, rede ou consentimento; retenção do modelo em memória durante processo, não demonstrada retenção de dados do usuário. Não extrapolar para pacote completo. Observe e consumidores ainda U; engine/scanner.go não encontrado neste ref. Preservar caráter consultivo e treino sintético, testar privacidade de ponta a ponta. Nenhum incremento formalizado. Etapa 01 barrada.
+
+## Grupo 9 — aceite expresso 12/12
+
+38 + 12 = 50/77; saldo oficial 27. Leitura individual Git, sem execução ou equivalência semântica comprovada com gerado. Mesclar significa seletivamente em etapa futura.
+
+| Arquivo | Decisão | REQ/teste futuro | Risco |
+|---|---|---|---|
+| adaptive/activity.go | Mesclar | 5–24 contadores e score; concorrência | Retenção memória |
+| adaptive/activity_test.go | Preservar | 3–8 concorrência e vetor inválido | Não executado |
+| adaptive/features.go | Mesclar | 5–22 indicadores reconhecidos; excluir texto privado | Dependência textual |
+| adaptive/lab.go | Preservar | 33–60 famílias sintéticas, limites | Não mede eficácia real |
+| adaptive/lab50.go | Preservar | 8–40 candidato não autoimplantado, gates | Generalização U |
+| adaptive/lab50_test.go | Preservar | 3–15 reprodutibilidade | Não executado |
+| adaptive/lab_test.go | Preservar | 5–18 contagem e orçamento | Não executado |
+| adaptive/model.go | Mesclar | 29–49 validação; 68–87 baseline sintético | Não calibrado |
+| adaptive/model_test.go | Preservar | 8–39 entradas inválidas e concorrência | Não executado |
+| adaptive/review314.go | Mesclar | 2–5 revisão consultiva; não autorizar quarentena | Falso positivo |
+| adaptive/review314_test.go | Preservar | 3–5 revisão | Não executado |
+| adaptive/stress20_test.go | Preservar | 3–9 cinco milhões sintéticos opt-in | CPU; não mede malware real |
+
+Privacidade: activity.go 19–24 Observe recebe vetor, mantém contadores, horário e último score; features.go 5–22 não usa caminhos ou conteúdo privado diretamente; model.go 68–87 treino sintético. zeuvoryx_adaptive.py 25–36 integra observações de varredura real. Consentimento, retenção de relatórios, consumidores Status e transmissão externa ponta a ponta U. Não afirmar ausência global de rede.
+
+Grupo 8 U nomeados: guia P0, navegação Zeus/Classics/Galeria, recuperação/foco/encerramento WebView2, DPI, ícone, VERSIONINFO e rsrc. Sem incremento.
+
+Reconciliação: TSV 74, 33 nomes encontrados nas tabelas anteriores incluindo setup309.iss, 41 complementares. Candidatos temáticos para dois nomes faltantes Grupo 1: engine/scan308_test.go e scan306_windows_test.go. Hipótese não ratificada; não remover do mapa comprovado até confirmação. Após Adaptive, 29 candidatos para 27 unidades oficiais. Quatro genéricos permanecem incluídos. Etapa 01 barrada.

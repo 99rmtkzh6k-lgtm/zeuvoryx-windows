@@ -373,3 +373,33 @@ GlobalIntel: feed.go 21–22 Spamhaus DROP v4/v6, 40–48 GET HTTPS sem corpo, A
 ## Fechamento Etapa 00 — inventário documental 77/77
 
 Denominador 74 conteudo_real + 3 pares canônicos. Ratificação Grupo1 e absorção Grupo15 mantidas. Saldo nominal zero. Fechamento de leitura e decisões, não aprovação técnica nem liberação de Etapa01. Gates pendentes: confronto semântico Git/gerado por unidade, 54 decisões e 133 vínculos reconciliar, exclusões/cadeia, testes físicos scanner Build48 e cancelamento/quarentena, Grupo8 guia P0/navegação/WebView2 foco recuperação encerramento/DPI/ícone/VERSIONINFO/rsrc; privacidade consentimento retenção transmissão e ACL; Zeus voz A1, offline e perguntas múltiplas, E2 órfãos, E3 recuperação WebView2, relatórios independentes, Windows primeira abertura; Classics 100 links, áudio/foco/robô/galeria 12 originais; cadeia de suprimento, assinatura e licenças. Nenhum gate aprovado por esta leitura. MAIN sem alteração nesta operação, sem compilação, commit documental [skip ci]. Etapa01 barrada até decisão expressa do idealizador.
+
+## Etapa 01 fase 1 — autorização restrita e reconciliação inicial
+
+Aceite final Etapa00 77/77 commit 1beeb14 pelo idealizador. Fase1 somente leitura e documentação; nenhuma compilação ou workflow. TSV relido: {"CRLF":248,"identico":34,"so_gerado":78,"conteudo_real":74,"so_git":9}; linha zip_test.go tem coluna deslocada, classificação so_git explícita, não alterar TSV original. 54 linhas de decisão preliminar identificadas; não confundir com 77 unidades. 133 vínculos ainda U quanto à reconciliação individual. Fonte gerada ZIP SHA256 ded3afff747ba080eefd1190cfc5f730fec98021b820e6232f937e32aeef0ac4 não disponível neste ambiente; tentativa de fetch blob gerado go.mod 7dcf4716c54f14652cebe1102e9d2eb5a5e228c5 retornou 404. Não reconstruir fonte por hipótese. Comparação semântica integral bloqueada até recuperar bytes autenticados.
+
+### Pares de caminho candidatos (não equivalência comprovada)
+
+- index.html -> ui/index.html: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- ui.go -> ui/ui.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- pe.go -> engine/pe.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- quarantine.go -> engine/quarantine.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- scanner.go -> engine/scanner.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- scanner_test.go -> engine/scanner_test.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- zip_test.go -> engine/zip_test.go: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- zeuvoryx_capa_4k.jpg -> ui/assets/zeuvoryx_capa_4k.jpg: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+- zeuvoryx_painel_4k.jpg -> ui/assets/zeuvoryx_painel_4k.jpg: candidato por caminho; preservar gerado, sem restaurar duplicata; semântica U.
+
+Toolchain: Go 1.23 declarado no Git, crypto/pbkdf2 usado em familygate/policy.go:2,19. Fonte oficial https://go.dev/doc/go1.24 seção New crypto/hkdf, crypto/pbkdf2, and crypto/sha3 packages confirma introdução Go 1.24. Decisão técnica proposta: mínimo 1.24 para código que usa biblioteca padrão; selecionar versão oficial ainda suportada e patch fixado, reconciliar go.mod/go.sum gerados e workflows antes de executar. Não alterar agora nem alegar versão efetiva gerada. Exclusões: ORION, Godot, jogos próprios e cache pyc não integrar; ausência ativa U até inspeção da árvore gerada e cadeia. Dependências: inventariar Go, WebView2, ClamAV, ferramentas de geração, modelos/voz, assets e feeds com versão, hash, origem e licença; sem download ou instalação nesta fase.
+
+### Ordem de gates proposta após aceite fase1
+
+1. Scanner: Build48, cancelamento, quarentena Unicode/long paths, receipts por motor, cobertura e regressão.
+2. Interface: Grupo8 U, guia P0, DPI, navegação, recursos e VERSIONINFO.
+3. Privacidade: consentimento, retenção, exclusão, ACL, rede e responsável autorizado.
+4. Zeus: A1 áudio original, PT/EN/ES, offline, multi-intenção, métricas e perfis RAM.
+5. Estabilidade: E2/E3, foco, encerramento sem órfãos, queda WebView2 durante scan e recuperação.
+6. Classics/Galeria: 100 links, 11 gerações, um vídeo, silêncio ao sair, robô, 12 originais, exclusões.
+7. Microsoft: toolchain oficial, SBOM/licenças, assinatura, instalador, Defender/SmartScreen intactos e VM limpa.
+
+Cada gate exige evidência, teste objetivo, resultado e decisão; nenhum PASS atribuído. Fase1 parcial, sem aceite solicitado como concluída; fase seguinte bloqueada. MAIN não alterada nesta operação.

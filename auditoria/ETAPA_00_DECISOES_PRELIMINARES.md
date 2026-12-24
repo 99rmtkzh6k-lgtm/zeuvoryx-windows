@@ -235,3 +235,20 @@ Denominador oficial: 77 unidades de auditoria, sendo 74 divergências conteudo_r
 ## Grupo 9 — início de leitura estática (Git)
 
 zeuvoryx_adaptive.py, blob 987afeeb0bedec480861c942066e56adef7fd9d5: linhas 1–3 finalidade consultiva; 10–12 integração engine/scanner.go; 25–29 coleta de indicadores via FromReasons e Observe, inclusive antes do limiar; 30–36 resultado auxiliar; 37–41 gravação de código e apresentação de índice sintético, não probabilidade. O script não demonstra sozinho local de armazenamento, retenção, consentimento ou ausência de transmissão: rastrear implementação de adaptive.Observe e consumidores. Decisão preliminar: mesclar seletivamente, preservar revisão humana, testar ausência de envio e persistência indevida, sem autorização automática de quarentena. Nenhum teste executado, nenhuma unidade adicional formalizada. Grupo 8 permanece pendente de prova integral.
+
+## Complemento de evidência — Grupos 1, 8 e 9
+
+Grupo 1: releitura integral do blob c09efff6fcd11d8c41e178310c95bf03fb5277e7. Linhas 46–48 registram os três pares de blobs; linha 64 registra literalmente `6 anteriores + main.go`; linhas 94 e 100 confirmam setup309.iss já contado. Não há seção nominal Grupo 1 neste documento. Inclusão histórica dos três pares U. Emenda linha 233 permanece vigente por decisão do idealizador; 38/77, 39 restantes, sem reabrir aceites.
+
+### Grupo 8 — interface, leitura Git parcial
+
+| Arquivo/evidência | Decisão preliminar | REQ/teste futuro | Risco |
+|---|---|---|---|
+| ui.go:5–12, blob ead67826444145004e52229a3f51e7bf05c2e66b | Preservar contrato embed de index.html, capa e painel | Integridade assets, dimensões reais, carregamento offline | Embed não comprova 4K real |
+| index.html:1–3,4–6,11–13 | Mesclar seletivamente, não restaurar interface antiga sobre a atual | Responsividade, confirmação quarentena, métricas, cancelamento, exportação | Breakpoint 720px não comprova DPI; interface histórica PT-BR, polling 1500ms; rotas Zeus/Classics/Galeria não demonstradas |
+
+ui/index.html não encontrado neste ref; index.html na raiz foi lido. Guia P0, navegação integral, WebView2 foco/recuperação, idiomas, ícone e VERSIONINFO ainda exigem confronto com fonte gerada. Grupo 8 parcial, sem incremento nominal, sem teste físico.
+
+### Grupo 9 — modelo adaptativo, complemento
+
+adaptive/model.go blob 19169a0b5c95d6932099d1e22f62fb6f61aa4830: 5–9 imports errors/math/sync; 13–18 cinco indicadores numéricos e rótulo; 29–36 cálculo local; 38–49 treino recebe exemplos revisados, não abre arquivos; 68–80 dados sintéticos; 82–87 modelo inicial em memória via sync.Once. Neste arquivo não há gravação em disco, rede ou consentimento; retenção do modelo em memória durante processo, não demonstrada retenção de dados do usuário. Não extrapolar para pacote completo. Observe e consumidores ainda U; engine/scanner.go não encontrado neste ref. Preservar caráter consultivo e treino sintético, testar privacidade de ponta a ponta. Nenhum incremento formalizado. Etapa 01 barrada.

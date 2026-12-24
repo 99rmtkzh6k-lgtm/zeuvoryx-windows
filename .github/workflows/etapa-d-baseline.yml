@@ -21,7 +21,27 @@ jobs:
         with:
           go-version: '1.24.13'
           cache: false
-      - name: Raw source baseline (not generated product)
+      - name: Organize historical source in runner only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force engine, ui, ui/assets | Out-Null
+          foreach ($f in @('scanner.go','scanner_test.go','zip_test.go','pe.go','quarantine.go')) {
+            if (Test-Path $f) {
+              if (Test-Path "engine/$f") { throw "Collision: engine/$f" }
+              Move-Item $f engine/
+            }
+          }
+          foreach ($f in @('ui.go','index.html')) {
+            if (Test-Path "ui/$f") { throw "Collision: ui/$f" }
+            Move-Item $f ui/
+          }
+          foreach ($f in @('zeuvoryx_capa_4k.jpg','zeuvoryx_painel_4k.jpg')) {
+            if (Test-Path "ui/assets/$f") { throw "Collision: ui/assets/$f" }
+            Move-Item $f ui/assets/
+          }
+          git status --short
+      - name: Organized source baseline (not generated product)
         shell: pwsh
         run: |
           git rev-parse HEAD

@@ -152,6 +152,107 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
 
+          $extract = @'
+          import hashlib
+          import struct
+          import sys
+          from pathlib import Path
+          from collections import Counter
+
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def resources(path):
+              data = Path(path).read_bytes()
+              machine, count = struct.unpack_from("<HH", data)
+              optional = struct.unpack_from("<H", data, 16)[0]
+              assert machine == 0x8664, "Not AMD64 COFF"
+              section = None
+
+              for i in range(count):
+                  off = 20 + optional + i * 40
+                  name = data[off:off+8].rstrip(b"\0")
+                  if name == b".rsrc":
+                      size, start = struct.unpack_from("<II", data, off+16)
+                      section = data[start:start+size]
+
+              assert section is not None, "Missing .rsrc"
+              result = {}
+
+              def walk(offset, keys):
+                  named, ids = struct.unpack_from("<HH", section, offset+12)
+                  assert named == 0, "Unexpected named resource"
+                  for i in range(ids):
+                      key, child = struct.unpack_from(
+                          "<II", section, offset+16+i*8
+                      )
+                      assert key < 0x80000000
+                      if child & 0x80000000:
+                          walk(child & 0x7fffffff, keys+(key,))
+                      else:
+                          address, size, codepage, reserved = struct.unpack_from(
+                              "<IIII", section, child
+                          )
+                          assert address+size <= len(section)
+                          result[keys+(key,)] = section[address:address+size]
+
+              walk(0, ())
+              return result
+
+          def groups(res):
+              normalized = []
+              for key, payload in res.items():
+                  if key[0] != 14:
+                      continue
+                  reserved, typ, count = struct.unpack_from("<HHH", payload)
+                  entries = []
+                  for i in range(count):
+                      off = 6 + i*14
+                      fields = struct.unpack_from("<BBBBHHIH", payload, off)
+                      icon_id = fields[-1]
+                      image = res[(3, icon_id, key[2])]
+                      entries.append((fields[:-1], sha(image)))
+                  normalized.append((key[2], reserved, typ, tuple(entries)))
+              return Counter(normalized)
+
+          old = resources(sys.argv[1])
+          expected = {(3, i, 0x0409) for i in range(2, 9)} | {(14, 1, 0x0409)}
+          assert set(old) == expected, "Unexpected original resources"
+          group = old[(14, 1, 0x0409)]
+          reserved, typ, count = struct.unpack_from("<HHH", group)
+          assert (reserved, typ, count) == (0, 1, 7)
+          assert len(group) == 6 + 14 * count
+          directory = bytearray(struct.pack("<HHH", 0, 1, count))
+          images = []
+          ids = set()
+          offset = 6 + 16 * count
+          for i in range(count):
+              w, h, colors, zero, planes, bits, size, icon_id = struct.unpack_from("<BBBBHHIH", group, 6 + 14*i)
+              assert icon_id not in ids
+              ids.add(icon_id)
+              payload = old[(3, icon_id, 0x0409)]
+              assert len(payload) == size
+              print("ORIGINAL", icon_id, "LANG 0409", "BYTES", size, "SHA256", sha(payload))
+              directory.extend(struct.pack("<BBBBHHII", w, h, colors, zero, planes, bits, size, offset))
+              images.append(payload)
+              offset += size
+          assert ids == set(range(2, 9))
+          ico = bytes(directory) + b"".join(images)
+          target = Path(sys.argv[2])
+          target.write_bytes(ico)
+          check = target.read_bytes()
+          assert struct.unpack_from("<HHH", check) == (0, 1, 7)
+          for i, payload in enumerate(images):
+              size, pos = struct.unpack_from("<II", check, 6 + 16*i + 8)
+              assert size == len(payload) and check[pos:pos+size] == payload
+          print("PASS: reconstructed ICO 7/7 byte-identical", sha(check))
+          print("Original loose ICO retained unchanged; not used for generation")
+          '@
+          $extract | Set-Content "$audit/reconstruct_icon.py" -Encoding utf8
+          python "$audit/reconstruct_icon.py" "$audit/original.syso" "$audit/preserved-original.ico" |
+            Tee-Object "$audit/icon-reconstruction.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Original icon reconstruction failed' }
+
           $version = @{
             Major = 3
             Minor = 0
@@ -184,7 +285,7 @@ jobs:
                 CharsetID = '04B0'
               }
             }
-            IconPath = 'ZEUVORYX.ico'
+            IconPath = 'preserved-original.ico'
             ManifestPath = ''
           }
 
@@ -342,6 +443,7 @@ jobs:
           new_icons = Counter((k[2], sha(v)) for k,v in new.items() if k[0] == 3)
 
           assert old_icons == new_icons, "Icon payload or language changed"
+          assert Counter((k[2], v) for k,v in old.items() if k[0] == 3) == Counter((k[2], v) for k,v in new.items() if k[0] == 3), "Icon bytes changed"
           assert groups(old) == groups(new), "Icon group changed"
 
           versions = [k for k in new if k[0] == 16]

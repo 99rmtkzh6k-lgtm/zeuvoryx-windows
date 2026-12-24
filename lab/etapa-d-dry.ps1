@@ -1995,4 +1995,327 @@ func TestReputationInvalid(t *testing.T) {
 Snapshot '14-after-persistent'
 foreach ($f in @('persistent.go','reputation.go','clam_windows.go','persistent_test.go')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T08 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t08')); git diff --no-index -- NUL $f | Out-File -Append "$evidence/persistent.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T08 diff failed: $f" } }
 Write-Host 'T08 source generation complete; no ClamAV or tests executed'
+Snapshot '15-before-local-diagnostics'
+foreach ($f in @('diagnostics.go','diagnostics_test.go','prepare_diagnostics.py')) { if (Test-Path $f) { throw "Collision T09: $f" } }
+foreach ($f in @('desktop_windows.go','desktop.html')) { Copy-Item $f (Join-Path $evidence ($f+'.before-t09')) }
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$source = @'
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+const diagMaxSamples = 1800
+
+// Explicit allowlist: never serialize paths, raw reports, URLs, credentials or error text.
+type diagSample struct {
+	At                time.Time `json:"at_utc"`
+	ScanRunning       bool      `json:"scan_running"`
+	Files             int       `json:"files"`
+	Bytes             int64     `json:"bytes"`
+	ScanFinished      bool      `json:"scan_finished"`
+	ScanCancelled     bool      `json:"scan_cancelled"`
+	Skipped           int       `json:"skipped"`
+	Findings          int       `json:"findings"`
+	ScanError         bool      `json:"scan_error"`
+	MonitorEnabled    bool      `json:"monitor_enabled"`
+	Indicators        int       `json:"sha256_indicators"`
+	GoHeapBytes       uint64    `json:"go_heap_bytes"`
+	DefenderRunning   bool      `json:"defender_running"`
+	DefenderOperation string    `json:"defender_operation,omitempty"`
+	DefenderError     bool      `json:"defender_error"`
+	ActiveBefore      *int      `json:"defender_active_before,omitempty"`
+	ActiveAfter       *int      `json:"defender_active_after,omitempty"`
+}
+
+type diagReport struct {
+	Schema    string       `json:"schema"`
+	Version   string       `json:"version"`
+	Recording bool         `json:"recording"`
+	Started   time.Time    `json:"started_utc"`
+	Stopped   *time.Time   `json:"stopped_utc,omitempty"`
+	Dropped   int          `json:"old_samples_discarded"`
+	Samples   []diagSample `json:"samples"`
+}
+
+type diagRecorder struct {
+	mu      sync.Mutex
+	active  bool
+	started time.Time
+	stopped *time.Time
+	dropped int
+	next    int
+	samples []diagSample
+}
+
+func (d *diagRecorder) begin(now time.Time, sample func() diagSample) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.active {
+		return false
+	}
+	d.active = true
+	d.started = now.UTC()
+	d.stopped = nil
+	d.dropped = 0
+	d.next = 0
+	d.samples = make([]diagSample, 0, diagMaxSamples)
+	d.appendLocked(sample())
+	return true
+}
+func (d *diagRecorder) appendLocked(s diagSample) {
+	if len(d.samples) < diagMaxSamples {
+		d.samples = append(d.samples, s)
+		return
+	}
+	d.samples[d.next] = s
+	d.next = (d.next + 1) % diagMaxSamples
+	d.dropped++
+}
+func (d *diagRecorder) capture(sample func() diagSample) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.active {
+		d.appendLocked(sample())
+	}
+}
+func (d *diagRecorder) stop(now time.Time, sample func() diagSample) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.active {
+		return false
+	}
+	d.appendLocked(sample())
+	d.active = false
+	t := now.UTC()
+	d.stopped = &t
+	return true
+}
+func (d *diagRecorder) report() diagReport {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]diagSample, 0, len(d.samples))
+	out = append(out, d.samples[d.next:]...)
+	out = append(out, d.samples[:d.next]...)
+	return diagReport{Schema: "zeuvoryx-diagnostics-v1", Version: "3.0-diagnostico", Recording: d.active, Started: d.started, Stopped: d.stopped, Dropped: d.dropped, Samples: out}
+}
+func diagOp(op string) string {
+	switch op {
+	case "quick", "full", "update", "history", "updates", "remediate", "network-block", "folder-block":
+		return op
+	}
+	return ""
+}
+func diagCount(v any) *int {
+	var n int
+	switch x := v.(type) {
+	case int:
+		n = x
+	case float64:
+		if x < 0 || x > 1000000000 || x != float64(int(x)) {
+			return nil
+		}
+		n = int(x)
+	default:
+		return nil
+	}
+	if n < 0 || n > 1000000000 {
+		return nil
+	}
+	return &n
+}
+func writeDiagReport(dir string, r diagReport) (string, error) {
+	if len(r.Samples) == 0 {
+		return "", fmt.Errorf("Nenhuma amostra: inicie uma sessão de diagnóstico")
+	}
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return "", e
+	}
+	f, e := os.CreateTemp(dir, "ZEUVORYX-diagnostico-*.json")
+	if e != nil {
+		return "", e
+	}
+	name := f.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			f.Close()
+			os.Remove(name)
+		}
+	}()
+	enc := json.NewEncoder(f)
+	enc.SetIndent("", "  ")
+	if e = enc.Encode(r); e != nil {
+		return "", e
+	}
+	if e = f.Close(); e != nil {
+		return "", e
+	}
+	ok = true
+	return name, nil
+}
+func exportDiag(r diagReport) (string, error) {
+	base, e := os.UserConfigDir()
+	if e != nil {
+		return "", e
+	}
+	return writeDiagReport(filepath.Join(base, "ZEUVORYX", "diagnosticos"), r)
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'diagnostics.go'), $source, $utf8)
+$source = @'
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestDiagnosticsOptIn(t *testing.T) {
+	var d diagRecorder
+	now := time.Now()
+	n := 0
+	sample := func() diagSample { n++; return diagSample{At: now, Files: n} }
+	d.capture(sample)
+	if n != 0 {
+		t.Fatal("captured without permission")
+	}
+	if !d.begin(now, sample) || d.begin(now, sample) {
+		t.Fatal("start")
+	}
+	d.capture(sample)
+	if !d.stop(now, sample) || d.stop(now, sample) {
+		t.Fatal("stop")
+	}
+	d.capture(sample)
+	r := d.report()
+	if n != 3 || r.Recording || len(r.Samples) != 3 || r.Stopped == nil {
+		t.Fatal(r)
+	}
+	if !d.begin(now, sample) || len(d.report().Samples) != 1 {
+		t.Fatal("reset")
+	}
+}
+func TestDiagnosticsRing(t *testing.T) {
+	var d diagRecorder
+	n := 0
+	sample := func() diagSample { n++; return diagSample{Files: n} }
+	d.begin(time.Now(), sample)
+	for i := 0; i < diagMaxSamples+4; i++ {
+		d.capture(sample)
+	}
+	r := d.report()
+	if len(r.Samples) != diagMaxSamples || r.Dropped != 5 || r.Samples[0].Files != 6 || r.Samples[len(r.Samples)-1].Files != n {
+		t.Fatal("wrong bounded chronology")
+	}
+}
+func TestDiagnosticsAllowlist(t *testing.T) {
+	if diagOp("C:/Users/secret") != "" || diagOp("quick") != "quick" || diagCount("secret") != nil || diagCount(1.5) != nil || diagCount(-1) != nil || *diagCount(0.0) != 0 {
+		t.Fatal("invalid values")
+	}
+	r := diagReport{Samples: []diagSample{{DefenderOperation: diagOp("SECRET"), ActiveAfter: diagCount(0)}}}
+	b, e := json.Marshal(r)
+	if e != nil || strings.Contains(string(b), "SECRET") || !strings.Contains(string(b), `"defender_active_after":0`) {
+		t.Fatal(string(b), e)
+	}
+}
+func TestDiagnosticsExport(t *testing.T) {
+	var d diagRecorder
+	dir := t.TempDir()
+	if _, e := writeDiagReport(dir, d.report()); e == nil {
+		t.Fatal("empty export")
+	}
+	d.begin(time.Now(), func() diagSample { return diagSample{Files: 42} })
+	p, e := writeDiagReport(dir, d.report())
+	if e != nil {
+		t.Fatal(e)
+	}
+	b, e := os.ReadFile(p)
+	var r diagReport
+	if e != nil || json.Unmarshal(b, &r) != nil || r.Schema != "zeuvoryx-diagnostics-v1" || r.Samples[0].Files != 42 {
+		t.Fatal("invalid export")
+	}
+}
+func TestDiagnosticsConcurrent(t *testing.T) {
+	var d diagRecorder
+	sample := func() diagSample { return diagSample{Files: 1} }
+	d.begin(time.Now(), sample)
+	var w sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		w.Add(1)
+		go func() {
+			defer w.Done()
+			for j := 0; j < 50; j++ {
+				d.capture(sample)
+				_ = d.report()
+			}
+		}()
+	}
+	w.Wait()
+	if len(d.report().Samples) != 401 {
+		t.Fatal("lost sample")
+	}
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'diagnostics_test.go'), $source, $utf8)
+$source = @'
+from pathlib import Path
+import re
+p=Path('desktop_windows.go'); s=p.read_text(encoding='utf-8')
+def once(s,a,b):
+    if s.count(a)!=1: raise ValueError(f'expected one match: {a[:100]!r} ({s.count(a)})')
+    return s.replace(a,b,1)
+needle='\tif !bind("getScanState", func() map[string]any {'
+bindings='''    // Diagnostics is opt-in; recording stays in memory and never uses a network connection.
+    var diag diagRecorder
+    collectDiag := func() diagSample {
+        s.mu.Lock()
+        v:=diagSample{At:time.Now().UTC(),ScanRunning:s.running,Files:s.files,Bytes:s.bytes,ScanFinished:!s.report.Finished.IsZero(),ScanCancelled:s.report.Cancelled,Skipped:s.report.Skipped,Findings:len(s.report.Findings),ScanError:s.err!="",MonitorEnabled:monitorEnabled.Load(),Indicators:len(s.scanner.IOC)}
+        s.mu.Unlock()
+        var mem runtime.MemStats;runtime.ReadMemStats(&mem);v.GoHeapBytes=mem.HeapAlloc
+        n:=native.status();v.DefenderRunning=n.Running;v.DefenderOperation=diagOp(n.Operation);v.DefenderError=n.Error!=""
+        if n.Operation=="remediate" && !n.Running && n.Error=="" {v.ActiveBefore=diagCount(n.Result["activeBefore"]);v.ActiveAfter=diagCount(n.Result["activeAfter"])}
+        return v
+    }
+    diagCtx, stopDiag:=context.WithCancel(context.Background());defer stopDiag()
+    go func(){ticker:=time.NewTicker(2*time.Second);defer ticker.Stop();for{select{case <-diagCtx.Done():return;case <-ticker.C:diag.capture(collectDiag)}}}()
+    if !bind("diagStart",func()bool{return diag.begin(time.Now(),collectDiag)}){return}
+    if !bind("diagStop",func()bool{return diag.stop(time.Now(),collectDiag)}){return}
+    if !bind("diagReport",diag.report){return}
+    if !bind("diagExport",func()(string,error){return exportDiag(diag.report())}){return}
+'''
+s=once(s,needle,bindings+needle);p.write_text(s,encoding='utf-8')
+p=Path('desktop.html');s=p.read_text(encoding='utf-8')
+s=once(s,'<button data-page="intel">Inteligência de ameaças</button>','<button data-page="intel">Inteligência de ameaças</button><button data-page="diagnostics">Diagnóstico de testes</button>')
+s=once(s,"'links','defender','intel'].forEach", "'links','defender','intel','diagnostics'].forEach")
+section='''<section id="diagnostics" class="hidden card"><h2>Diagnóstico de testes</h2><p class="sub">Gravação voluntária, local, a cada 2 segundos. Não envia dados à internet. Compartilhe o relatório manualmente no ChatGPT.</p><p class="sub">Até 1.800 amostras recentes (aproximadamente 1 hora). Exportar antes de fechar: a sessão fica apenas na memória. Não inclui nomes de arquivos, caminhos, IPs, mensagens, chaves, senhas nem detalhes brutos dos alertas.</p><div class="actions" style="margin:16px 0"><button class="primary" id="diagBegin">Iniciar gravação</button><button id="diagEnd" disabled>Encerrar gravação</button><button id="diagSave" disabled>Exportar JSON</button></div><p id="diagState" class="sub" role="status">Gravação desligada.</p><pre id="diagView" class="media-report" aria-label="Métricas técnicas"></pre><p id="diagPath" class="sub" style="overflow-wrap:anywhere"></p></section>'''
+s=once(s,'<section id="engine"',section+'<section id="engine"')
+js='''
+let diagBusy=false;
+async function diagRefresh(){if(diagBusy)return;diagBusy=true;try{const r=await window.diagReport(),rows=r.samples||[],x=rows.at(-1),p=rows.at(-2);el('diagBegin').disabled=r.recording;el('diagEnd').disabled=!r.recording;el('diagSave').disabled=!rows.length;el('diagState').textContent=(r.recording?'Gravando localmente':'Gravação desligada')+' | Amostras: '+fmt(rows.length)+' | Amostras antigas descartadas: '+fmt(r.old_samples_discarded);if(!x){el('diagView').textContent='Nenhuma amostra.';return}const dt=p?(Date.parse(x.at_utc)-Date.parse(p.at_utc))/1000:0;const rate=p&&x.scan_running&&p.scan_running&&x.bytes>=p.bytes&&dt>0?volume((x.bytes-p.bytes)/dt)+'/s':'Não medido neste intervalo';el('diagView').textContent='Varredura: '+(x.scan_running?'Em andamento':x.scan_finished?'Encerrada':'Inativa')+'\\nArquivos: '+fmt(x.files)+'\\nVolume: '+volume(x.bytes)+'\\nVelocidade: '+rate+'\\nAlertas no último relatório: '+fmt(x.findings)+'\\nIgnorados no último relatório: '+fmt(x.skipped)+'\\nCancelada: '+(x.scan_cancelled?'Sim':'Não')+'\\nErro de varredura: '+(x.scan_error?'Sim':'Não')+'\\nMemória heap Go (não é RAM total): '+volume(x.go_heap_bytes)+'\\nMonitor periódico: '+(x.monitor_enabled?'Ativo':'Inativo')+'\\nIndicadores SHA-256: '+fmt(x.sha256_indicators)+'\\nDefender operação: '+(x.defender_operation||'Nenhuma')+'\\nDefender comando em andamento: '+(x.defender_running?'Sim':'Não')+'\\nErro do comando: '+(x.defender_error?'Sim':'Não')+'\\nAmeaças ativas antes/depois do tratamento: '+(x.defender_active_before??'Não consultado')+' / '+(x.defender_active_after??'Não consultado');}catch(e){el('diagState').textContent='Falha ao consultar diagnóstico.'}finally{diagBusy=false}}
+el('diagBegin').onclick=()=>action(async()=>{if(!await ask('Iniciar gravação local? Uma nova sessão substitui a anterior ainda não exportada.'))return;await window.diagStart();el('diagPath').textContent='';await diagRefresh()});
+el('diagEnd').onclick=()=>action(async()=>{await window.diagStop();await diagRefresh()});
+el('diagSave').onclick=()=>action(async()=>{const path=await window.diagExport();el('diagPath').textContent='Relatório salvo em: '+path+' | Abra essa pasta e envie somente o JSON ao ChatGPT.'});
+setInterval(()=>{if(!el('diagnostics').classList.contains('hidden'))diagRefresh()},2000);
+'''
+s=once(s,'</script></body></html>',js+'</script></body></html>');p.write_text(s,encoding='utf-8')
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'prepare_diagnostics.py'), $source, $utf8)
+python prepare_diagnostics.py
+if ($LASTEXITCODE -ne 0) { throw 'Diagnostics integration failed' }
+Snapshot '16-after-local-diagnostics'
+foreach ($f in @('diagnostics.go','diagnostics_test.go','prepare_diagnostics.py','desktop_windows.go','desktop.html')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T09 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t09')) }
+foreach ($f in @('desktop_windows.go','desktop.html')) { git diff --no-index -- (Join-Path $evidence ($f+'.before-t09')) $f | Out-File -Append "$evidence/local-diagnostics.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T09 diff failed: $f" } }
+Write-Host 'T09 source generation complete; no diagnostics or tests executed'
 exit 0

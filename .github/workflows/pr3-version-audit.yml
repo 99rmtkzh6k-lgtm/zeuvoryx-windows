@@ -97,3 +97,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Audit Windows version resource and remaining build identity
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -Recurse -File | Where-Object { $_.Extension -in @('.rc','.syso','.manifest','.iss') } | ForEach-Object {
+            Write-Host ([IO.Path]::GetRelativePath((Get-Location).Path,$_.FullName))
+            if ($_.Extension -ne '.syso') {
+              Select-String -LiteralPath $_.FullName -Pattern 'FILEVERSION|PRODUCTVERSION|FileVersion|ProductVersion|VersionInfo|AppVersion' | ForEach-Object { Write-Host ($_.Line.Substring(0,[Math]::Min(240,$_.Line.Length))) }
+            }
+          }
+          Write-Host 'Microsoft VERSIONINFO reference: https://learn.microsoft.com/windows/win32/menurc/versioninfo-resource'
+          Write-Host 'PE resource identity remains unverified until a separately authorized binary test.'
+          Get-ChildItem -Recurse -File -Filter '*.exe' | ForEach-Object { Write-Host "Existing input executable: $($_.Name)" }
+      - name: Preserve tested source candidate and hashes
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../CANDIDATE_SHA256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PR3-3.0.27-version-source-candidate-not-homologated
+          path: |
+            ${{ runner.temp }}/pr3-current/generated
+            ${{ runner.temp }}/pr3-current/CANDIDATE_SHA256.txt
+          if-no-files-found: error
+          retention-days: 30

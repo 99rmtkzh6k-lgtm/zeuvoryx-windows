@@ -1,0 +1,136 @@
+name: audit-sweep
+on:
+  push:
+    branches: [lab-auditoria-cumulativa-327]
+    paths: ['.github/workflows/audit-sweep.yml']
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.13'
+      - name: Read-only source recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: python
+        run: |
+          import os,json,urllib.request,base64,hashlib,subprocess,io,zipfile
+          T=dict(x.split() for x in """assistant_lab/core.test.cjs 3e5811423e1a66ab820d24c1fae85526bb6b6fef7b04827db2bbedf440e34fff
+          audit/audit.go 32f7520d753293df34a069b57d7a638750210dc10e8a762926a05ce08ae3123a
+          desktop.html cd5caef8f75849523b9f941b19de218f93bb9464c9112c1157bc51749ced3610
+          desktop_windows.go b45b1950f69710fcbfa836ea9cb6b33f210245833a25ea63156fc1abd5595bf6
+          engine/scan_upgrade.go 317311a66b920c1f52186466b6f62e7c48544deca4dac7023410bd87b65dc14c
+          engine_receipts.go da1a02bc4ecc019cd86ceb7846b4bd854dc2c1422420786f1e801f8dafe64557
+          globalintel/feed.go d132e0d944432b814c9aeae1d62b0b924e09f0c7caa8ebfad7447a8662294d6b
+          performance308_windows.go e35c3aa1704da66ff793992da31329c686bfee3fccec7b557d7e2705f54768da
+          rsrc_windows_amd64.syso 71772f75d7b579a6a96036dc7763212ae7d878d0ae4f691ec80024acc8cdd4ae
+          setup309.iss fc4c3de87a1e6aa2f39b8da30b1bec8a45c2fa409bf60ebb352d2d8441c3f03e
+          stability_windows.go 5d5b7cd6f4d80e0a8d9840fa63efdb5d1a6c4c784e34a5144dfc7745922f09e7
+          updater/check.go 1269bdc51ea5f4228c8eec673fb57cca15662a36f7906781ad077e5167df1516
+          updater/secure_test.go cfce8990b22f103fe0519c672e5be379e6a0bf835b5bda2bfccc67c8f5c9de6c""".splitlines())
+          R={'targets':T,'versions':{k:[] for k in T},'matches':{k:[] for k in T},'errors':[],'branches':[],'prs':[],'artifacts':[],'runs':[]}
+          cache={}; seen=set()
+          def request(p):
+              req=urllib.request.Request('https://api.github.com/repos/'+os.environ['REPO']+p,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+              return urllib.request.urlopen(req,timeout=120)
+          def api(p):
+              with request(p) as r:return json.load(r)
+          def pages(p,key=None):
+              i=1
+              while True:
+                  d=api(p+('?' if '?' not in p else '&')+f'per_page=100&page={i}')
+                  x=d[key] if key else d
+                  if not x:break
+                  yield from x
+                  i+=1
+          def err(p,e):
+              R['errors'].append({'source':p,'error':str(e)})
+              print('ERROR',p,str(e),flush=True)
+          def test(k,raw,source):
+              h=hashlib.sha256(raw).hexdigest()
+              if (k,h) in seen:return
+              seen.add((k,h))
+              v={'raw':raw}
+              if not k.endswith('.syso'):
+                  lf=raw.replace(b'\r\n',b'\n')
+                  v.update(lf=lf,crlf=lf.replace(b'\n',b'\r\n'))
+                  if k.endswith('.go'):
+                      g=subprocess.run(['gofmt'],input=lf,capture_output=True,timeout=30)
+                      if g.returncode==0:v.update(gofmt=g.stdout,gofmt_crlf=g.stdout.replace(b'\n',b'\r\n'))
+              row={'source':source,'hashes':{n:hashlib.sha256(b).hexdigest() for n,b in v.items()}}
+              R['versions'][k].append(row)
+              for n,b in v.items():
+                  if row['hashes'][n]==T[k]:
+                      R['matches'][k].append({'source':source,'variant':n,'sha256':T[k]})
+                      path='recovered/'+k
+                      os.makedirs(os.path.dirname(path),exist_ok=True)
+                      open(path,'wb').write(b)
+          def blob(k,s,source):
+              if s not in cache:cache[s]=base64.b64decode(api('/git/blobs/'+s)['content'])
+              test(k,cache[s],source+' blob '+s)
+          def tree(ref,source):
+              d=api('/git/trees/'+ref+'?recursive=1')
+              if d.get('truncated'):err(source,'truncated tree')
+              for e in d['tree']:
+                  if e['path'] in T and e['type']=='blob':
+                      try:blob(e['path'],e['sha'],source)
+                      except Exception as ex:err(source+' '+e['path'],ex)
+          def scan_zip(data,source,depth=0):
+              if depth>3:err(source,'nested ZIP depth limit');return
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  for e in z.infolist():
+                      if e.is_dir():continue
+                      for k in T:
+                          if e.filename==k or e.filename.endswith('/'+k):
+                              test(k,z.read(e),source+' '+e.filename)
+                      if e.filename.lower().endswith('.zip'):
+                          try:scan_zip(z.read(e),source+' '+e.filename,depth+1)
+                          except Exception as ex:err(source+' '+e.filename,ex)
+          try:
+              for b in pages('/branches'):
+                  R['branches'].append(b)
+                  try:tree(b['commit']['sha'],b['name'])
+                  except Exception as e:err(b['name'],e)
+          except Exception as e:err('branches pagination',e)
+          for n in [1,3,*range(11,19)]:
+              try:
+                  p=api('/pulls/'+str(n))
+                  files=list(pages('/pulls/'+str(n)+'/files'))
+                  R['prs'].append({'number':n,'files':files})
+                  for side in ['base','head']:tree(p[side]['sha'],'PR '+str(n)+' '+side)
+              except Exception as e:err('PR '+str(n),e)
+          try:
+              for r in pages('/actions/runs','workflow_runs'):
+                  R['runs'].append({k:r.get(k) for k in ['id','name','head_sha','created_at','conclusion']})
+          except Exception as e:err('runs pagination',e)
+          try:
+              for a in pages('/actions/artifacts','artifacts'):
+                  R['artifacts'].append(a)
+                  if a['expired']:continue
+                  try:
+                      with request('/actions/artifacts/'+str(a['id'])+'/zip') as f:data=f.read()
+                      digest=hashlib.sha256(data).hexdigest()
+                      a['download_sha256']=digest
+                      if a.get('digest') and a['digest']!='sha256:'+digest:raise ValueError('artifact digest mismatch')
+                      scan_zip(data,'artifact '+str(a['id']))
+                  except Exception as e:err('artifact '+str(a['id']),e)
+          except Exception as e:err('artifacts pagination',e)
+          R['counts']={k:len(v) for k,v in R['versions'].items()}
+          R['authenticated_total']=421+sum(bool(v) for v in R['matches'].values())
+          R['limitations']=['No product compilation or execution','No historical commit-path traversal beyond PR endpoints and branch tips','Expired artifacts cannot be downloaded','ZIP members checked by target path suffix; nested ZIP depth capped at 3']
+          open('audit-report.json','w').write(json.dumps(R,indent=2))
+          print(json.dumps({'counts':R['counts'],'matches':R['matches'],'errors':R['errors'],'authenticated_total':R['authenticated_total']},indent=2))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-sweep-evidence
+          path: |
+            audit-report.json
+            recovered/

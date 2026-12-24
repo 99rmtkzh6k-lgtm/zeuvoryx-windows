@@ -18,7 +18,14 @@ jobs:
           python-version: '3.12'
       - name: Isolated first historical generator checkpoint
         shell: pwsh
-        run: ./lab/etapa-d-dry.ps1
+        run: |
+          $tokens = $null
+          $errors = $null
+          $script = Join-Path $PWD 'lab/etapa-d-dry.ps1'
+          [void][System.Management.Automation.Language.Parser]::ParseFile($script,[ref]$tokens,[ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; throw 'PowerShell syntax invalid' }
+          Get-FileHash -LiteralPath $script -Algorithm SHA256
+          & $script
       - uses: actions/upload-artifact@v4
         if: always()
         with:

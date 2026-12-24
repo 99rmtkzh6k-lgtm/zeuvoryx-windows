@@ -88,3 +88,19 @@ Contagem 11/77 (7 anteriores + quatro linhas classificadas conteudo_real no TSV;
 | autoreport315_windows.go | Preservar gerado exclusivo; não contar nas 77 | Checkpoint 30s, relatório final, falha de gravação, encerramento repetido | close(stop) repetido pode causar panic; espera done; remoção de checkpoint anterior; validar privacidade e recuperação |
 
 Raiz package main administra State; engine package engine transporta callback. Não fundir nem duplicar. Cache __pycache__/report_anchor315.cpython-312.pyc excluído do pacote. CRLF relacionados manter Git. Ameaças desconhecidas permanecem null, não zero; cobertura e relatório individual por motor sem somar raízes/motores; erros e não examinados contabilizados. Testes apenas lidos, não executados. SHA pai de 2ac7c8d4 omitido pelo conector fetch_commit; lacuna documental não bloqueante. Etapa 01 barrada; nenhuma alteração funcional.
+
+## Grupo 4A — núcleo aceito pelo idealizador, 24/12/2026
+
+Consolidação documental de evidências locais relatadas nas rodadas anteriores, ZIP SHA256 ded3afff747ba080eefd1190cfc5f730fec98021b820e6232f937e32aeef0ac4; não reexecutadas neste turno. TSV remoto conferido: secure.go e install_windows.go conteudo_real; setup309.iss já contado no Grupo 1; desktop.html e desktop_windows.go exclusivos gerados. Contagem 13/77 (11 + 2 decisões de reconciliação aceitas; confronto semântico Git desses dois ainda não comprovado, obrigatório antes da Etapa 01).
+
+| Arquivo | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| updater/secure.go | Preservar criptografia gerada | Ed25519, chave ausente/inválida, hash, origem HTTPS, downgrade | Chave efetiva U |
+| updater/install_windows.go | Mesclar seletivamente | StageAuthorized e revalidação sob bloqueio antes de executar | Authenticode U; identidade Lab303 |
+| setup309.iss | Manter decisão Grupo 1; não recontar | Privilégio lowest linha 13; IsSignedUpdate 50–55 verifica parâmetro ZEUVORYXUPDATE=1, renomear futuramente | Não é verificação criptográfica |
+| desktop_windows.go | Preservar exclusivo | 218–240 atualização, chamada 234 StartVerifiedInstall; 571–597 e 717–761 isolamento | Chamadas diretas precisam autorização nativa |
+| desktop.html | Preservar exclusivo | Confirmações 183, 639 quarentena; 313 atualização; recusa sem efeitos | Confirmação na UI não prova autorização nativa |
+
+Evidência histórica: secure.go 21,26–33 chave ausente falha fechada; 138–147 assinatura; 158–185 pacote; 189–194 StageAuthorized. install_windows.go 18,41–49,53–55. Workflows windows-build.yml 2677 e zeuvoryx-candidate-326.yml 2580 injetam vars.ZEUVORYX_OWNER_PUBLIC_KEY por ldflags; valor efetivo U. Bearfoos sem vínculo causal demonstrado. Não afirmar Authenticode nem ausência absoluta de caminhos alternativos. Testes futuros, não executados. SHA pai anterior omitido pelo conector, não bloqueante.
+
+Grupo 4B restante no TSV: updater/check.go, updater/check_test.go, updater/secure_test.go, updater/stress20_test.go; releaseguard/verify.go, releaseguard/verify_test.go; remediation/policy.go, remediation/policy_test.go, remediation/stress20_test.go; signatureav/diagnostic_test.go, signatureav/observer314.go, signatureav/observer314_test.go, signatureav/scan.go, signatureav/scan_test.go. Sem decisão nova para estes 14; demais módulos transversais serão classificados nos grupos seguintes. Grupo 5 inventário inicial: performance308_windows.go e teste, optimization310_windows.go e teste, scan_power_windows.go e teste, stability_windows.go e teste. Etapa 01 barrada, sem alteração funcional.

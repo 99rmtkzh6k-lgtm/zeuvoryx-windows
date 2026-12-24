@@ -2318,4 +2318,15 @@ Snapshot '16-after-local-diagnostics'
 foreach ($f in @('diagnostics.go','diagnostics_test.go','prepare_diagnostics.py','desktop_windows.go','desktop.html')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T09 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t09')) }
 foreach ($f in @('desktop_windows.go','desktop.html')) { git diff --no-index -- (Join-Path $evidence ($f+'.before-t09')) $f | Out-File -Append "$evidence/local-diagnostics.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T09 diff failed: $f" } }
 Write-Host 'T09 source generation complete; no diagnostics or tests executed'
+Snapshot '17-before-upgrade'
+$upgradeExisting = @('engine/scanner.go','engine/pe.go','engine/quarantine.go','main.go','desktop_windows.go','desktop.html')
+$upgradeNew = @('engine/scan_upgrade.go','engine/scan_upgrade_integration_test.go','engine/scan_upgrade_other.go','engine/scan_upgrade_test.go','engine/scan_upgrade_windows.go')
+foreach ($f in $upgradeExisting) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T10 input: $f" }; Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.before-t10')) }
+foreach ($f in $upgradeNew) { if (Test-Path $f) { throw "Collision T10: $f" } }
+python zeuvoryx_upgrade.py --apply
+if ($LASTEXITCODE -ne 0) { throw 'ZEUVORYX upgrade failed' }
+Snapshot '18-after-upgrade'
+foreach ($f in ($upgradeExisting + $upgradeNew)) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T10 output: $f" }; Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.t10')) }
+foreach ($f in $upgradeExisting) { git diff --no-index -- (Join-Path $evidence ($f.Replace('/','_')+'.before-t10')) $f | Out-File -Append "$evidence/upgrade.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T10 diff failed: $f" } }
+Write-Host 'T10 historical generation complete; no compilation or tests executed'
 exit 0

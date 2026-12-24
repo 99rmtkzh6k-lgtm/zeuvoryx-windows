@@ -32,3 +32,12 @@ Baseline declarada: 183 requisitos, 153 P0, 434 arquivos, 54 decisões, 133 vín
 
 ## Gate seguinte
 Rastreabilidade PASS. Aceites locais registrados. Verificação documental das exclusões e publicação de evidência em Actions ainda pendentes; não declarar PASS integral do checkpoint sem essas provas. UPDATE condicionado ao gate integral: prepare_app_update.py isolado, snapshots SHA-256 pré/pós, diff, IsSignedUpdate, Ed25519 e rollback. Fila audit305, globalintel, olympus_silver, release306, help, scan_power. Trava anti-ciclo; MAIN e main.go original intactos; Microsoft integral; sem compilação prematura nem distribuição comercial.
+
+## Fecho T11.3 — PASS definitivo em Actions
+Run 51679002117 (#3), commit b059c7e638a5a5be38a2ba23a1ac8c77d8e0621c, success. Artefato 17806106370, SHA256 b27743946620aa25cbe6972cbced04a0eaaeb0074ab0a7dcd1817fcb09d16c5c.
+| Arquivo | SHA bruto | SHA normalizado esperado e observado |
+|---|---|---|
+| desktop.html | 3000975c1b7971414d937948b6d8205fe5b8cc69c9011807c066e3d00f378227 | 4f4680e76768ed3a3f74b997a100ba461ffba3845bf62920c6a36e209ccbf54c |
+| desktop_windows.go | f98e727a14c37b54807f78f1035c16c17cd7a951ef554c0582a4fa7a9e3dd804 | 348030d93817167f79a00c49d68c6faa6e073e2c3e1b947dcc5ce159892bc5af |
+Runs 51678336563 e 51678678735 falharam respectivamente na comparação bruta e no encerramento após diff; run #3 validou artefato preservado 17806386457, sem regeneração. Ambos git diff exit=1 aceitos. T11 fechado, não repetir.
+Exclusões permanecem obrigatórias e pendentes de prova sobre árvore integral materializada; artefato T11.3 contém evidências parciais, não árvore completa. UPDATE autorizado pelo proprietário como próximo gerador, execução condicionada à materialização autenticada da árvore e verificação de exclusões. Não substituir entrada por checkout bruto. Fila histórica mantida. Sem compilação, MAIN não alterada por esta publicação.

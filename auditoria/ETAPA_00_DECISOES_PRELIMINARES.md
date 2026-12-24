@@ -163,3 +163,67 @@ Limpeza: máximo 200 candidatos entre 5000 entradas, .tmp com sete dias, prévia
 26 CRLF classificados sem recontagem. Evidência histórica: language_windows.go 14–16,21–28,31–37,42–69; teste 7–24; core.test.cjs 18–21. zeus_audio_windows.go 15–30 inventário somente; companion.js 193–199 síntese local, 195 aviso indisponibilidade, 202 cancela; companion_profile_windows.go 17–22,30–35,73 perfil JSON local,150–161 apagar. Offline: respostas determinísticas, ajuda, preferências e síntese condicionada a voz instalada; companion.js 82 declara limitações online. Provas físicas offline multi-pergunta e recuperação WebView2 U.
 
 **BLOQUEIO COMERCIAL VOZ — determinação do idealizador:** ausência de microfone no computador atual é condição de hardware, não decisão de produto. Função ouvir/comandos de voz obrigatória; não remover. Implementar e comprovar captura somente autorizada, STT local, política explícita de retenção/descarte, sem microfone degradar com aviso e texto funcional, com microfone funcionar. Não considerar ausência de captura como aceite final de privacidade. Preservar síntese local PT/EN/ES e perfis de hardware aprovados. Sem rede, sem microfone e com microfone são cenários de teste distintos. Nenhuma implementação agora. Etapa 01 barrada.
+
+## Grupo 7 — Classics/Galeria — aceite documental do idealizador
+
+38/77 mantidos; zero divergência real somada. Inventário nominal anterior: 33 CRLF, 27 idênticos, 2 exclusivos (62). Checklist histórica de 22–24/12 aceita pelo idealizador; transcrição das evidências relatadas nas rodadas anteriores, não reexecutadas neste turno. C=comprovado no código, P=parcial, U=não comprovado. Nenhum aceite físico. Caminhos JS/CSS relativos a lab/nova-sala; gallery.js em gallery/.
+
+| ID | Evidência | Estado | Contrato |
+|---|---|---|---|
+| C01 | room.css:103 | P | sala frontal |
+| C02 | room.css:103 | C | dia/noite |
+| C03 | room.css:20,31,40,50 | P | TV70 console30 visual |
+| C04 | tunnel.js:4,14; room.css:31–45 | C | TV época |
+| C05 | tunnel.js:4,18; room.css:50–54 | P | WebP não 3D real |
+| C06 | tunnel.js:4,24 | P | 11 gerações conferir |
+| C07 | catalog.json | C | 100 jogos |
+| C08 | catalog.json | C | 71 YouTube 29 Steam |
+| C09 | tunnel.js:18–21,28–32 | P | exatidão individual |
+| C10 | app.js:31,40 | C | pesquisa |
+| C11 | app.js:7–8,31–33 | P | filtro plataforma específica |
+| C12 | app.js:5–6,12,19–20 | C | favoritos |
+| C13 | app.js:2,34–39 | C | paginação |
+| C14 | tunnel.js:19–21,27 | C | YouTube Play Next |
+| C15 | tunnel.js:12–15,25–26 | C | uma reprodução |
+| C16 | tunnel.js:41–46 | C | interromper vídeo saída externa |
+| C17 | tunnel.js:38–41 | C | interromper narração |
+| C18 | tunnel.js:42–46 | C | silenciar externo HTTPS |
+| C19 | tunnel.js:35–36 | C | foco nativo |
+| C20 | tunnel.js:38–41,48–50 | P | retomar sem repetir |
+| C21 | tunnel.js:41; tunnel-focus.test.cjs:31–37 | C | não recriar vídeo |
+| C22 | tunnel.js:13 | P | tela cheia integral |
+| C23 | room.css:10,80–94 | P | Zeus CSS não 3D real |
+| C24 | room.css:93–94; tunnel.js:49–50 | P | movimento 3D real |
+| C25 | tunnel.js:28–32 | C | historiador |
+| C26 | tunnel.js:49–50 | P | naturalidade auditiva |
+| C27 | tunnel.js:49–50 | U | núcleo único |
+| C28 | tunnel.js:28–33,49–50 | P | conversa livre STT |
+| C29 | tunnel.js:33 | P | indicador processamento |
+| C30 | localization.js:2–10 | P | tradução integral |
+| C31 | app.js:48–49 | C | catálogo offline |
+| C32 | tunnel.js:17 | P | aviso rede |
+| C33 | classics03_windows.go:40–51 | P | isolamento recursos |
+| C34 | — | U | 4/8/16GB |
+| C35 | classics03_windows.go:40–51 | P | órfãos |
+| C36 | — | U | som ambiente |
+| C37 | — | U | volume e ligar/desligar |
+| C38 | tunnel.js:38–41 | P | pausa música ambiente U |
+| G01 | TSV/ZIP | C | 12 originais identidade |
+| G02 | gallery.js:3,18–19 | C | catálogo |
+| G03 | TSV | P | hash individual |
+| G04 | gallery.js:16 | C | ampliar |
+| G05 | gallery.js:16,19 | C | salvar |
+| G06 | gallery.js:7–9 | P | protetor tela distinto papel parede |
+| G07 | gallery/README.md:5–9 | Planejado | 88 futuras |
+| G08 | gallery.js:13,18 | C | offline |
+| G09 | gallery/README.md:3–4 | P | direitos comprovação |
+| G10 | gallery.js:18,20 | P | isolamento scanner atualização |
+
+Preservar interrupções foco/saída/externo, catálogo 100 (71/29), 12 originais. Todas lacunas P/U obrigatórias, especialmente TV70/console30, consoles e Zeus 3D real, narração auditiva, conversa livre/STT local autorizado, som ambiente volume/pausa, filtro plataforma, tela cheia, tradução, perfis RAM, órfãos, protetor tela e direitos. Sem ROM, DRM bypass, Godot ou jogo próprio. Links e licenças individuais U; tamanho relatado sala 9800332 bytes, pinturas 8812751, não RAM nem instalador. Testes tunnel-focus.test.cjs 31–71 localizados, não executados.
+
+| Exclusivo | Decisão | REQ/teste | Risco |
+|---|---|---|---|
+| classics03_windows.go | Preservar para reconciliação | Controle familiar 20–35,61–63; processo 40–51; testar foco, encerramento e isolamento | Filhos órfãos U |
+| olympus_test.go | Preservar testes scanner, não restaurar jogos | Cobertura/hash 13–42, cancelamento 43–48 | Execução futura; não contar como divergência |
+
+Etapa 01 barrada; confronto Git definitivo pendente.

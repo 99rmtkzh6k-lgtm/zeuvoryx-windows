@@ -1,0 +1,149 @@
+name: Etapa D - checkpoint16 authenticated materialization
+on:
+  push:
+    branches: [lab-etapa-d-327]
+    paths: ['.github/workflows/etapa-d-checkpoint16.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  materialize:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17799057302'
+          run-id: '51660987675'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17799057302
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17797344881'
+          run-id: '51661650802'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17797344881
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17798118763'
+          run-id: '51662032791'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17798118763
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17799626675'
+          run-id: '51663351702'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17799626675
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802558700'
+          run-id: '51670776168'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802558700
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17801899340'
+          run-id: '51671079941'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17801899340
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802043315'
+          run-id: '51671308662'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802043315
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802054390'
+          run-id: '51671658424'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802054390
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802453797'
+          run-id: '51671969882'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802453797
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17803132104'
+          run-id: '51672275994'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17803132104
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17803258846'
+          run-id: '51672634377'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17803258846
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17806106370'
+          run-id: '51679002117'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17806106370
+      - name: Materialize exclusively from checkpoint evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import pathlib, os, json, hashlib, shutil
+          base = pathlib.Path(os.environ['RUNNER_TEMP'])
+          inputs = base / 'checkpoint-input'
+          out = base / 'checkpoint16'
+          out.mkdir()
+          tree = out / 'tree'
+          tree.mkdir()
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          index = {}
+          inventory = []
+          for p in sorted(inputs.rglob('*')):
+              if p.is_file():
+                  h = sha(p)
+                  index.setdefault(h, []).append(p)
+                  inventory.append({'source':str(p.relative_to(inputs)), 'sha256':h})
+          (out/'inventory.json').write_text(json.dumps(inventory,indent=2),encoding='utf-8')
+          manifests = list((inputs/'17803258846').rglob('22-after-i18n.json'))
+          if len(manifests)!=1: raise RuntimeError('T11.2 manifest missing or ambiguous')
+          rows = json.loads(manifests[0].read_text(encoding='utf-8-sig'))
+          overrides = {'desktop.html':'3000975c1b7971414d937948b6d8205fe5b8cc69c9011807c066e3d00f378227','desktop_windows.go':'f98e727a14c37b54807f78f1035c16c17cd7a951ef554c0582a4fa7a9e3dd804'}
+          result, missing = [], []
+          seen = set()
+          for row in rows:
+              name = row['path'].replace(chr(92),'/')
+              rel = pathlib.PurePosixPath(name)
+              if rel.is_absolute() or '..' in rel.parts or ':' in name or name.casefold() in seen: raise RuntimeError('Unsafe or duplicate manifest path: '+name)
+              seen.add(name.casefold())
+              h = overrides.get(name,row['sha256'].lower())
+              candidates = index.get(h,[])
+              if name in overrides: candidates = [p for p in candidates if p.relative_to(inputs).parts[0]=='17806106370']
+              if not candidates:
+                  missing.append({'path':name,'sha256':h,'required_origin':'T11.3' if name in overrides else 'T11.2 manifest'})
+                  continue
+              p = candidates[-1]
+              result.append({'path':name,'sha256':h,'origin':str(p.relative_to(inputs))})
+          (out/'manifest.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+          (out/'missing.json').write_text(json.dumps(missing,indent=2),encoding='utf-8')
+          print('manifest entries:',len(rows),'matched:',len(result),'missing:',len(missing))
+          if missing:
+              print('FIRST MISSING:',json.dumps(missing[0]))
+              raise RuntimeError('Artifact-only coverage incomplete; no raw checkout or generator fallback')
+          for row in result:
+              dest=tree/row['path']
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(inputs/row['origin'],dest)
+              if sha(dest)!=row['sha256']: raise RuntimeError('Copy hash mismatch: '+row['path'])
+          print('Materialization hashes PASS; exclusions require separate nominal proof before UPDATE')
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/materialize.py"
+          python "$env:RUNNER_TEMP/materialize.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Checkpoint16 materialization failed; inspect missing.json and log' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint16-materialization-evidence
+          path: ${{ runner.temp }}/checkpoint16

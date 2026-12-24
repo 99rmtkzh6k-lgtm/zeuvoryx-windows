@@ -68,3 +68,6 @@ A árvore aprovada é lei de execução: seguir literalmente ordem, escopo, excl
 - Limitação: comparação individual dos três arquivos gerados e hashes locais não certificados nesta rodada; ferramenta anterior falhou. Não confundir hashes anteriormente relatados com prova independente.
 - Nó Defender aprovado exclusivamente para geração documental, por autorização expressa do idealizador. Homologação funcional pendente. patch_guard bloqueado até autenticação da árvore e gate mecânico.
 - Trava anti-ciclo: nenhuma alteração de rota antes de evidência, impacto, pareceres Meta/Gemini e autorização Leonardo. MAIN, original e main.go protegidos.
+
+## Tree Gate — PASS inicial e T06
+Run 51670506054 job 159721430622 commit 9e7822d273dd00cb612c8d183a15bdbcf68caaa0: success, 6/6. Artefato 17802193000 SHA256 API 12c53de5561ff95e10e51128d21d37e3f81882893336af1a0fc6ac7464bfd9ba, não recalculado localmente. MAIN e original identical, main.go blob preservado. Gate inicial verifica escopo líquido e refs; evidência simulada, não autentica cadeia, exclusões ou stubs automaticamente, nem impede commits diretos. Regras permanentes mantidas. T06 autorizado por Leonardo: bloco histórico 1197–1625, somente geração temporária intel/readguard/patch_guard, sem gofmt, compilação, rede ou execução scanner. Colisões bloqueiam. T07 bloqueado até revisão. Anti-ciclo mantido.

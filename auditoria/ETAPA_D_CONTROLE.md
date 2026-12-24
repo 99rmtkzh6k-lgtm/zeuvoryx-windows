@@ -18,3 +18,16 @@ Run 51658356112 job 159681181299 failure; Go 1.24.13 windows/amd64 confirmed. EX
 
 ## Trava anti-ciclo obrigatória
 Uma correção por hipótese comprovada. Não repetir tentativa sem evidência nova. Erro repetido ou origem de símbolo/arquivo desconhecida: parar, registrar evidência exata e solicitar parecer independente Meta e Gemini antes de nova run. Proibido chute, inventar tipo/função/arquivo, mascarar erros ou reauditar aceitos sem regressão. Progresso: erro novo de camada seguinte ou verde. Run 3 somente após grafo de origem dos sete símbolos, hashes, ordem, diff de preparo revisado, exclusão de 2048/jogos próprios e preservação Classics externos. MAIN e original intactos.
+
+## Run 2 e grafo estático parcial
+Run 51658826633 job 159682752289 failure: dependencies=0 build=1 tests=1; organização PASS. Origem Git blob scanner.go a6541b87ad948f8a44d4702bd93253f9b21b87f3; ui.go ead67826444145004e52229a3f51e7bf05c2e66b. Hash destino runner não coletado.
+| Ordem histórica (linha YAML) | Gerador / Git blob | Evidência de origem | Entrada → saída | Classe |
+|---|---|---|---|---|
+|2369|zeuvoryx_upgrade.py f891365fba398b11b59f1ddf0dc9ad2867757e27|43 readScanContent; 616 Partial|scanner organizado → scanner transformado (cadeia a validar)|necessário|
+|2385|prepare_audit305.py f3f5d4480ccfc4868f52c4db7dd7ffee2cbef26b|15 ScanID/ScanMode; 44 atribuição|engine/scanner.go e main.go → temporários|necessário|
+|2407|prepare_performance308.py 87ca40aa2a647e143055d2488d93b6a8695c436d|7–93 desktop/UI, não define sete símbolos|desktop_windows.go/desktop.html → mesmos|dispensável para origem dos sete; dependência transitiva não resolvida|
+|2411|prepare_live_report309.py 05470eac2c8bdf1036c46582ba33e9d2e1348005|25 consumidor; 29–36 publicação|scanner/main/desktop → temporários|necessário para contrato de relatório, não origem dos sete|
+|2421|prepare_integrated312.py 056e241f7f38fdedab7128b2b88c2cfe613adb11|16 SignatureState; 18 SignatureReports; 21 depende Partial|scanner e template lab/signature312_windows.go.txt → temporários|necessário|
+|2427|prepare_parallel314.py 0f7594dd6caa5f5490768a7a664843aab2154ffe|27 Inventory314|scanner e lab/parallel314_windows.go.txt → temporários|necessário|
+|2433,2435,2439|lab/test_arcade2048.py; prepare_games314.py|jogos próprios removidos|não executar|proibido|
+Classics externos preservados. Origem textual dos sete localizada; cadeia completa de pré-requisitos, hashes de templates/saídas e diff de preparo ainda não fechados. Não disparar run 3. Não alterar main.go versionado.

@@ -1,0 +1,87 @@
+name: Etapa D - checkpoint16 complete snapshot
+on:
+  push:
+    branches: [lab-etapa-d-327]
+    paths: ['.github/workflows/etapa-d-snapshot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  snapshot:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 362a3fa844048c2e6d07d0de6dbd6c54ec3538c4
+          persist-credentials: false
+          path: historical
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17807626773'
+          run-id: '51683316381'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/authenticated
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17773989615'
+          run-id: '51602735090'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17773989615
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore only omitted hidden files and verify physical ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location historical
+          if ((git rev-parse HEAD) -ne '362a3fa844048c2e6d07d0de6dbd6c54ec3538c4') { throw 'Commit mismatch' }
+          if ((git rev-parse 'HEAD^{tree}') -ne '47ee2ab49907f8bf6782503f7b90eb48175c1509') { throw 'Tree mismatch' }
+          git archive --format=zip -o "$env:RUNNER_TEMP/historical.zip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          Expand-Archive "$env:RUNNER_TEMP/historical.zip" "$env:RUNNER_TEMP/historical"
+          @'
+          import pathlib, os, json, hashlib, shutil, zipfile
+          base=pathlib.Path(os.environ['RUNNER_TEMP'])
+          src=base/'authenticated'
+          out=base/'snapshot'
+          out.mkdir()
+          rows=json.loads((src/'manifest.json').read_text(encoding='utf-8-sig'))
+          digest=lambda b:hashlib.sha256(b).hexdigest()
+          assert len(rows)==364
+          restored=[]
+          for r in rows:
+              n=r['path']; p=src/'tree'/n
+              if not p.is_file():
+                  if not (n=='.gitattributes' or n.startswith('.github/workflows/')): raise RuntimeError('Unexpected missing '+n)
+                  p=base/r['origin']
+                  if not p.is_file(): raise RuntimeError('Missing authenticated origin '+n+' '+str(p))
+                  restored.append(n)
+              data=p.read_bytes()
+              if digest(data)!=r['sha256']: raise RuntimeError('Hash mismatch '+n+' '+str(p)+' '+digest(data))
+              dest=out/'tree'/n
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              dest.write_bytes(data)
+          assert len(restored)==30, restored
+          shutil.copyfile(src/'manifest.json',out/'manifest.json')
+          (out/'restored.json').write_text(json.dumps(restored,indent=2))
+          with zipfile.ZipFile(out/'snapshot.zip','w',zipfile.ZIP_DEFLATED) as z:
+              for r in rows: z.write(out/'tree'/r['path'],'tree/'+r['path'])
+              z.write(out/'manifest.json','manifest.json')
+          with zipfile.ZipFile(out/'snapshot.zip') as z:
+              assert z.testzip() is None
+              assert len(z.namelist())==365
+              for r in rows: assert digest(z.read('tree/'+r['path']))==r['sha256'],r['path']
+          print('PASS physical ZIP 364/364 missing 0 divergent 0; restored 30')
+          print('ZIP SHA256',digest((out/'snapshot.zip').read_bytes()))
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/snapshot.py"
+          python "$env:RUNNER_TEMP/snapshot.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Snapshot gate failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint16-complete-snapshot
+          include-hidden-files: true
+          path: ${{ runner.temp }}/snapshot

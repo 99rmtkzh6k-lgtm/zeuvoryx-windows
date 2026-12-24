@@ -403,3 +403,25 @@ Toolchain: Go 1.23 declarado no Git, crypto/pbkdf2 usado em familygate/policy.go
 7. Microsoft: toolchain oficial, SBOM/licenças, assinatura, instalador, Defender/SmartScreen intactos e VM limpa.
 
 Cada gate exige evidência, teste objetivo, resultado e decisão; nenhum PASS atribuído. Fase1 parcial, sem aceite solicitado como concluída; fase seguinte bloqueada. MAIN não alterada nesta operação.
+
+## Fase1 — recuperação autenticada parcial, 24/12/2026
+
+Busca: listagem paginada de branches (89 retornadas na primeira página, cursor ODk, segunda vazia); busca indexada default e commits por ded3afff747ba080, gerado, Build48, zip; releases web inacessível, não certificar ausência. Branches PR3 source-handoff, diagnostics, product-compatibility, PR2 validation, safe-corrections e auditoria inspecionadas nos HEADs. Não foi possível percorrer todas as árvores e histórico integral. Artefatos 17589037832 (79327633 bytes, a2523c846814810c77a711fd7b2c2d5b00235592a81e872754eb6d3f4665a404), 17668202049 (6208082, 5f1bd73635ef59de58a6049008dde5304269655d31227b9e8cd4947d773cd051), 17685658496 (5068854, f88c3c9eadf98f1a8f58e69f71a8d8139cc4c08b30852fe0b6de9f07e4a093d7) são metadados, não ZIP alvo. Artefato 17687505731 run 51390316287 commit f5087b7852cdc0fd4bbcb540d2bb6ca8b943c985 baixado, 15715431 bytes e SHA256 5f5605d2492e673647ad3fa7b85c41c8517ea24fe963c30f20c4678955bd0a55 calculado igual GitHub. Manifesto d4d1c59499ee2e30dd2169790c818f9bf0d8f3a683aedfd507cf4565842a730f; 428/428 hashes internos conferidos. Patch audit/pr3-product.patch commit 3e1fcf0aa0647c527b25c0855bcdc01d6d2a5e03, cópia Library 17447 bytes SHA256 770b2974eca7d8a582a9176a99dee1210f9aa9d85ad91b94ab8ef69e34d742e5, igual workflow. Aplicado somente em cópia local isolada, git apply --check, 434 arquivos, oito alterados/novos normalizados CRLF para confronto histórico. Sem execução de código ou compilação. Oito hashes CRLF conferidos nos registros correspondentes. Manifesto recuperado ordenado caminho TAB SHA256, LF sem newline final: a35fe592c8e58b5b280388f02895eefb9623fd0deb78aaccd73e09dd768f01ec; manifesto esperado do TSV 434 linhas: 75f10e00612c673218e414a0e9a8ef7f746013a2687724b70b6dd05e61b1540e. Não coincidem. Comparação de prefixos 48 bits identificou 13 divergências nominais abaixo; restantes ainda exigem comparação integral SHA256 individual, não declarar 421 autenticados contra alvo.
+
+| Caminho divergente | SHA256 alvo TSV | Classe |
+|---|---|---|
+| assistant_lab/core.test.cjs | 3e5811423e1a66ab820d24c1fae85526bb6b6fef7b04827db2bbedf440e34fff | conteudo_real |
+| audit/audit.go | 32f7520d753293df34a069b57d7a638750210dc10e8a762926a05ce08ae3123a | conteudo_real |
+| desktop.html | cd5caef8f75849523b9f941b19de218f93bb9464c9112c1157bc51749ced3610 | so_gerado |
+| desktop_windows.go | b45b1950f69710fcbfa836ea9cb6b33f210245833a25ea63156fc1abd5595bf6 | so_gerado |
+| engine/scan_upgrade.go | 317311a66b920c1f52186466b6f62e7c48544deca4dac7023410bd87b65dc14c | so_gerado |
+| engine_receipts.go | da1a02bc4ecc019cd86ceb7846b4bd854dc2c1422420786f1e801f8dafe64557 | conteudo_real |
+| globalintel/feed.go | d132e0d944432b814c9aeae1d62b0b924e09f0c7caa8ebfad7447a8662294d6b | conteudo_real |
+| performance308_windows.go | e35c3aa1704da66ff793992da31329c686bfee3fccec7b557d7e2705f54768da | conteudo_real |
+| rsrc_windows_amd64.syso | 71772f75d7b579a6a96036dc7763212ae7d878d0ae4f691ec80024acc8cdd4ae | so_gerado |
+| setup309.iss | fc4c3de87a1e6aa2f39b8da30b1bec8a45c2fa409bf60ebb352d2d8441c3f03e | conteudo_real |
+| stability_windows.go | 5d5b7cd6f4d80e0a8d9840fa63efdb5d1a6c4c784e34a5144dfc7745922f09e7 | conteudo_real |
+| updater/check.go | 1269bdc51ea5f4228c8eec673fb57cca15662a36f7906781ad077e5167df1516 | conteudo_real |
+| updater/secure_test.go | cfce8990b22f103fe0519c672e5be379e6a0bf835b5bda2bfccc67c8f5c9de6c | conteudo_real |
+
+Go.mod gerado recuperado: go 1.23, github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808; indiretos go-winloader v0.0.0-20250406163304-c1995be93bd1 e golang.org/x/sys v0.0.0-20210218145245-beda7e5e158e. Workflow PR3 fixa Go 1.24.13. ZIP ded3afff não localizado; não declarar inexistência. Fase1 parcial, MAIN intacta nesta operação, sem workflow ou compilação.

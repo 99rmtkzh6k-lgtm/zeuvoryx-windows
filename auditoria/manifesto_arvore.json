@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "product": "ZEUVORYX SHIELD",
+  "version": "3.0.27 LAB",
+  "branch": "lab-etapa-d-327",
+  "authorization": {
+    "Leonardo": true,
+    "Meta": "approved_as_reported",
+    "Gemini": "pending"
+  },
+  "protected": {
+    "main": "0bc833b65cc6d28b436465f77c89ff37bbd32a60",
+    "lab-auditoria-cumulativa-327": "b36150cbf299674311742f5398e17c239ab44dcf",
+    "main_go_blob": "979d52c19b4dc5ddf379e9ad15273879340b639a"
+  },
+  "baseline": "81df7eb18995541ef93741c6b0578d08fc7910fb",
+  "historical_tree": [
+    {"id": 0, "name": "Source authentication"},
+    {"id": 1, "name": "Isolated preparation"},
+    {"id": 2, "name": "Scanner and reports"},
+    {"id": 3, "name": "Defender investigation"},
+    {"id": 4, "name": "WebView2 and Zeus"},
+    {"id": 5, "name": "Classics, gallery and family"},
+    {"id": 6, "name": "Pre-build and integration"},
+    {"id": 7, "name": "Physical validation"},
+    {"id": 8, "name": "Commercial homologation"}
+  ],
+  "checkpoints": [
+    "organization",
+    "scanner",
+    "desktop",
+    "diagnostics",
+    "defender_generation",
+    "tree_gate",
+    "patch_guard",
+    "fraud_remediation",
+    "persistent_clamav",
+    "local_diagnostics",
+    "scanner_upgrade",
+    "integrated_generators",
+    "regression",
+    "exe",
+    "package",
+    "homologation"
+  ],
+  "current_checkpoint": "tree_gate",
+  "next_checkpoint": "patch_guard",
+  "next_status": "blocked",
+  "allowed_files": [
+    "auditoria/manifesto_arvore.json",
+    "lab/validador_arvore.py",
+    ".github/workflows/tree-gate.yml"
+  ],
+  "excluded_active_components": [
+    "ORION",
+    "Godot",
+    "arcade2048",
+    "games314",
+    "GameWindow",
+    "Olympus Game Center"
+  ],
+  "rules": {
+    "fail_closed": true,
+    "skip_checkpoint": false,
+    "modify_protected_files": false,
+    "synthetic_symbols": false,
+    "security_bypass": false,
+    "unauthorized_deviation": false
+  }
+}

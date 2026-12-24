@@ -1,0 +1,220 @@
+name: Etapa D - checkpoint16 missing byte recovery
+on:
+  push:
+    branches: [lab-etapa-d-327]
+    paths: ['.github/workflows/etapa-d-recover4.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  materialize:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 362a3fa844048c2e6d07d0de6dbd6c54ec3538c4
+          fetch-depth: 0
+          persist-credentials: false
+          path: historical
+      - name: Verify immutable revision and export
+        shell: pwsh
+        run: |
+          Set-Location historical
+          if ((git rev-parse HEAD) -ne '362a3fa844048c2e6d07d0de6dbd6c54ec3538c4') { throw 'Commit mismatch' }
+          if ((git rev-parse 'HEAD^{tree}') -ne '47ee2ab49907f8bf6782503f7b90eb48175c1509') { throw 'Tree mismatch' }
+          git archive --format=zip -o "$env:RUNNER_TEMP/historical.zip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          Expand-Archive "$env:RUNNER_TEMP/historical.zip" "$env:RUNNER_TEMP/historical"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17799057302'
+          run-id: '51660987675'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17799057302
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17797344881'
+          run-id: '51661650802'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17797344881
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17798118763'
+          run-id: '51662032791'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17798118763
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17799626675'
+          run-id: '51663351702'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17799626675
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802558700'
+          run-id: '51670776168'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802558700
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17801899340'
+          run-id: '51671079941'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17801899340
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802043315'
+          run-id: '51671308662'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802043315
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802054390'
+          run-id: '51671658424'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802054390
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17802453797'
+          run-id: '51671969882'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17802453797
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17803132104'
+          run-id: '51672275994'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17803132104
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17803258846'
+          run-id: '51672634377'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17803258846
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17806106370'
+          run-id: '51679002117'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/checkpoint-input/17806106370
+      - name: Materialize exclusively from checkpoint evidence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import pathlib, os, json, hashlib, shutil
+          base = pathlib.Path(os.environ['RUNNER_TEMP'])
+          inputs = base / 'checkpoint-input'
+          out = base / 'checkpoint16'
+          out.mkdir()
+          tree = out / 'tree'
+          tree.mkdir()
+          def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+          index = {}
+          inventory = []
+          for p in sorted(inputs.rglob('*')):
+              if p.is_file():
+                  h = sha(p)
+                  index.setdefault(h, []).append(p)
+                  inventory.append({'source':str(p.relative_to(inputs)), 'sha256':h})
+          (out/'inventory.json').write_text(json.dumps(inventory,indent=2),encoding='utf-8')
+          manifests = list((inputs/'17803258846').rglob('22-after-i18n.json'))
+          if len(manifests)!=1: raise RuntimeError('T11.2 manifest missing or ambiguous')
+          rows = json.loads(manifests[0].read_text(encoding='utf-8-sig'))
+          overrides = {'desktop.html':'3000975c1b7971414d937948b6d8205fe5b8cc69c9011807c066e3d00f378227','desktop_windows.go':'f98e727a14c37b54807f78f1035c16c17cd7a951ef554c0582a4fa7a9e3dd804'}
+          historical = base / 'historical'
+          historical_index = {}
+          for p in sorted(historical.rglob('*')):
+              if p.is_file(): historical_index.setdefault(sha(p), []).append(p)
+          import re, base64, subprocess
+          recovered = out/'recovered'
+          recovered.mkdir()
+          wanted = {r['sha256'].lower():r['path'] for r in rows if r['path'] in ('brand-shield.jpg','cover-small.jpg','panel-small.jpg','patch_scan.py')}
+          origins = {}
+          def offer(data, origin):
+              h = hashlib.sha256(data).hexdigest()
+              if h in wanted and h not in origins:
+                  p = recovered/wanted[h]
+                  p.write_bytes(data)
+                  index.setdefault(h,[]).append(p)
+                  origins[h]=origin
+                  print('RECOVERED',wanted[h],h,origin,flush=True)
+          def inspect(data, origin):
+              offer(data,origin)
+              if b'patch_scan.py' in data:
+                  for m in re.finditer(rb"(?ms)^\\$source = @'\\r?\\n(.*?)\\r?\\n'@",data):
+                      v=m.group(1)
+                      for b in (v,v+b'\\n',v.replace(b'\\r\\n',b'\\n'),v.replace(b'\\r\\n',b'\\n').replace(b'\\n',b'\\r\\n')):
+                          offer(b,origin+' here-string')
+              for m in re.finditer(rb'data:image/[^;\\s]+;base64,([A-Za-z0-9+/=]+)',data):
+                  try: offer(base64.b64decode(m.group(1),validate=True),origin+' base64')
+                  except ValueError: pass
+          for p in sorted(list(inputs.rglob('*'))+list(historical.rglob('*'))):
+              if p.is_file(): inspect(p.read_bytes(),str(p.relative_to(base)))
+          gitdir=pathlib.Path(os.environ['GITHUB_WORKSPACE'])/'historical'
+          objects=subprocess.check_output(['git','rev-list','--objects','--all'],cwd=gitdir).decode('utf-8',errors='replace').splitlines()
+          proc=subprocess.Popen(['git','cat-file','--batch'],cwd=gitdir,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+          count=0
+          for line in objects:
+              oid=line.split(' ',1)[0]
+              proc.stdin.write((oid+'\\n').encode());proc.stdin.flush()
+              header=proc.stdout.readline().split()
+              if len(header)!=3: raise RuntimeError('Git object unavailable: '+oid)
+              data=proc.stdout.read(int(header[2]));proc.stdout.read(1)
+              if header[1]==b'blob':
+                  count+=1
+                  inspect(data,'git blob '+oid)
+              if len(origins)==len(wanted): break
+          proc.stdin.close();proc.wait()
+          (out/'recovery-origins.json').write_text(json.dumps({'matches':origins,'git_blobs_examined':count,'scope':'downloaded checkpoint artifacts and local reachable git objects; releases and LFS not fetched'},indent=2),encoding='utf-8')
+          result, missing = [], []
+          seen = set()
+          for row in rows:
+              name = row['path'].replace(chr(92),'/')
+              rel = pathlib.PurePosixPath(name)
+              if rel.is_absolute() or '..' in rel.parts or ':' in name or name.casefold() in seen: raise RuntimeError('Unsafe or duplicate manifest path: '+name)
+              seen.add(name.casefold())
+              h = overrides.get(name,row['sha256'].lower())
+              candidates = index.get(h,[])
+              if name in overrides: candidates = [p for p in candidates if p.relative_to(inputs).parts[0]=='17806106370']
+              if not candidates and name not in overrides:
+                  candidates = historical_index.get(h,[])
+              if not candidates:
+                  missing.append({'path':name,'sha256':h,'required_origin':'T11.3' if name in overrides else 'T11.2 manifest'})
+                  continue
+              p = candidates[-1]
+              origin = str(p.relative_to(base))
+              result.append({'path':name,'sha256':h,'normalized_sha256':hashlib.sha256(p.read_bytes().replace(bytes([13,10]),bytes([10]))).hexdigest(),'origin':origin,'revision':'362a3fa844048c2e6d07d0de6dbd6c54ec3538c4' if p.is_relative_to(historical) else None})
+          (out/'manifest.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+          (out/'missing.json').write_text(json.dumps(missing,indent=2),encoding='utf-8')
+          print('manifest entries:',len(rows),'matched:',len(result),'missing:',len(missing))
+          if missing:
+              print('FIRST MISSING:',json.dumps(missing[0]))
+              raise RuntimeError('Authenticated artifact and immutable revision coverage incomplete; no generator fallback')
+          for row in result:
+              dest=tree/row['path']
+              dest.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copyfile(base/row['origin'],dest)
+              if sha(dest)!=row['sha256']: raise RuntimeError('Copy hash mismatch: '+row['path'])
+          excluded = {'orion','godot','games314','gamewindow','2048','robozinho','orbes','olympus-game-center','olympus_game_center'}
+          hits = []
+          for row in result:
+              parts = pathlib.PurePosixPath(row['path']).parts
+              if any(pathlib.PurePosixPath(x).stem.casefold() in excluded for x in parts):
+                  hits.append(row['path'])
+          (out/'exclusions.json').write_text(json.dumps({'nominal_terms':sorted(excluded),'path_hits':hits,'scope':'exact path component or stem; active content requires separate proof'},indent=2),encoding='utf-8')
+          if hits: raise RuntimeError('Nominal exclusion path present: '+hits[0])
+          print('Materialization hashes PASS; nominal path gate PASS; active content proof pending')
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/materialize.py"
+          python "$env:RUNNER_TEMP/materialize.py"
+          if ($LASTEXITCODE -ne 0) { throw 'Checkpoint16 materialization failed; inspect missing.json and log' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoint16-materialization-evidence
+          path: ${{ runner.temp }}/checkpoint16

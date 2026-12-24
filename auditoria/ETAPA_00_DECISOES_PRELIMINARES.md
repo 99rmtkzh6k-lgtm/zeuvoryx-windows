@@ -316,3 +316,35 @@ Privacidade: audit/audit.go 12–22 UserConfigDir/ZEUVORYX/lab305-audit, key.bin
 18. labcheck/check_test.go
 19. maintenance310_windows.go
 20. maintenance310_windows_test.go
+
+## Grupos 11 e 12 — leitura individual Git, 24/12/2026
+
+Grupo 10 aceito pelo idealizador 57/77. Grupo 11 quatro arquivos, 61/77; Grupo 12 quatro arquivos, 65/77 revisados documentalmente, 12 restantes. Sem testes executados nem equivalência gerado comprovada.
+
+| Arquivo / blob Git | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| driveopt310_windows.go ed249900cf471738b684fa98c709c9721094cfe5 | Mesclar seletivo | 3–5 argumentos fixos /O /U /V; 19–39 AC, volume fixo, System32, runas; 40–46 resultado; testar SSD/HDD, recusa UAC, cancelamento e isolamento scanner | Espera infinita 41; UAC não substitui confirmação explícita; otimização sem rollback demonstrado |
+| driveopt310_windows_test.go 6eee77acf50d109fb84dae6237ea8fa603393f98 | Preservar | 3–5 volumes válidos e rejeição argumentos | Não cobre mídia, UAC ou execução |
+| maintenance310_windows.go 16200f5e6167618119715f4bd28f50ad52297124 | Mesclar seletivo | 3–8 allowlist dfrgui/cleanmgr/Taskmgr; 10–19 abertura sem argumentos; testar confirmação, recusa, ausência de exclusão automática | Start não comprova conclusão; exclusão escolhida no utilitário pode ser irreversível |
+| maintenance310_windows_test.go 057bb1fa876dd8f51a20e67eca2a7dfa1aafd55b | Preservar | 3–7 allowlist e rejeição caminhos relativos | Não cobre efeitos reais |
+| familygate/network.go f7beca4c0607feadf209252b7016d53713e1a245 | Mesclar seletivo | 11–19 timeout e classificação; 21–31 três domínios fixos via DNS do sistema; testar consentimento, offline, IPv6/DoH e resultados inconclusivos | DNS transmite consultas; teste IPv4 não prova bloqueio universal; não altera DNS |
+| familygate/network_test.go d80a7b5bef41e06bcdb819d61bc0d9bef7522697 | Preservar | 3–11 callbacks simulados, offline e misto | Não prova rede real |
+| familygate/policy.go e8d40dcdc9bb99751fce9bdc6acbd03778779aa6 | Mesclar seletivo | 3–18 política opcional e classificação; 19–26 PBKDF2 e autenticação; 28–34 persistência e bloqueio; testar autorização inicial, ACL, desativação autenticada, recuperação e exclusão | Primeiro configurador não comprovado responsável; hash/salt e classificações persistentes; retenção e consentimento U; substituição de arquivo Windows testar |
+| familygate/policy_test.go 96bda4ef7e6664c7d9d41e6f60c9c73a5c83487c | Preservar | 3 política opcional, idade/categoria, senha incorreta e corrupção; ampliar reversão e privacidade | Não executado; não prova identidade responsável |
+
+Grupo 11: /O delega escolha de otimização ao Windows; não forçar defrag em SSD. Tipo fixo não distingue mídia. Não há exclusão direta no código lido. Confirmação UI e reversibilidade U; não prometer recuperação de exclusões. Grupo 12: policy.go 3–7,28–33 armazena faixa etária de política, categorias, IDs de itens, classificações, salt/hash no caminho fornecido; não coleta nome/data nascimento/histórico de navegação neste arquivo. 32 permite desativar mediante senha após configuração; 34 aplica gate a IDs, não bloqueio universal. Local efetivo, consentimento, retenção, exclusão, identidade responsável, integração e ACL U. network.go 24–31 envia consultas fixas pelo resolvedor do sistema, sem histórico de menor demonstrado; logs do resolvedor fora do controle. Nenhuma mudança funcional. Grupo 8 U mantido. Etapa 01 barrada.
+
+### Saldo nominal 12 únicos
+
+- globalintel/daily314.go
+- globalintel/daily314_test.go
+- globalintel/feed.go
+- globalintel/feed_test.go
+- globalintel/link.go
+- globalintel/link_test.go
+- globalintel/seed.go
+- go.mod
+- impact/snapshot.go
+- impact/snapshot_test.go
+- labcheck/check.go
+- labcheck/check_test.go

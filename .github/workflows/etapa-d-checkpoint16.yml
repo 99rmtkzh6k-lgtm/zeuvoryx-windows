@@ -12,6 +12,20 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 362a3fa844048c2e6d07d0de6dbd6c54ec3538c4
+          persist-credentials: false
+          path: historical
+      - name: Verify immutable revision and export
+        shell: pwsh
+        run: |
+          Set-Location historical
+          if ((git rev-parse HEAD) -ne '362a3fa844048c2e6d07d0de6dbd6c54ec3538c4') { throw 'Commit mismatch' }
+          if ((git rev-parse 'HEAD^{tree}') -ne '47ee2ab49907f8bf6782503f7b90eb48175c1509') { throw 'Tree mismatch' }
+          git archive --format=zip -o "$env:RUNNER_TEMP/historical.zip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
+          Expand-Archive "$env:RUNNER_TEMP/historical.zip" "$env:RUNNER_TEMP/historical"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -112,6 +126,10 @@ jobs:
           if len(manifests)!=1: raise RuntimeError('T11.2 manifest missing or ambiguous')
           rows = json.loads(manifests[0].read_text(encoding='utf-8-sig'))
           overrides = {'desktop.html':'3000975c1b7971414d937948b6d8205fe5b8cc69c9011807c066e3d00f378227','desktop_windows.go':'f98e727a14c37b54807f78f1035c16c17cd7a951ef554c0582a4fa7a9e3dd804'}
+          historical = base / 'historical'
+          historical_index = {}
+          for p in sorted(historical.rglob('*')):
+              if p.is_file(): historical_index.setdefault(sha(p), []).append(p)
           result, missing = [], []
           seen = set()
           for row in rows:
@@ -122,23 +140,34 @@ jobs:
               h = overrides.get(name,row['sha256'].lower())
               candidates = index.get(h,[])
               if name in overrides: candidates = [p for p in candidates if p.relative_to(inputs).parts[0]=='17806106370']
+              if not candidates and name not in overrides:
+                  candidates = historical_index.get(h,[])
               if not candidates:
                   missing.append({'path':name,'sha256':h,'required_origin':'T11.3' if name in overrides else 'T11.2 manifest'})
                   continue
               p = candidates[-1]
-              result.append({'path':name,'sha256':h,'origin':str(p.relative_to(inputs))})
+              origin = str(p.relative_to(base))
+              result.append({'path':name,'sha256':h,'normalized_sha256':hashlib.sha256(p.read_bytes().replace(bytes([13,10]),bytes([10]))).hexdigest(),'origin':origin,'revision':'362a3fa844048c2e6d07d0de6dbd6c54ec3538c4' if p.is_relative_to(historical) else None})
           (out/'manifest.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
           (out/'missing.json').write_text(json.dumps(missing,indent=2),encoding='utf-8')
           print('manifest entries:',len(rows),'matched:',len(result),'missing:',len(missing))
           if missing:
               print('FIRST MISSING:',json.dumps(missing[0]))
-              raise RuntimeError('Artifact-only coverage incomplete; no raw checkout or generator fallback')
+              raise RuntimeError('Authenticated artifact and immutable revision coverage incomplete; no generator fallback')
           for row in result:
               dest=tree/row['path']
               dest.parent.mkdir(parents=True,exist_ok=True)
-              shutil.copyfile(inputs/row['origin'],dest)
+              shutil.copyfile(base/row['origin'],dest)
               if sha(dest)!=row['sha256']: raise RuntimeError('Copy hash mismatch: '+row['path'])
-          print('Materialization hashes PASS; exclusions require separate nominal proof before UPDATE')
+          excluded = {'orion','godot','games314','gamewindow','2048','robozinho','orbes','olympus-game-center','olympus_game_center'}
+          hits = []
+          for row in result:
+              parts = pathlib.PurePosixPath(row['path']).parts
+              if any(pathlib.PurePosixPath(x).stem.casefold() in excluded for x in parts):
+                  hits.append(row['path'])
+          (out/'exclusions.json').write_text(json.dumps({'nominal_terms':sorted(excluded),'path_hits':hits,'scope':'exact path component or stem; active content requires separate proof'},indent=2),encoding='utf-8')
+          if hits: raise RuntimeError('Nominal exclusion path present: '+hits[0])
+          print('Materialization hashes PASS; nominal path gate PASS; active content proof pending')
           '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/materialize.py"
           python "$env:RUNNER_TEMP/materialize.py"
           if ($LASTEXITCODE -ne 0) { throw 'Checkpoint16 materialization failed; inspect missing.json and log' }

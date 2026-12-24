@@ -1,0 +1,691 @@
+
+name: PR3 VERSIONINFO correction - LAB only
+
+on:
+  push:
+    branches:
+      - lab-pr3-version-audit-3.0.27
+    paths:
+      - '.github/workflows/pr3-versioninfo-fix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  versioninfo:
+    if: github.ref == 'refs/heads/lab-pr3-version-audit-3.0.27'
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout LAB
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Download authenticated source
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: '17687505731'
+          run-id: '51390316287'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pr3-current
+          merge-multiple: true
+
+      - name: Authenticate source and integrate PR3
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(cygpath -u "$RUNNER_TEMP")/pr3-current"
+          git show HEAD:audit/pr3-product.patch > "$base/product.patch"
+          cd "$base"
+          echo '770b2974eca7d8a582a9176a99dee1210f9aa9d85ad91b94ab8ef69e34d742e5  product.patch' | sha256sum -c -
+          echo 'd4d1c59499ee2e30dd2169790c818f9bf0d8f3a683aedfd507cf4565842a730f  GENERATED_SHA256.txt' | sha256sum -c -
+          cd generated
+          sha256sum --quiet -c ../GENERATED_SHA256.txt
+          test "$(find . -type f | wc -l)" -eq 428
+          git apply --check ../product.patch
+          git apply ../product.patch
+          git apply --reverse --check ../product.patch
+          test "$(find . -type f | wc -l)" -eq 434
+          grep -vE '  (engine/scanner|main)\.go$' ../GENERATED_SHA256.txt | sha256sum --quiet -c -
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../PR3_BASELINE_SHA256.txt
+
+      - name: Verify identity and preserve original resource
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+          New-Item -ItemType Directory -Path $audit -Force | Out-Null
+
+          $resource = 'rsrc_windows_amd64.syso'
+          $icon = 'ZEUVORYX.ico'
+
+          $oldHash = (Get-FileHash $resource -Algorithm SHA256).Hash.ToLower()
+          $iconHash = (Get-FileHash $icon -Algorithm SHA256).Hash.ToLower()
+
+          if ($oldHash -ne 'ff991f8c3acaecb1ea5b288bc6d519252a88cdb5cf7ce497f43db832f7b68c1a') {
+            throw 'Original resource SHA256 mismatch'
+          }
+
+          if ($iconHash -ne 'a7ece42e864f771f31e06bd90225bf6a16ccd4a6c088d9f254841eb9b4fff9ab') {
+            throw 'Original icon SHA256 mismatch'
+          }
+
+          $installer = Get-Content 'setup309.iss' -Raw
+
+          if ($installer -notmatch '(?m)^VersionInfoCompany=Leonardo A Botelho\s*$') {
+            throw 'Approved company mismatch'
+          }
+
+          if ($installer -notmatch 'ZEUVORYX\.exe') {
+            throw 'Approved executable identity missing'
+          }
+
+          Copy-Item $resource "$audit/original.syso"
+          Copy-Item $icon "$audit/ZEUVORYX.ico"
+
+          Write-Host "OLD_SYSO_SHA256=$oldHash"
+          Write-Host "OLD_SYSO_BYTES=$((Get-Item $resource).Length)"
+          Write-Host "ICON_SHA256=$iconHash"
+          Write-Host 'COMPANY_NAME=Leonardo A Botelho'
+          Write-Host 'ORIGINAL_FILENAME=ZEUVORYX.exe'
+
+          @(
+            "OLD_SYSO_SHA256=$oldHash"
+            "ICON_SHA256=$iconHash"
+            "OLD_SYSO_BYTES=$((Get-Item $resource).Length)"
+          ) | Set-Content "$audit/original-hashes.txt"
+
+      - name: Setup pinned Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.13'
+          cache: false
+
+      - name: Install pinned VERSIONINFO generator
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          go version
+
+          go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Pinned generator installation failed'
+          }
+
+          $gopath = go env GOPATH
+          $generator = Join-Path $gopath 'bin/goversioninfo.exe'
+          $module = Join-Path $gopath 'pkg/mod/github.com/josephspurrier/goversioninfo@v1.4.1'
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+
+          if (-not (Test-Path $generator)) {
+            throw 'Generator missing'
+          }
+
+          go version -m $generator
+
+          $license = Get-ChildItem $module -File |
+            Where-Object { $_.Name -match '^LICENSE' } |
+            Select-Object -First 1
+
+          if (-not $license) {
+            throw 'Generator license missing'
+          }
+
+          Copy-Item $license.FullName "$audit/generator-LICENSE.txt"
+          Get-Content $license.FullName
+
+          $env:GITHUB_PATH
+          (Split-Path $generator) | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Generate isolated VERSIONINFO resource
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+
+          $version = @{
+            Major = 3
+            Minor = 0
+            Patch = 27
+            Build = 0
+          }
+
+          $config = @{
+            FixedFileInfo = @{
+              FileVersion = $version
+              ProductVersion = $version
+              FileFlagsMask = '3f'
+              FileFlags = '00'
+              FileOS = '040004'
+              FileType = '01'
+              FileSubType = '00'
+            }
+            StringFileInfo = @{
+              CompanyName = 'Leonardo A Botelho'
+              FileDescription = 'ZEUVORYX'
+              FileVersion = '3.0.27.0'
+              InternalName = 'ZEUVORYX'
+              OriginalFilename = 'ZEUVORYX.exe'
+              ProductName = 'ZEUVORYX'
+              ProductVersion = '3.0.27.0'
+            }
+            VarFileInfo = @{
+              Translation = @{
+                LangID = '0409'
+                CharsetID = '04B0'
+              }
+            }
+            IconPath = 'ZEUVORYX.ico'
+            ManifestPath = ''
+          }
+
+          Push-Location $audit
+
+          try {
+            $config | ConvertTo-Json -Depth 10 |
+              Set-Content 'versioninfo.json' -Encoding utf8
+
+            goversioninfo -64 -o corrected.syso versioninfo.json
+
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Resource generation failed'
+            }
+
+            if (-not (Test-Path 'corrected.syso')) {
+              throw 'Corrected resource missing'
+            }
+
+            $newHash = (Get-FileHash 'corrected.syso' -Algorithm SHA256).Hash.ToLower()
+            $oldHash = (Get-FileHash 'original.syso' -Algorithm SHA256).Hash.ToLower()
+
+            if ($newHash -eq $oldHash) {
+              throw 'Resource was not corrected'
+            }
+
+            Write-Host "NEW_SYSO_SHA256=$newHash"
+            Write-Host "NEW_SYSO_BYTES=$((Get-Item 'corrected.syso').Length)"
+
+            @(
+              "NEW_SYSO_SHA256=$newHash"
+              "NEW_SYSO_BYTES=$((Get-Item 'corrected.syso').Length)"
+            ) | Set-Content 'corrected-hashes.txt'
+
+          } finally {
+            Pop-Location
+          }
+
+      - name: Inspect COFF and compare icon resources
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+
+          $objdump = Get-Command objdump.exe -ErrorAction SilentlyContinue
+
+          if (-not $objdump) {
+            $candidates = @(
+              'C:\msys64\mingw64\bin\objdump.exe',
+              'C:\msys64\ucrt64\bin\objdump.exe',
+              'C:\msys64\usr\bin\objdump.exe'
+            )
+
+            $path = $candidates |
+              Where-Object { Test-Path $_ } |
+              Select-Object -First 1
+
+            if (-not $path) {
+              throw 'GNU objdump unavailable'
+            }
+          } else {
+            $path = $objdump.Source
+          }
+
+          & $path --version
+
+          & $path -f -h -x "$audit/original.syso" |
+            Tee-Object "$audit/objdump-original.txt"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Original COFF inspection failed'
+          }
+
+          & $path -f -h -x "$audit/corrected.syso" |
+            Tee-Object "$audit/objdump-corrected.txt"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Corrected COFF inspection failed'
+          }
+
+          $script = @'
+          import hashlib
+          import struct
+          import sys
+          from pathlib import Path
+          from collections import Counter
+
+          def sha(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def resources(path):
+              data = Path(path).read_bytes()
+              machine, count = struct.unpack_from("<HH", data)
+              optional = struct.unpack_from("<H", data, 16)[0]
+              assert machine == 0x8664, "Not AMD64 COFF"
+              section = None
+
+              for i in range(count):
+                  off = 20 + optional + i * 40
+                  name = data[off:off+8].rstrip(b"\0")
+                  if name == b".rsrc":
+                      size, start = struct.unpack_from("<II", data, off+16)
+                      section = data[start:start+size]
+
+              assert section is not None, "Missing .rsrc"
+              result = {}
+
+              def walk(offset, keys):
+                  named, ids = struct.unpack_from("<HH", section, offset+12)
+                  assert named == 0, "Unexpected named resource"
+                  for i in range(ids):
+                      key, child = struct.unpack_from(
+                          "<II", section, offset+16+i*8
+                      )
+                      assert key < 0x80000000
+                      if child & 0x80000000:
+                          walk(child & 0x7fffffff, keys+(key,))
+                      else:
+                          address, size, codepage, reserved = struct.unpack_from(
+                              "<IIII", section, child
+                          )
+                          assert address+size <= len(section)
+                          result[keys+(key,)] = section[address:address+size]
+
+              walk(0, ())
+              return result
+
+          def groups(res):
+              normalized = []
+              for key, payload in res.items():
+                  if key[0] != 14:
+                      continue
+                  reserved, typ, count = struct.unpack_from("<HHH", payload)
+                  entries = []
+                  for i in range(count):
+                      off = 6 + i*14
+                      fields = struct.unpack_from("<BBBBHHIH", payload, off)
+                      icon_id = fields[-1]
+                      image = res[(3, icon_id, key[2])]
+                      entries.append((fields[:-1], sha(image)))
+                  normalized.append((key[2], reserved, typ, tuple(entries)))
+              return Counter(normalized)
+
+          old = resources(sys.argv[1])
+          new = resources(sys.argv[2])
+
+          for label, res in (("OLD", old), ("NEW", new)):
+              for key, payload in sorted(res.items()):
+                  print(label, "TYPE", key[0], "ID", key[1],
+                        "LANG", hex(key[2]), "SHA256", sha(payload))
+
+          assert {k[0] for k in old} == {3, 14}
+          assert {k[0] for k in new} == {3, 14, 16}
+
+          old_icons = Counter((k[2], sha(v)) for k,v in old.items() if k[0] == 3)
+          new_icons = Counter((k[2], sha(v)) for k,v in new.items() if k[0] == 3)
+
+          assert old_icons == new_icons, "Icon payload or language changed"
+          assert groups(old) == groups(new), "Icon group changed"
+
+          versions = [k for k in new if k[0] == 16]
+          assert versions == [(16, 1, 0x0409)], "Unexpected VERSIONINFO ID/language"
+
+          for value in (
+              "VS_VERSION_INFO",
+              "3.0.27.0",
+              "Leonardo A Botelho",
+              "ZEUVORYX.exe"
+          ):
+              assert value.encode("utf-16le") in new[versions[0]], value
+
+          print("PASS: icon payloads and group semantics preserved")
+          print("PASS: RT_VERSION 16 ID 1 LANG 0409 present")
+          '@
+
+          $script | Set-Content "$audit/verify_resources.py" -Encoding utf8
+
+          python "$audit/verify_resources.py" "$audit/original.syso" "$audit/corrected.syso" |
+            Tee-Object "$audit/resource-comparison.txt"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Resource preservation gate failed'
+          }
+
+      - name: Positive control of Windows metadata reader
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $known = Join-Path $env:WINDIR 'System32/cmd.exe'
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($known)
+
+          Write-Host "CONTROL_PATH=$known"
+          Write-Host "CONTROL_FILE_VERSION=$($info.FileVersion)"
+          Write-Host "CONTROL_COMPANY=$($info.CompanyName)"
+
+          if ([string]::IsNullOrWhiteSpace($info.FileVersion) -or
+              $info.FileMajorPart -le 0) {
+            throw 'Positive control failed'
+          }
+
+          Write-Host 'PASS: Windows metadata reader positive control'
+
+      - name: Isolated PE probe - no product executable
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+          $probe = Join-Path $env:RUNNER_TEMP 'pr3-resource-probe'
+
+          New-Item -ItemType Directory -Path $probe -Force | Out-Null
+
+          Copy-Item "$audit/corrected.syso" "$probe/rsrc_windows_amd64.syso"
+
+          Set-Content "$probe/main.go" -Encoding utf8 -Value @(
+            'package main',
+            'func main() {}'
+          )
+
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          $env:GO111MODULE = 'off'
+
+          Push-Location $probe
+
+          try {
+            Get-ChildItem -Force
+
+            go build -trimpath -o resource-probe.exe .
+
+            if ($LASTEXITCODE -ne 0) {
+              throw 'Probe compilation failed'
+            }
+
+            $info = [Diagnostics.FileVersionInfo]::GetVersionInfo(
+              (Join-Path $probe 'resource-probe.exe')
+            )
+
+            $fixedFile = '{0}.{1}.{2}.{3}' -f $info.FileMajorPart,$info.FileMinorPart,$info.FileBuildPart,$info.FilePrivatePart
+            $fixedProduct = '{0}.{1}.{2}.{3}' -f $info.ProductMajorPart,$info.ProductMinorPart,$info.ProductBuildPart,$info.ProductPrivatePart
+
+            @(
+              "FILE_VERSION=$($info.FileVersion)"
+              "PRODUCT_VERSION=$($info.ProductVersion)"
+              "FIXED_FILE_VERSION=$fixedFile"
+              "FIXED_PRODUCT_VERSION=$fixedProduct"
+              "COMPANY_NAME=$($info.CompanyName)"
+              "ORIGINAL_FILENAME=$($info.OriginalFilename)"
+            ) | Tee-Object "$audit/probe-result.txt"
+
+            if ($fixedFile -ne '3.0.27.0' -or
+                $fixedProduct -ne '3.0.27.0' -or
+                $info.FileVersion -ne '3.0.27.0' -or
+                $info.ProductVersion -ne '3.0.27.0' -or
+                $info.CompanyName -ne 'Leonardo A Botelho' -or
+                $info.OriginalFilename -ne 'ZEUVORYX.exe') {
+              throw 'VERSIONINFO probe failed'
+            }
+
+            Write-Host 'PASS: isolated VERSIONINFO probe'
+
+          } finally {
+            Pop-Location
+            Remove-Item $probe -Recurse -Force
+          }
+
+      - name: Prepare authorized version-only candidate
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $paths = @(
+            'desktop_windows.go',
+            'desktop.html',
+            'engine_receipts.go',
+            'performance308_windows.go',
+            'stability_windows.go',
+            'setup309.iss',
+            'audit/audit.go',
+            'engine/scan_upgrade.go',
+            'globalintel/feed.go',
+            'updater/check.go',
+            'updater/secure_test.go',
+            'assistant_lab/core.test.cjs'
+          )
+
+          $utf8 = [Text.UTF8Encoding]::new($false,$true)
+
+          foreach ($p in $paths) {
+            $full = (Resolve-Path $p).Path
+            $before = [IO.File]::ReadAllText($full,$utf8)
+            $after = $before.Replace('3.0.26','3.0.27')
+
+            if ($before -ceq $after -or
+                $after.Replace('3.0.27','3.0.26') -cne $before) {
+              throw "Invalid version-only change: $p"
+            }
+
+            [IO.File]::WriteAllText($full,$after,$utf8)
+          }
+
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+
+          Copy-Item "$audit/corrected.syso" 'rsrc_windows_amd64.syso' -Force
+
+          $expected = (Get-FileHash "$audit/corrected.syso").Hash
+          $actual = (Get-FileHash 'rsrc_windows_amd64.syso').Hash
+
+          if ($expected -ne $actual) {
+            throw 'Corrected resource copy mismatch'
+          }
+
+      - name: Verify authorized changes only
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = Join-Path $env:RUNNER_TEMP 'pr3-current'
+          $audit = Join-Path $env:RUNNER_TEMP 'zvx-version-audit'
+          $utf8 = [Text.UTF8Encoding]::new($false,$true)
+
+          $allowed = @(
+            'desktop_windows.go',
+            'desktop.html',
+            'engine_receipts.go',
+            'performance308_windows.go',
+            'stability_windows.go',
+            'setup309.iss',
+            'audit/audit.go',
+            'engine/scan_upgrade.go',
+            'globalintel/feed.go',
+            'updater/check.go',
+            'updater/secure_test.go',
+            'assistant_lab/core.test.cjs'
+          )
+
+          $count = 0
+
+          foreach ($line in Get-Content "$base/PR3_BASELINE_SHA256.txt") {
+            if ($line -notmatch '^([a-fA-F0-9]{64})\s+[*]?(.+)$') {
+              throw 'Invalid manifest'
+            }
+
+            $expected = $Matches[1].ToLower()
+            $relative = $Matches[2] -replace '^\./',''
+
+            if (-not (Test-Path $relative -PathType Leaf)) {
+              throw "Missing file: $relative"
+            }
+
+            if ($relative -eq 'rsrc_windows_amd64.syso') {
+              $expected = (Get-FileHash "$audit/corrected.syso").Hash.ToLower()
+              $actual = (Get-FileHash $relative).Hash.ToLower()
+            } elseif ($relative -in $allowed) {
+              $text = [IO.File]::ReadAllText(
+                (Resolve-Path $relative).Path,$utf8
+              ).Replace('3.0.27','3.0.26')
+
+              $actual = [Convert]::ToHexString(
+                [Security.Cryptography.SHA256]::HashData(
+                  $utf8.GetBytes($text)
+                )
+              ).ToLower()
+            } else {
+              $actual = (Get-FileHash $relative).Hash.ToLower()
+            }
+
+            if ($actual -ne $expected) {
+              throw "Unauthorized modification: $relative"
+            }
+
+            $count++
+          }
+
+          if ($count -ne 434 -or
+              @(Get-ChildItem -Recurse -Force -File).Count -ne 434) {
+            throw 'Source file count mismatch'
+          }
+
+          Write-Host 'PASS: authorized source changes only'
+
+      - name: Record candidate before regression tests
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../PRE_TEST_SHA256.txt
+
+      - name: Run Build48 and PR3 regression gates
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          go test -count=1 -timeout=5m ./engine
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Engine regression failed'
+          }
+
+          go test -count=1 -timeout=3m -tags build48gate -run '^Test(PR3|Build48|CompanionProfile|ConcurrentReceipts)' .
+
+          if ($LASTEXITCODE -ne 0) {
+            throw 'PR3 regression failed'
+          }
+
+      - name: Screen candidate and record final SHA256
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $hidden = @()
+
+          foreach ($entry in Get-ChildItem -Recurse -Force) {
+            if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+              throw 'Reparse point detected'
+            }
+
+            if ($entry.PSIsContainer) {
+              continue
+            }
+
+            $relative = [IO.Path]::GetRelativePath($root,$entry.FullName).Replace('\','/')
+
+            if ($relative -match '(^|/)\.') {
+              $hidden += $relative
+            }
+
+            if ($entry.Name -match '(?i)^\.env($|\.)|^id_rsa$|^id_ed25519$|\.(pfx|p12|key|exe)$') {
+              throw "Prohibited filename: $relative"
+            }
+
+            $content = [IO.File]::ReadAllText($entry.FullName)
+
+            if ($content -match '-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16}') {
+              throw 'Potential secret detected'
+            }
+          }
+
+          [IO.File]::WriteAllLines(
+            "$env:RUNNER_TEMP/pr3-current/HIDDEN_FILES.txt",
+            [string[]]@($hidden | Sort-Object),
+            [Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Verify source unchanged after tests
+        working-directory: ${{ runner.temp }}/pr3-current/generated
+        shell: bash
+        run: |
+          set -euo pipefail
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > ../CANDIDATE_SHA256.txt
+          cmp ../PRE_TEST_SHA256.txt ../CANDIDATE_SHA256.txt
+          test "$(wc -l < ../CANDIDATE_SHA256.txt)" -eq 434
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+
+      - name: Upload source candidate without EXE
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PR3-327-VERSIONINFO-source-not-homologated
+          path: |
+            ${{ runner.temp }}/pr3-current/generated
+            ${{ runner.temp }}/pr3-current/CANDIDATE_SHA256.txt
+            ${{ runner.temp }}/pr3-current/HIDDEN_FILES.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Download source candidate for integrity verification
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PR3-327-VERSIONINFO-source-not-homologated
+          path: ${{ runner.temp }}/pr3-verified
+
+      - name: Final integrity gate - downloaded SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(cygpath -u "$RUNNER_TEMP")"
+          original="$temp/pr3-current"
+          downloaded="$temp/pr3-verified"
+
+          cmp "$original/CANDIDATE_SHA256.txt" "$downloaded/CANDIDATE_SHA256.txt"
+          cmp "$original/HIDDEN_FILES.txt" "$downloaded/HIDDEN_FILES.txt"
+
+          cd "$downloaded/generated"
+          sha256sum --quiet -c ../CANDIDATE_SHA256.txt
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > "$downloaded/VERIFIED_SHA256.txt"
+
+          cmp "$original/CANDIDATE_SHA256.txt" "$downloaded/VERIFIED_SHA256.txt"
+          test "$(find . -type f | wc -l)" -eq 434
+
+          sha256sum rsrc_windows_amd64.syso
+          echo 'PASS: downloaded source integrity'
+          echo 'PENDING: final product EXE identity'
+          echo 'PENDING: Authenticode signing'
+          echo 'PENDING: Defender physical validation'
+          echo 'NOT COMMERCIALLY HOMOLOGATED'
+
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: PR3-327-VERSIONINFO-audit-evidence
+          path: |
+            ${{ runner.temp }}/zvx-version-audit
+            ${{ runner.temp }}/pr3-verified/VERIFIED_SHA256.txt
+          if-no-files-found: warn
+          retention-days: 30

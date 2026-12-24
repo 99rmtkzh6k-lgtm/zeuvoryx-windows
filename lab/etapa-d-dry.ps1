@@ -1141,4 +1141,441 @@ foreach ($f in @('defender_ops.go','defender_ops_windows.go','defender_ops_test.
 }
 Select-String -Path defender_ops.go,defender_ops_windows.go,defender_ops_test.go -Pattern '^func ','^type ' | Out-File "$evidence/defender-symbols.txt"
 Write-Host 'Defender source generation checkpoint complete; no operations executed'
+Snapshot '09-before-patch-guard'
+foreach ($f in @('intel.go','intel_test.go','engine/readguard.go','engine/readguard_test.go','patch_guard.py')) { if (Test-Path $f) { throw "Collision T06: $f" } }
+Copy-Item engine/scanner.go "$evidence/scanner-before-guard.go"
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$source = @'
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const maxIntelBytes = 8 << 20
+const maxIndicators = 100000
+const bazaarURL = "https://mb-api.abuse.ch/api/v1/"
+const kevURL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+
+func intelClient() *http.Client {
+	return &http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+func intelBody(c *http.Client, req *http.Request) ([]byte, error) {
+	resp, e := c.Do(req)
+	if e != nil {
+		return nil, fmt.Errorf("Consulta externa indisponível: %w", e)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("Fonte externa respondeu HTTP %d", resp.StatusCode)
+	}
+	b, e := io.ReadAll(io.LimitReader(resp.Body, maxIntelBytes+1))
+	if e != nil {
+		return nil, e
+	}
+	if len(b) > maxIntelBytes {
+		return nil, fmt.Errorf("Resposta acima do limite de segurança")
+	}
+	return b, nil
+}
+func validHash(h string) bool {
+	if len(h) != 64 {
+		return false
+	}
+	_, e := hex.DecodeString(h)
+	return e == nil
+}
+
+// Only strict SHA-256 indicators. No paths, samples, scripts or commands are imported.
+func parseHashList(raw string) (map[string]string, error) {
+	if len(raw) > maxIntelBytes {
+		return nil, fmt.Errorf("Lista acima do limite de 8 MiB")
+	}
+	out := map[string]string{}
+	sc := bufio.NewScanner(strings.NewReader(raw))
+	sc.Buffer(make([]byte, 4096), 4096)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		parts := strings.Fields(line)
+		h := strings.ToLower(parts[0])
+		if !validHash(h) {
+			return nil, fmt.Errorf("SHA-256 inválido na linha %d", n)
+		}
+		out[h] = "Indicador importado pelo usuário (fonte não verificada pelo aplicativo)"
+		if len(out) > maxIndicators {
+			return nil, fmt.Errorf("Limite de indicadores excedido")
+		}
+	}
+	if e := sc.Err(); e != nil {
+		return nil, e
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("Nenhum indicador válido")
+	}
+	return out, nil
+}
+func parseBazaar(b []byte) (map[string]string, error) {
+	var r struct {
+		Status string `json:"query_status"`
+		Data   []struct {
+			Hash string `json:"sha256_hash"`
+		} `json:"data"`
+	}
+	if e := json.Unmarshal(b, &r); e != nil {
+		return nil, fmt.Errorf("Resposta MalwareBazaar inválida")
+	}
+	if r.Status != "ok" || len(r.Data) == 0 || len(r.Data) > 100 {
+		return nil, fmt.Errorf("Consulta MalwareBazaar sem resultado válido; confira a chave e disponibilidade")
+	}
+	out := map[string]string{}
+	for _, v := range r.Data {
+		h := strings.ToLower(v.Hash)
+		if !validHash(h) {
+			return nil, fmt.Errorf("Indicador inválido na fonte MalwareBazaar")
+		}
+		out[h] = "MalwareBazaar: indicador SHA-256 publicado"
+	}
+	return out, nil
+}
+func fetchBazaar(ctx context.Context, c *http.Client, key string) (map[string]string, error) {
+	key = strings.TrimSpace(key)
+	if len(key) < 8 || len(key) > 256 || strings.ContainsAny(key, "\r\n\t ") {
+		return nil, fmt.Errorf("Informe uma Auth-Key válida do MalwareBazaar")
+	}
+	form := url.Values{"query": {"get_recent"}, "selector": {"100"}}
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, bazaarURL, strings.NewReader(form.Encode()))
+	if e != nil {
+		return nil, e
+	}
+	req.Header.Set("Auth-Key", key)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	b, e := intelBody(c, req)
+	if e != nil {
+		return nil, e
+	}
+	return parseBazaar(b)
+}
+
+// Return a new map or fail without modifying the existing scanner database.
+func mergeIntel(old, added map[string]string) (map[string]string, error) {
+	out := make(map[string]string, len(old)+len(added))
+	for k, v := range old {
+		out[k] = v
+	}
+	for k, v := range added {
+		if !validHash(k) {
+			return nil, fmt.Errorf("Indicador inválido")
+		}
+		if prior, ok := out[k]; !ok || strings.HasPrefix(prior, "Indicador importado") {
+			out[k] = v
+		}
+		if len(out) > maxIndicators {
+			return nil, fmt.Errorf("Limite de 100 mil indicadores atingido")
+		}
+	}
+	return out, nil
+}
+
+var cvePattern = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,19}$`)
+
+type kevEntry struct {
+	ID         string `json:"cveID"`
+	Vendor     string `json:"vendorProject"`
+	Product    string `json:"product"`
+	Name       string `json:"vulnerabilityName"`
+	Action     string `json:"requiredAction"`
+	Ransomware string `json:"knownRansomwareCampaignUse"`
+}
+type kevResult struct {
+	Version string    `json:"version"`
+	Count   int       `json:"count"`
+	Found   bool      `json:"found"`
+	Entry   *kevEntry `json:"entry,omitempty"`
+}
+
+func parseKEV(b []byte, id string) (kevResult, error) {
+	id = strings.ToUpper(strings.TrimSpace(id))
+	if !cvePattern.MatchString(id) {
+		return kevResult{}, fmt.Errorf("Informe um identificador CVE válido")
+	}
+	var r struct {
+		Version string     `json:"catalogVersion"`
+		Count   int        `json:"count"`
+		Items   []kevEntry `json:"vulnerabilities"`
+	}
+	if e := json.Unmarshal(b, &r); e != nil {
+		return kevResult{}, fmt.Errorf("Catálogo KEV inválido")
+	}
+	if r.Version == "" || r.Count <= 0 || r.Count != len(r.Items) {
+		return kevResult{}, fmt.Errorf("Catálogo KEV incompleto")
+	}
+	res := kevResult{Version: r.Version, Count: r.Count}
+	for _, v := range r.Items {
+		if v.ID == id {
+			res.Found = true
+			res.Entry = &v
+			break
+		}
+	}
+	return res, nil
+}
+func fetchKEV(ctx context.Context, c *http.Client, id string) (kevResult, error) {
+	id = strings.ToUpper(strings.TrimSpace(id))
+	if !cvePattern.MatchString(id) {
+		return kevResult{}, fmt.Errorf("Informe um identificador CVE válido")
+	}
+	req, e := http.NewRequestWithContext(ctx, http.MethodGet, kevURL, nil)
+	if e != nil {
+		return kevResult{}, e
+	}
+	req.Header.Set("Accept", "application/json")
+	b, e := intelBody(c, req)
+	if e != nil {
+		return kevResult{}, e
+	}
+	return parseKEV(b, id)
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'intel.go'), $source, $utf8)
+$source = @'
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func TestHashListStrict(t *testing.T) {
+	h := strings.Repeat("A", 64)
+	r, e := parseHashList("# header\n" + h + " label\n" + h + "\n")
+	if e != nil || len(r) != 1 || r[strings.ToLower(h)] == "" {
+		t.Fatal(r, e)
+	}
+	for _, x := range []string{"", h + "\ninvalid", strings.Repeat("z", 64), strings.Repeat("a", 4097)} {
+		if _, e := parseHashList(x); e == nil {
+			t.Fatal("accepted invalid list")
+		}
+	}
+}
+func TestBazaarStrict(t *testing.T) {
+	h := strings.Repeat("b", 64)
+	b := fmt.Sprintf(`{"query_status":"ok","data":[{"sha256_hash":"%s"}]}`, h)
+	r, e := parseBazaar([]byte(b))
+	if e != nil || len(r) != 1 {
+		t.Fatal(r, e)
+	}
+	for _, x := range []string{`{"query_status":"no_results"}`, `{"query_status":"ok","data":[{"sha256_hash":"bad"}]}`, `not json`} {
+		if _, e := parseBazaar([]byte(x)); e == nil {
+			t.Fatal(x)
+		}
+	}
+}
+func TestIntelMerge(t *testing.T) {
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	old := map[string]string{a: "known"}
+	out, e := mergeIntel(old, map[string]string{a: "other", b: "new"})
+	if e != nil || len(old) != 1 || len(out) != 2 || out[a] != "known" {
+		t.Fatal(out, e)
+	}
+	if _, e := mergeIntel(old, map[string]string{"bad": "bad"}); e == nil {
+		t.Fatal("accepted invalid")
+	}
+}
+func TestKEVLookup(t *testing.T) {
+	b := []byte(`{"catalogVersion":"2026.01.01","count":1,"vulnerabilities":[{"cveID":"CVE-2025-1234","product":"Example"}]}`)
+	r, e := parseKEV(b, "cve-2025-1234")
+	if e != nil || !r.Found || r.Entry.Product != "Example" {
+		t.Fatal(r, e)
+	}
+	r, e = parseKEV(b, "CVE-2025-12345")
+	if e != nil || r.Found {
+		t.Fatal(r, e)
+	}
+	if _, e := parseKEV(b, "bad"); e == nil {
+		t.Fatal("invalid CVE")
+	}
+	if _, e := parseKEV([]byte(`{"catalogVersion":"x","count":1}`), "CVE-2025-1234"); e == nil {
+		t.Fatal("incomplete catalog")
+	}
+}
+
+type fakeIntelTransport func(*http.Request) (*http.Response, error)
+
+func (f fakeIntelTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func TestIntelHTTPContract(t *testing.T) {
+	h := strings.Repeat("c", 64)
+	c := &http.Client{Transport: fakeIntelTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != bazaarURL || r.Method != "POST" || r.Header.Get("Auth-Key") != "example-key" {
+			t.Fatal("incorrect request")
+		}
+		if e := r.ParseForm(); e != nil || r.Form.Get("query") != "get_recent" || r.Form.Get("selector") != "100" {
+			t.Fatal("incorrect form")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(fmt.Sprintf(`{"query_status":"ok","data":[{"sha256_hash":"%s"}]}`, h)))}, nil
+	})}
+	r, e := fetchBazaar(context.Background(), c, "example-key")
+	if e != nil || len(r) != 1 {
+		t.Fatal(r, e)
+	}
+}
+func TestIntelHTTPRejectsErrors(t *testing.T) {
+	c := &http.Client{Transport: fakeIntelTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader("denied"))}, nil
+	})}
+	if _, e := fetchBazaar(context.Background(), c, "example-key"); e == nil {
+		t.Fatal("accepted HTTP error")
+	}
+}
+func TestIntelRedirectPolicy(t *testing.T) {
+	c := intelClient()
+	if c.CheckRedirect(nil, nil) != http.ErrUseLastResponse {
+		t.Fatal("redirect allowed")
+	}
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'intel_test.go'), $source, $utf8)
+$source = @'
+package engine
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"strings"
+	"unicode/utf16"
+)
+
+type guardedReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (g guardedReader) Read(p []byte) (int, error) {
+	if e := g.ctx.Err(); e != nil {
+		return 0, e
+	}
+	return g.r.Read(p)
+}
+
+// A BOM-marked Unicode script must not bypass textual heuristics just because it contains NUL bytes.
+func normalizeScriptSample(data []byte) []byte {
+	if len(data) < 2 {
+		return data
+	}
+	var order binary.ByteOrder
+	switch {
+	case data[0] == 0xff && data[1] == 0xfe:
+		order = binary.LittleEndian
+	case data[0] == 0xfe && data[1] == 0xff:
+		order = binary.BigEndian
+	default:
+		return data
+	}
+	if len(data) >= 4 && ((data[2] == 0 && data[3] == 0) || (data[0] == 0 && data[1] == 0)) {
+		return data
+	}
+	u := make([]uint16, (len(data)-2)/2)
+	for i := range u {
+		u[i] = order.Uint16(data[2+i*2:])
+	}
+	return []byte(strings.TrimPrefix(string(utf16.Decode(u)), "\ufeff"))
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'engine/readguard.go'), $source, $utf8)
+$source = @'
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"io"
+	"testing"
+	"unicode/utf16"
+)
+
+func TestGuardedReaderCancelled(t *testing.T) {
+	ctx, c := context.WithCancel(context.Background())
+	c()
+	_, e := io.ReadAll(guardedReader{ctx, bytes.NewReader([]byte("test"))})
+	if !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
+	}
+}
+func TestGuardedReaderNormal(t *testing.T) {
+	b, e := io.ReadAll(guardedReader{context.Background(), bytes.NewReader([]byte("test"))})
+	if e != nil || string(b) != "test" {
+		t.Fatal(b, e)
+	}
+}
+func TestUTF16Scripts(t *testing.T) {
+	text := "example script"
+	for _, o := range []binary.ByteOrder{binary.LittleEndian, binary.BigEndian} {
+		b := []byte{0, 0}
+		o.PutUint16(b, 0xfeff)
+		for _, u := range utf16.Encode([]rune(text)) {
+			p := []byte{0, 0}
+			o.PutUint16(p, u)
+			b = append(b, p...)
+		}
+		if string(normalizeScriptSample(b)) != text {
+			t.Fatal("bad decode")
+		}
+	}
+	raw := []byte{'M', 'Z', 0, 0}
+	if !bytes.Equal(normalizeScriptSample(raw), raw) {
+		t.Fatal("binary changed")
+	}
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'engine/readguard_test.go'), $source, $utf8)
+$source = @'
+from pathlib import Path
+p=Path('engine/scanner.go');s=p.read_text(encoding='utf-8')
+def one(a,b):
+ global s
+ if s.count(a)!=1:raise RuntimeError('Unexpected scanner structure: '+a)
+ s=s.replace(a,b,1)
+one('func (s *Scanner) examine(path string, size int64)', 'func (s *Scanner) examine(ctx context.Context, path string, size int64)')
+one('import (', 'import (\n "github.com/zeuvoryx/zeuvoryx/scanretry"')
+one('f, e := os.Open(path)', 'f, e := scanretry.Open(ctx, path)')
+one('io.LimitReader(f, limit)', 'io.LimitReader(guardedReader{ctx, f}, limit)')
+one('io.Copy(h, f)', 'io.Copy(h, guardedReader{ctx, f})')
+one('io.LimitReader(r, entryMax+1)', 'io.LimitReader(guardedReader{ctx, r}, entryMax+1)')
+one('if textSample(data) {', 'sample := normalizeScriptSample(data)\n\tif textSample(sample) {')
+one('lower = strings.ToLower(string(data))', 'lower = strings.ToLower(string(sample))')
+if s.count('s.examine(')!=2:raise RuntimeError('Unexpected calls to examine')
+s=s.replace('s.examine(', 's.examine(ctx, ')
+# A cancelled file must not be reported as fully scanned.
+one('report.Files = 1', 'if ctx.Err() != nil { report.Cancelled = true; report.Finished = time.Now(); return report, nil }; report.Files = 1')
+p.write_text(s,encoding='utf-8')
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'patch_guard.py'), $source, $utf8)
+python patch_guard.py
+if ($LASTEXITCODE -ne 0) { throw 'Scanner resilience patch failed' }
+Snapshot '10-after-patch-guard'
+foreach ($f in @('intel.go','intel_test.go','engine/readguard.go','engine/readguard_test.go','patch_guard.py','engine/scanner.go')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T06 output: $f" }; Copy-Item $f (Join-Path $evidence ($f.Replace('/','_')+'.t06')) }
+git diff --no-index -- "$evidence/scanner-before-guard.go" engine/scanner.go | Out-File "$evidence/patch-guard.diff"
+if ($LASTEXITCODE -notin @(0,1)) { throw 'T06 diff failed' }
+Write-Host 'T06 source generation complete; no compilation or scanner execution'
 exit 0

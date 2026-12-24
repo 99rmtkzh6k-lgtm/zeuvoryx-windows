@@ -20,12 +20,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: '17807626773'
+          merge-multiple: true
           run-id: '51683316381'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/authenticated
       - uses: actions/download-artifact@v4
         with:
           artifact-ids: '17773989615'
+          merge-multiple: true
           run-id: '51602735090'
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/checkpoint-input/17773989615

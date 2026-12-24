@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: 362a3fa844048c2e6d07d0de6dbd6c54ec3538c4
+          fetch-depth: 0
           persist-credentials: false
           path: historical
       - uses: actions/download-artifact@v4
@@ -45,7 +46,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Archive failed' }
           Expand-Archive "$env:RUNNER_TEMP/historical.zip" "$env:RUNNER_TEMP/historical"
           @'
-          import pathlib, os, json, hashlib, shutil, zipfile
+          import pathlib, os, json, hashlib, shutil, zipfile, subprocess
           base=pathlib.Path(os.environ['RUNNER_TEMP'])
           src=base/'authenticated'
           out=base/'snapshot'
@@ -58,10 +59,21 @@ jobs:
               n=r['path']; p=src/'tree'/n
               if not p.is_file():
                   if not (n=='.gitattributes' or n.startswith('.github/workflows/')): raise RuntimeError('Unexpected missing '+n)
-                  p=base/r['origin']
-                  if not p.is_file(): raise RuntimeError('Missing authenticated origin '+n+' '+str(p))
+                  if r.get('revision') == '362a3fa844048c2e6d07d0de6dbd6c54ec3538c4':
+                      if n not in {'.github/workflows/'+x+'.yml' for x in ('audit-sweep','etapa-d-baseline','etapa-d-dry','tree-gate','windows-build','windows-olympus-p0')}: raise RuntimeError('Unexpected historical path '+n)
+                      p=base/'historical'/n
+                      raw=subprocess.check_output(['git','show','HEAD:'+n])
+                      if digest(raw)!=r['normalized_sha256']: raise RuntimeError('Historical blob mismatch '+n)
+                      data=raw.replace(b'\r\n',b'\n').replace(b'\n',b'\r\n')
+                      print('Historical CRLF',n,digest(raw),digest(data))
+                  elif not r.get('revision') and r['origin'].replace('\\','/') == 'checkpoint-input/17773989615/PR3-327-VERSIONINFO-source-not-homologated/generated/'+n:
+                      p=base/'checkpoint-input'/'17773989615'/'generated'/n
+                      if not p.is_file(): raise RuntimeError('Missing authenticated origin '+n+' '+str(p))
+                      data=p.read_bytes()
+                  else: raise RuntimeError('Unexpected origin '+n)
                   restored.append(n)
-              data=p.read_bytes()
+              else:
+                  data=p.read_bytes()
               if digest(data)!=r['sha256']: raise RuntimeError('Hash mismatch '+n+' '+str(p)+' '+digest(data))
               dest=out/'tree'/n
               dest.parent.mkdir(parents=True,exist_ok=True)

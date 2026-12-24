@@ -35,3 +35,5 @@ jobs:
 # T06 patch_guard: authorized after Tree Gate run 51670506054.
 
 # T07 authorized after verified T06 run 51670776168.
+
+# T08 authorized after verified T07 run 51671079941.

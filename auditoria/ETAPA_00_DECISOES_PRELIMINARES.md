@@ -104,3 +104,26 @@ Consolidação documental de evidências locais relatadas nas rodadas anteriores
 Evidência histórica: secure.go 21,26–33 chave ausente falha fechada; 138–147 assinatura; 158–185 pacote; 189–194 StageAuthorized. install_windows.go 18,41–49,53–55. Workflows windows-build.yml 2677 e zeuvoryx-candidate-326.yml 2580 injetam vars.ZEUVORYX_OWNER_PUBLIC_KEY por ldflags; valor efetivo U. Bearfoos sem vínculo causal demonstrado. Não afirmar Authenticode nem ausência absoluta de caminhos alternativos. Testes futuros, não executados. SHA pai anterior omitido pelo conector, não bloqueante.
 
 Grupo 4B restante no TSV: updater/check.go, updater/check_test.go, updater/secure_test.go, updater/stress20_test.go; releaseguard/verify.go, releaseguard/verify_test.go; remediation/policy.go, remediation/policy_test.go, remediation/stress20_test.go; signatureav/diagnostic_test.go, signatureav/observer314.go, signatureav/observer314_test.go, signatureav/scan.go, signatureav/scan_test.go. Sem decisão nova para estes 14; demais módulos transversais serão classificados nos grupos seguintes. Grupo 5 inventário inicial: performance308_windows.go e teste, optimization310_windows.go e teste, scan_power_windows.go e teste, stability_windows.go e teste. Etapa 01 barrada, sem alteração funcional.
+
+## Grupo 4B — decisões aceitas pelo idealizador 24/12/2026
+
+Contagem documental 27/77 (13 + 14 linhas conteudo_real do TSV já inventariadas em 4A). Consolidação de leitura local relatada anteriormente, não reexecutada neste turno; confronto semântico Git ainda obrigatório antes da Etapa 01. Testes futuros, não executados.
+
+| Arquivo | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| updater/check.go | Mesclar seletivamente | Versão 3.0.27, origem, canal LAB | Descoberta não autentica |
+| updater/check_test.go | Preservar contratos | Versão, HTTP, plataforma, downgrade | Integração pendente |
+| updater/secure_test.go | Preservar testes | Assinatura inválida, adulteração, truncamento | Authenticode U |
+| updater/stress20_test.go | Preservar teste opcional | Ordenação e domínio indevido; cinco milhões de iterações | Não executado |
+| releaseguard/verify.go | Preservar criptografia | Assinatura, hash, validade, sequência | Persistência antirretrocesso U |
+| releaseguard/verify_test.go | Preservar testes | Chave incorreta, adulteração, duplicidade, truncamento, fuzz | Instalação física U |
+| remediation/policy.go | Preservar política restritiva | Consentimento, identidade, evidência, recuperação | Integração executor obrigatória |
+| remediation/policy_test.go | Preservar testes | 64 combinações | Interface U |
+| remediation/stress20_test.go | Preservar opcional | Cinco milhões de iterações | Não são incidentes reais |
+| signatureav/diagnostic_test.go | Preservar testes | Erros, limites, EICAR | Diagnóstico físico U |
+| signatureav/observer314.go | Mesclar seletivamente | Streaming e classificação | Callback síncrono, limite linha |
+| signatureav/observer314_test.go | Preservar teste | Fragmentação | Cobertura limitada |
+| signatureav/scan.go | Mesclar seletivamente | Cobertura parcial, cancelamento, banco e métricas | Truncamento, cobertura incompleta |
+| signatureav/scan_test.go | Preservar testes | EICAR, arquivos intactos, raízes, unidades e métricas | ClamAV físico U |
+
+Integração relatada e aceita: updater/secure.go 56 verifica manifesto, 178 pacote; updater/install_windows.go 47 revalida; cmd/sign-release/main.go 20 verifica manifesto produzido; labcheck/check.go 39–44 verifica assinatura, adulteração e repetição; updater/secure_test.go 29–31 produz manifesto assinado. Releaseguard falha fechada no verificador. secure.go 34–63 usa sequência major*10^12+minor*10^6+patch e versão atual; persistência independente da maior sequência não identificada. Testar reinstalação, recuperação e reinicialização. Caminho automático examinado usa Releaseguard; não afirmar ausência absoluta de alternativas. Bearfoos sem vínculo causal comprovado. Quarentena reversível exige consentimento, identidade, evidência e recuperação; comprovar integração nativa. Grupo 5: oito arquivos inventariados, atenção à confirmação humana e reversibilidade de limpeza. Etapa 01 barrada. Nenhuma alteração funcional.

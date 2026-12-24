@@ -74,3 +74,17 @@ Contagem cumulativa: 7/77 divergências reais (6 anteriores + main.go). Não rea
 Mapeamento aceito da revisão anterior (linhas da fonte gerada, não revalidado fisicamente neste turno): os.Exit 588, 592, 625, 636, 651; log.Fatal 661, 667, 684, 727. Sete posteriores ao defer de diagnóstico 595. Correção futura: saída graciosa, aguardar trabalhadores e filhos, trocar Lab303, teste físico de órfãos. Não executar correções agora. Testes não executados; E2/E3 não aprovados. Etapa 01 barrada. Próximo Grupo 3: relatórios, receipts e cobertura por motor.
 
 Blobs Git conferidos: main.go 979d52c19b4dc5ddf379e9ad15273879340b639a; instância 8b630c60ce48651c812aaf311efe1ddfd7d11511; teste instância c15d5c94d3bddc4804e5d9fe9543be0278612d93; shutdown ac4f412e1cc0fcbf180cb55144d25bbfb2aaf7fd. Desktop gerado e9ada6d97864b40511cc4e63094f478dc114a009.
+
+## Grupo 3 — confronto estático 24/12/2026
+
+Contagem 11/77 (7 anteriores + quatro linhas classificadas conteudo_real no TSV; três são diferenças de formatação sem alteração funcional identificada na leitura, não reclassificar denominador nesta etapa). ZIP gerado confrontado com Git bf633fe1a640174ece4e3872fde3bcd54adf59a4.
+
+| Arquivo | Decisão | REQ e teste futuro | Risco |
+|---|---|---|---|
+| engine/live_report309.go | Manter Git; callback de contexto, formatação | Publicação durante scan; Test309CustomLiveBeforeCompletion | Callback síncrono pode bloquear trabalhador |
+| engine_receipts.go | Mesclar seletivamente; diferença de versão 3.0.26/3.0.27 LAB | Receipts independentes; null vs zero, pending, terminal, falha, cancelamento, chave por motor | ClamAV pending cai UNVERIFIED; STAGE_FINISHED não prova cobertura; Defender sem vínculo exclusivo; rand.Read erro ignorado; limite 32 registros |
+| live_report309.go | Manter Git; mesma lógica identificada | Snapshot parcial, exportação integral, erro total e categorias, monotonicidade, isolamento de scan | Callback tardio de scan anterior, cópias rasas de campos aninhados, contagem de erros pode regredir; validar |
+| live_report309_test.go | Manter Git; mesmos cinco testes | Test309LiveReportSnapshots, Test309RootLiveBeforeCompletion, Test309CustomLiveBeforeCompletion, Test314SignatureReportSurvivesScannerSnapshot, TestP0SkippedSnapshotIsolation | Não cobrem todos estados terminais e receipts |
+| autoreport315_windows.go | Preservar gerado exclusivo; não contar nas 77 | Checkpoint 30s, relatório final, falha de gravação, encerramento repetido | close(stop) repetido pode causar panic; espera done; remoção de checkpoint anterior; validar privacidade e recuperação |
+
+Raiz package main administra State; engine package engine transporta callback. Não fundir nem duplicar. Cache __pycache__/report_anchor315.cpython-312.pyc excluído do pacote. CRLF relacionados manter Git. Ameaças desconhecidas permanecem null, não zero; cobertura e relatório individual por motor sem somar raízes/motores; erros e não examinados contabilizados. Testes apenas lidos, não executados. SHA pai de 2ac7c8d4 omitido pelo conector fetch_commit; lacuna documental não bloqueante. Etapa 01 barrada; nenhuma alteração funcional.

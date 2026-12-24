@@ -15,3 +15,6 @@ Sem compilação integral, publicação, homologação ou execução de testes. 
 
 ## Baseline Windows 24/12
 Run 51658356112 job 159681181299 failure; Go 1.24.13 windows/amd64 confirmed. EXIT dependencies=1 build=1 tests=1. 20 packages pass, 2 fail (root and engine), 4 skip. main.go:23 missing internal ui; engine/live_report309.go:4–6 undefined Report. Root scanner.go defines Report; root ui.go package ui; target engine/scanner.go and ui/ui.go absent. Historical windows-build.yml Organize project moves these sources and assets. No evidence of missing go.sum as primary cause. Commit edec69fac67bd3a358fe7fec8fee31673df5eeb7 reproduces layout only in runner, collision guard, no source change. Further generators and product artifact pending. Gate blocked.
+
+## Trava anti-ciclo obrigatória
+Uma correção por hipótese comprovada. Não repetir tentativa sem evidência nova. Erro repetido ou origem de símbolo/arquivo desconhecida: parar, registrar evidência exata e solicitar parecer independente Meta e Gemini antes de nova run. Proibido chute, inventar tipo/função/arquivo, mascarar erros ou reauditar aceitos sem regressão. Progresso: erro novo de camada seguinte ou verde. Run 3 somente após grafo de origem dos sete símbolos, hashes, ordem, diff de preparo revisado, exclusão de 2048/jogos próprios e preservação Classics externos. MAIN e original intactos.

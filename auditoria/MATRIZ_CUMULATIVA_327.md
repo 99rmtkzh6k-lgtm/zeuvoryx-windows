@@ -1,4 +1,4 @@
-# Matriz cumulativa — 58 correções
+# Matriz cumulativa — 73 correções
 Não substitui matriz mestre 26/11. REQ-026 a REQ-041 e REQ-043: U, recuperar texto original individualmente. Nenhum PASS físico. H histórico; V verificado; P planejado; I implementado; T testado; F falha; R regressão; A aprovado; X excluído; U não verificado.
 ## Cronologia
 | ID | Correção e critério de aceitação | Estado | Risco |
@@ -73,3 +73,23 @@ Não substitui matriz mestre 26/11. REQ-026 a REQ-041 e REQ-043: U, recuperar te
 | ZEUS-014 | Falhas LLM/voz/WebView2 | V/F/A/P/U | Run 51158813002 falha geral, controle compilado; preservar scanner e estado, recuperar UI, timeout e texto; A1/E2/E3 abertos | Injeção de falha, filas, cancelamento | Queda WebView2 durante scan, sem voz instalada, LLM morto, sem órfãos próprios | P0 |
 | ZEUS-015 | Ações sensíveis | V/I/T/A/P | LLM apenas propõe; confirmação humana vinculada a ação/alvo, validar no backend, sem exclusão automática ou desativação de proteção | Negação, prompt injection, confirmação expirada/reutilizada | Cancelar diálogo e verificar nenhuma alteração; operação autorizada controlada | P0 |
 | ZEUS-016 | Guia e alertas | V/I/T/A/P | Preservar REQ-045, P0/P1, distinguir SmartScreen/malware, não inventar detecção, um destaque, sem clique automático | Regressões guia e snapshots | EXE WebView2 com guia visível e scanner independente | P0 |
+
+
+## Classics e Galeria — rodada 5
+| ID | Item | Classe | Correção cumulativa | Aceitação isolada | Aceitação física | Risco |
+|---|---|---|---|---|---|---|
+| CLASS-001 | Sala frontal dia/noite | V/I/A/P | Preservar room-frontal.webp, iluminação .night e identidade mitológica; validar composição 70/30, CSS 58% largura TV e 38% console não prova proporção | Layout, épocas, iluminação e responsividade | Aprovação visual no EXE | P1 |
+| CLASS-002 | Consoles e TV por época | V/I/A/P/U | Preservar 11 estações Atari 1977 a PS5 2020; imagens atuais não comprovam modelos 3D; TV frontal e console correto | 11 estações, ativos e associação | Troca visual e desempenho no EXE | P1 |
+| CLASS-003 | Catálogo 100 | V/I/T/A | Contagem estática 100 IDs/títulos únicos, 71 YouTube/29 Steam tipos de prévia, 100 fatos com ano/plataforma/fonte; preservar catálogo e distinguir acesso externo | Comparar catálogo original por ID/título/ano/plataforma/URL | Conferir acesso legítimo e conteúdo real | P1 |
+| CLASS-004 | Links compartilhados | V/U/P | Street Fighter Alpha 2/Super Street Fighter II; Duke Nukem/Duke Nukem II; Heretic/Hexen compartilham prévia; confirmar coletânea ou corrigir link sem trocar título | Validar URL e correspondência, sem inventar | Conferir conteúdo dos três pares | P1 |
+| CLASS-005 | Pesquisa filtros favoritos paginação | V/I/P | Preservar app.js, PAGE_SIZE=12, 9 páginas (8x12+4), persistência e isolamento por perfil | Pesquisa acentos, filtros, favoritos e contagem | Reabrir, trocar idioma/perfil | P1 |
+| CLASS-006 | YouTube Play Next | V/I/P | Preservar navegação e links externos autorizados, não prometer jogo completo gratuito quando demo/shareware/pago | Seleção e ciclo, links válidos | Abrir vídeo e jogo externo por intenção | P1 |
+| CLASS-007 | Um vídeo tela cheia retorno | V/I/T/A/P/U | Preservar exclusão mútua de iframes e não reiniciar automaticamente; tela cheia e retorno físico U | Contar iframes, transições e falha | Tela cheia/retorno sem duplicação | P0 |
+| CLASS-008 | Foco saída Steam Battle.net | V/I/T/A/P | Preservar pauseForAway, remoção iframe, stop antes de saída externa; sem narração de fundo | Seis regressões tunnel-focus.test.cjs | Alternar foco, minimizar, abrir Steam/Battle.net, retornar | P0 |
+| CLASS-009 | Voz repetição órfãos | V/I/T/A/P | Coordenar propriedade áudio Zeus/Classics, cancelar fila, evitar repetição e pausas indevidas; não matar processos alheios | Fila, interrupção e troca de sala | Ouvir voz e verificar encerramento sem órfãos próprios | P0 |
+| CLASS-010 | Zeus humanoide historiador | V/I/A/P/U | Preservar rig HTML/CSS, 100 fichas; 3D real não comprovado; maior articulado e interativo sem inventar fatos | Animação, fichas PT/EN/ES e redução movimento | Aprovação visual/voz e consumo | P1 |
+| CLASS-011 | Offline e isolamento | V/I/A/P/U | Catálogo local sem rede, aviso mídia externa indisponível, scanner independente | Rede indisponível e falha de mídia | Scan ativo com sala offline e falha WebView2 | P0 |
+| CLASS-012 | Galeria 12 originais | H/V/I/A | 12 blobs idênticos entre 3ac5b76e4e0645a7262603215e6f8e572b8c15a4 e bf633fe1a640174ece4e3872fde3bcd54adf59a4; não recriar; SHA256 independente pendente | Manifesto JPEG, IDs e SHA256 | Conferir 12 imagens no pacote instalado | P0 |
+| CLASS-013 | Galeria catálogo ampliar salvar | V/I/P | Preservar catálogo PT/EN/ES, diálogo ampliar/próxima/salvar JPEG local, CSP e ausência rede/polling | Smoke catálogo, JPEG e segurança caminho | Abrir ampliar salvar e conferir hash | P1 |
+| CLASS-014 | Protetor tela e expansão | A/P/U | Papel de parede manual documentado não equivale protetor de tela; oferecer integração autorizada sem mudar Windows automaticamente; 88 futuras congeladas | Contador 12, extensão até 100 sem duplicar | Configuração voluntária e reversível | P1 |
+| CLASS-015 | Licenças e exclusões | H/A/X/U/P | Sem ROM, DRM bypass, Godot, jogo próprio, ORION ativo; verificar licenças de imagens, modelos 3D, áudio, links e termos; metadados domínio público não bastam | Inventário ativos/licenças e ausência módulos excluídos | Pacote sem ativos não autorizados, acesso externo legítimo | P0 |

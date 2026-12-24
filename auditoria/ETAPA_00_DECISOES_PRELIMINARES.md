@@ -227,3 +227,11 @@ Preservar interrupções foco/saída/externo, catálogo 100 (71/29), 12 originai
 | olympus_test.go | Preservar testes scanner, não restaurar jogos | Cobertura/hash 13–42, cancelamento 43–48 | Execução futura; não contar como divergência |
 
 Etapa 01 barrada; confronto Git definitivo pendente.
+
+## Emenda de reconciliação — determinação do idealizador, 24/12/2026
+
+Denominador oficial: 77 unidades de auditoria, sendo 74 divergências conteudo_real do TSV e três pares de caminhos engine/ versus raiz (quarantine.go, scanner.go, scanner_test.go). Cada par constitui uma única unidade de decisão de caminho canônico, não dois arquivos adicionais. Preservar o núcleo scanner gerado conforme aceite anterior; não restaurar duplicatas. Mantidos os 38 formalizados e 39 restantes por determinação do idealizador, sem reabrir aceites. Os quatro genéricos audit/audit.go, globalintel/feed.go, go.mod e labcheck/check.go integram os restantes, sem dupla contagem. Cruzamento nominal integral ainda pendente de prova; esta emenda fixa a regra de contagem, não certifica o mapa. Etapa 01 barrada.
+
+## Grupo 9 — início de leitura estática (Git)
+
+zeuvoryx_adaptive.py, blob 987afeeb0bedec480861c942066e56adef7fd9d5: linhas 1–3 finalidade consultiva; 10–12 integração engine/scanner.go; 25–29 coleta de indicadores via FromReasons e Observe, inclusive antes do limiar; 30–36 resultado auxiliar; 37–41 gravação de código e apresentação de índice sintético, não probabilidade. O script não demonstra sozinho local de armazenamento, retenção, consentimento ou ausência de transmissão: rastrear implementação de adaptive.Observe e consumidores. Decisão preliminar: mesclar seletivamente, preservar revisão humana, testar ausência de envio e persistência indevida, sem autorização automática de quarentena. Nenhum teste executado, nenhuma unidade adicional formalizada. Grupo 8 permanece pendente de prova integral.

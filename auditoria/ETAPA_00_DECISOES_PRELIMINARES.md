@@ -58,3 +58,19 @@ Nenhuma restauração autorizada. Classificação por natureza do arquivo, não 
 | zeuvoryx_adaptive.py | 987afeeb0bedec480861c942066e56adef7fd9d5 | b93600ac178ab924f58dfff56e767a40d70182d6 | Não substituir código; comparar contratos e testes antes de recuperação seletiva. | U — revisão semântica individual pendente |
 | zeuvoryx_upgrade.py | f7f1b87da8fd01715c4d59c8fdeadffc88046b18 | 08c165ffa021b6e5c7b70e802d37964194174cd7 | Não substituir código; comparar contratos e testes antes de recuperação seletiva. | U — revisão semântica individual pendente |
 | zip_test.go | b2ce45450214706de77fbe1c8057b7770cd7062d | e399aa0a3410083cf7e72084eb273d2b19efe717 | Não substituir código; comparar contratos e testes antes de recuperação seletiva. | U — revisão semântica individual pendente |
+
+## Grupo 2 — aceito pelo idealizador em 24/12/2026
+
+Contagem cumulativa: 7/77 divergências reais (6 anteriores + main.go). Não reabrir Grupo 1. Base bf633fe1a640174ece4e3872fde3bcd54adf59a4; evidência TSV normalizado em 54e2cda11334ea6181d16ff4b93d76e4127b2b8f.
+
+| Arquivo | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| main.go | Mesclar seletivamente; auto scan desativado por padrão | Entrada, cancelamento, E2/E3; fechamento durante scan | Saídas abruptas e limpeza incompleta |
+| desktop_windows.go | Preservar gerado; exclusivo confirmado no TSV, ausente no inventário Git | E2/E3; aguardar trabalhadores e filhos WebView2 | Cancelar contexto não prova término |
+| single_instance309_windows.go | Manter Git; CRLF apenas | Instância única por sessão | Identidade Lab303 deve ser atualizada futuramente |
+| single_instance309_windows_test.go | Manter Git; CRLF apenas | Test309SingleInstance | Não comprova ausência de órfãos |
+| scopeprogress/shutdown_test.go | Manter Git; CRLF apenas | TestAwaitShutdown: normal, cooperativo, sem resposta | Não comprova término de processos físicos |
+
+Mapeamento aceito da revisão anterior (linhas da fonte gerada, não revalidado fisicamente neste turno): os.Exit 588, 592, 625, 636, 651; log.Fatal 661, 667, 684, 727. Sete posteriores ao defer de diagnóstico 595. Correção futura: saída graciosa, aguardar trabalhadores e filhos, trocar Lab303, teste físico de órfãos. Não executar correções agora. Testes não executados; E2/E3 não aprovados. Etapa 01 barrada. Próximo Grupo 3: relatórios, receipts e cobertura por motor.
+
+Blobs Git conferidos: main.go 979d52c19b4dc5ddf379e9ad15273879340b639a; instância 8b630c60ce48651c812aaf311efe1ddfd7d11511; teste instância c15d5c94d3bddc4804e5d9fe9543be0278612d93; shutdown ac4f412e1cc0fcbf180cb55144d25bbfb2aaf7fd. Desktop gerado e9ada6d97864b40511cc4e63094f478dc114a009.

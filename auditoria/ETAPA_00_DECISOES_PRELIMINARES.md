@@ -277,3 +277,42 @@ Privacidade: activity.go 19–24 Observe recebe vetor, mantém contadores, horá
 Grupo 8 U nomeados: guia P0, navegação Zeus/Classics/Galeria, recuperação/foco/encerramento WebView2, DPI, ícone, VERSIONINFO e rsrc. Sem incremento.
 
 Reconciliação: TSV 74, 33 nomes encontrados nas tabelas anteriores incluindo setup309.iss, 41 complementares. Candidatos temáticos para dois nomes faltantes Grupo 1: engine/scan308_test.go e scan306_windows_test.go. Hipótese não ratificada; não remover do mapa comprovado até confirmação. Após Adaptive, 29 candidatos para 27 unidades oficiais. Quatro genéricos permanecem incluídos. Etapa 01 barrada.
+
+## Ratificação nominal e Grupo 10 — 24/12/2026
+
+Idealizador ratifica agora engine/scan308_test.go e scan306_windows_test.go como integrantes Grupo 1, não alegação histórica. Grupo 15 absorvido sem incremento. 50/77 antes Grupo 10, 27 restantes únicos. Sete arquivos abaixo lidos integralmente no Git, decisões documentais; confronto com gerado e testes físicos pendentes. 57/77 revisados, 20 restantes.
+
+| Arquivo | Decisão | REQ/teste futuro | Risco |
+|---|---|---|---|
+| alert310_windows.go | Mesclar seletivo | 3–6 MessageBeep; testar somente achados, silêncio e cancelamento | Ruído/repetição; consumidor U |
+| audit/audit.go | Mesclar seletivo | 6–22 eventos e chave local; 24–40 HMAC e escrita; 42–61 relatórios e histórico; testar ACL Windows, retenção e exclusão | HMAC não cifra; limite 100 só apresentação; relatórios arbitrários podem conter dados pessoais |
+| audit/audit_test.go | Preservar | 3–14 reabertura, integridade, chave errada, traversal, não sobrescrever | Não executado; falta teste retenção/ACL |
+| behaviorwatch/behavior.go | Mesclar seletivo | 4–12 XML fornecido, GUID, imagem, alvo, IP; 14–19 correlação somente leitura; testar limites e falsos positivos | Caminhos/IP potencialmente pessoais; origem e consentimento U |
+| behaviorwatch/behavior_test.go | Preservar | 3–24 correlação, deduplicação e limites XML | Não executado |
+| behaviorwatch/network.go | Mesclar seletivo | 4–18 correlação GUID/IP, callback reputação; testar callback exclusivamente local e erros | Callback pode transmitir IP se consumidor não respeitar contrato |
+| behaviorwatch/network_test.go | Preservar | 3–6 IPs documentais, duplicação, erro e isolamento GUID | Não executado; não prova ausência de rede real |
+
+Privacidade: audit/audit.go 12–22 UserConfigDir/ZEUVORYX/lab305-audit, key.bin; 33–49 JSON persistente autenticado, não criptografado; 61 limita retorno, não retenção. Consentimento, prazo, exclusão, ACL efetiva e consumidores U. behaviorwatch/behavior.go 7–12 recebe io.Reader, não coleta Sysmon diretamente; 14–19 mapas em memória, sem escrita/rede neste arquivo. network.go 14 passa IP normalizado a callback, cuja implementação e transmissão externa U; não declarar privacidade ponta a ponta. Testes sintéticos separados de dados reais. Grupo 8 U mantidos, Etapa 01 barrada.
+
+### Mapa nominal restante (20 únicos)
+
+1. driveopt310_windows.go
+2. driveopt310_windows_test.go
+3. familygate/network.go
+4. familygate/network_test.go
+5. familygate/policy.go
+6. familygate/policy_test.go
+7. globalintel/daily314.go
+8. globalintel/daily314_test.go
+9. globalintel/feed.go
+10. globalintel/feed_test.go
+11. globalintel/link.go
+12. globalintel/link_test.go
+13. globalintel/seed.go
+14. go.mod
+15. impact/snapshot.go
+16. impact/snapshot_test.go
+17. labcheck/check.go
+18. labcheck/check_test.go
+19. maintenance310_windows.go
+20. maintenance310_windows_test.go

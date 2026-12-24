@@ -31,3 +31,5 @@ jobs:
         with:
           name: dry-checkpoint-evidence
           path: ${{ runner.temp }}/zeuvoryx-evidence
+
+# T06 patch_guard: authorized after Tree Gate run 51670506054.

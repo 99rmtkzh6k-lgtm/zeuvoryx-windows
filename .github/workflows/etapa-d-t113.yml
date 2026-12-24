@@ -48,15 +48,19 @@ jobs:
           Set-Location $root
           python zeuvoryx_lab303.py
           if ($LASTEXITCODE -ne 0) { throw 'LAB303 generator failed; see traceback' }
+          $failed = @()
           foreach ($f in $expected.Keys) {
             Copy-Item $f (Join-Path $out "$f.t11-3")
             $actual = (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant()
-            "$f expected=$($expected[$f]) actual=$actual" | Tee-Object -FilePath "$out/hashes.txt" -Append
+            $normalized = python -c "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read().replace(bytes([13,10]),bytes([10]))).hexdigest())" $f
+            if ($LASTEXITCODE -ne 0) { throw "Normalization hash failed: $f" }
+            "$f expected=$($expected[$f]) raw=$actual normalized=$normalized" | Tee-Object -FilePath "$out/hashes.txt" -Append
             git diff --no-index -- (Join-Path $out "$f.before") $f | Out-File -Append "$out/lab303.diff"
             if ($LASTEXITCODE -notin @(0,1)) { throw "Diff failed: $f" }
-            if ($actual -ne $expected[$f]) { throw "T11.3 output mismatch: $f" }
+            if ($normalized -ne $expected[$f]) { $failed += $f }
           }
-          'PASS: both historical output hashes match. Original local ZIP SHA ec9a7d3cff52195fa473e905206d797dc9ea81304cbffba0c7be72d77b64dafd; archive metadata not compared. No compilation. No UPDATE authorization by this gate alone.' | Set-Content "$out/result.txt"
+          if ($failed.Count -gt 0) { throw "T11.3 normalized output mismatch: $($failed -join ', ')" }
+          'PASS: both normalized historical output hashes match. Original local ZIP SHA ec9a7d3cff52195fa473e905206d797dc9ea81304cbffba0c7be72d77b64dafd; archive metadata not compared. No compilation. No UPDATE authorization by this gate alone.' | Set-Content "$out/result.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

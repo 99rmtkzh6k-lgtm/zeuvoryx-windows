@@ -1578,4 +1578,76 @@ foreach ($f in @('intel.go','intel_test.go','engine/readguard.go','engine/readgu
 git diff --no-index -- "$evidence/scanner-before-guard.go" engine/scanner.go | Out-File "$evidence/patch-guard.diff"
 if ($LASTEXITCODE -notin @(0,1)) { throw 'T06 diff failed' }
 Write-Host 'T06 source generation complete; no compilation or scanner execution'
+Snapshot '11-before-fraud'
+foreach ($f in @('fraud.go','fraud_test.go')) { if (Test-Path $f) { throw "Collision T07: $f" } }
+$ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$source = @'
+package main
+
+import (
+ "fmt"
+ "strings"
+ "unicode"
+)
+
+type FraudAssessment struct {
+ Signals []string `json:"signals"`
+ Assessment string `json:"assessment"`
+ Actions []string `json:"actions"`
+}
+type fraudRule struct { label string; terms []string }
+var fraudRules = []fraudRule{
+ {"Solicitação de segredo de carteira ou código de acesso", []string{"seed phrase", "frase de recuperacao", "chave privada", "private key", "codigo de verificacao", "codigo sms", "one time password", "codigo 2fa"}},
+ {"Promessa de lucro sem risco", []string{"lucro garantido", "retorno garantido", "ganho garantido", "guaranteed profit", "guaranteed returns", "sem risco", "risk free"}},
+ {"Cobrança antecipada para recuperar ou liberar dinheiro", []string{"taxa de desbloqueio", "taxa de recuperacao", "taxa para sacar", "unlock fee", "recovery fee", "deposito para liberar"}},
+ {"Pressão ou ameaça de bloqueio", []string{"conta sera bloqueada", "account suspended", "urgente confirme", "acao imediata", "verify immediately"}},
+ {"Solicitação de acesso remoto", []string{"instale anydesk", "instale teamviewer", "install anydesk", "install teamviewer", "acesso remoto ao seu computador"}},
+ {"Solicitação de aprovação ou assinatura de carteira", []string{"aprovar transacao", "assine a transacao", "approve transaction", "sign transaction", "conecte sua carteira", "connect your wallet"}},
+ {"Solicitação de documentos ou selfie", []string{"envie seu cpf", "envie uma selfie", "foto do seu documento", "send your passport", "send your id"}},
+}
+func fraudNormalize(s string) string {
+ // Handles common Latin accents and whitespace; not a comprehensive confusable detector.
+ var b strings.Builder; b.Grow(len(s)); space:=false
+ for _,r:=range s { r=unicode.ToLower(r); switch r {case 'á','à','ã','â','ä':r='a';case 'é','ê','è','ë':r='e';case 'í','ì','î','ï':r='i';case 'ó','ò','õ','ô','ö':r='o';case 'ú','ù','û','ü':r='u';case 'ç':r='c'}; if unicode.Is(unicode.Mn,r){continue}; if unicode.IsSpace(r)||unicode.IsPunct(r)||unicode.IsControl(r)||unicode.Is(unicode.Cf,r){if !space{b.WriteByte(' ');space=true};continue}; b.WriteRune(r);space=false }
+ return strings.TrimSpace(b.String())
+}
+func assessFraud(raw string)(FraudAssessment,error){
+ r:=FraudAssessment{Signals:[]string{},Actions:[]string{},Assessment:"Inconclusivo: nenhum padrão reconhecido; não comprova legitimidade"}
+ if len(raw)>16384||strings.TrimSpace(raw)=="" {return r,fmt.Errorf("Informe uma mensagem de até 16 KiB, sem senhas ou dados pessoais")}
+ s:=fraudNormalize(raw)
+ for _,rule:=range fraudRules{for _,term:=range rule.terms{if strings.Contains(s,term){r.Signals=append(r.Signals,rule.label);break}}}
+ if len(r.Signals)>0{r.Assessment="Atenção: padrões de possível fraude; confirme por canal independente";r.Actions=[]string{"Não envie dinheiro, códigos, documentos ou segredos de carteira.","Não abra links nem instale programas indicados na mensagem.","Confirme pelo aplicativo oficial ou contato conhecido, em dispositivo confiável."}}
+ return r,nil
+}
+
+// No user-supplied commands, secrets or destinations are accepted by the response planner.
+func incidentPlan(kind string)([]string,error){
+ switch kind {
+ case "malware":return []string{"Se houver atividade suspeita em andamento, desconecte o dispositivo da rede manualmente; em acesso remoto você poderá perder a conexão.","Abra Motor Defender e atualize assinaturas em rede confiável quando for seguro.","Execute uma varredura completa e solicite o tratamento de ameaças ativas, com confirmação.","Confira o resultado e execute outra análise. Se persistir, procure suporte especializado.","Preserve evidências e restaure somente backups confiáveis após a contenção."},nil
+ case "crypto":return []string{"Interrompa pagamentos e não pague supostas taxas de recuperação.","Em dispositivo limpo, contate a corretora pelo aplicativo oficial e solicite bloqueio de saques ou da conta, se disponível.","Encerre sessões, revogue chaves API e permissões suspeitas por meios oficiais. Altere senhas e configure MFA resistente a phishing.","Se a frase de recuperação ou chave privada foi exposta, procure orientação confiável para transferir os ativos remanescentes a uma nova carteira segura. Nunca compartilhe a frase.","Preserve identificadores de transações e registre ocorrência. A recuperação de fundos não é garantida."},nil
+ case "identity":return []string{"Em dispositivo limpo, proteja primeiro o e-mail principal: altere senha, encerre sessões e revise recuperação e MFA.","Contate bancos e serviços pelos canais oficiais, conteste operações e peça bloqueio conforme necessário.","Consulte contas e relacionamentos no Registrato pelos canais oficiais do Banco Central.","Preserve evidências, registre ocorrência e monitore novas contas e transações."},nil
+ case "ransomware":return []string{"Desconecte o dispositivo afetado da rede para conter a propagação; não conecte backups.","Preserve evidências e procure suporte especializado, sobretudo em redes empresariais.","Não pague resgate como garantia de recuperação. Trate ameaças detectadas e corrija a causa antes de restaurar.","Restaure backups offline confiáveis após validação do ambiente; altere credenciais comprometidas em dispositivo limpo."},nil
+ default:return nil,fmt.Errorf("Tipo de incidente não permitido")
+ }
+}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'fraud.go'), $source, $utf8)
+$source = @'
+package main
+import("os";"strconv";"testing";"strings";"context")
+var fraudCases=[]struct{text string;want bool}{
+ {"ENVIE SUA FRASE DE RECUPERAÇÃO",true},{"Retorno garantido sem risco",true},{"Pague taxa de desbloqueio",true},{"Urgente confirme seus dados",true},{"Instale AnyDesk",true},{"Conecte sua carteira",true},{"Envie seu CPF",true},{"Your account suspended",true},{"Reunião confirmada amanhã",false},{"Relatório de despesas disponível",false},
+}
+func TestFraudCases(t *testing.T){for _,v:=range fraudCases{r,e:=assessFraud(v.text);if e!=nil||(len(r.Signals)>0)!=v.want{t.Fatalf("case %q: %+v %v",v.text,r,e)}}}
+func TestFraudInputLimits(t *testing.T){for _,v:=range []string{"",strings.Repeat("a",16385)}{if _,e:=assessFraud(v);e==nil{t.Fatal("invalid input accepted")}};r,e:=assessFraud("CÓDIGO\tSMS");if e!=nil||len(r.Signals)!=1{t.Fatal(r,e)}}
+func TestIncidentPlans(t *testing.T){for _,v:=range []string{"crypto","identity","malware","ransomware"}{r,e:=incidentPlan(v);if e!=nil||len(r)<4{t.Fatal(v,r,e)}};if _,e:=incidentPlan("arbitrary");e==nil{t.Fatal("unknown plan")}}
+func TestRemediationDispatch(t *testing.T){d:=defenderController{ctx:context.Background(),run:func(_ context.Context,s string)(map[string]any,error){if !strings.Contains(s,"Remove-MpThreat -ErrorAction Stop")||strings.Count(s,"Get-MpThreat -ErrorAction Stop")!=2{t.Error("missing treatment or verification")};return map[string]any{"activeBefore":float64(2),"activeAfter":float64(1)},nil}};if e:=d.start("remediate");e!=nil{t.Fatal(e)};r:=awaitDefender(t,&d);if r.Error!=""||r.Result["activeAfter"]!=float64(1){t.Fatal(r)}}
+func TestProtectivePolicyAllowlist(t *testing.T){for _,v:=range []struct{name,prop string}{{"network-block","EnableNetworkProtection"},{"folder-block","EnableControlledFolderAccess"}}{op,ok:=defenderOperations[v.name];if !ok||!strings.Contains(op.script,"Set-MpPreference -"+v.prop+" Enabled -ErrorAction Stop")||strings.Count(op.script,"Get-MpPreference -ErrorAction Stop")!=2||!strings.Contains(op.script,"[int]$after -ne 1"){t.Fatal(v.name)}}}
+func TestSyntheticFraudMillion(t *testing.T){if os.Getenv("ZEUVORYX_STRESS")!="1"{t.Skip("opt-in synthetic workload")};for i:=0;i<1000000;i++{v:=fraudCases[i%len(fraudCases)];r,e:=assessFraud(v.text+" ref "+strconv.Itoa(i));if e!=nil||(len(r.Signals)>0)!=v.want{t.Fatalf("case %d",i)}};t.Log("1000000 synthetic message evaluations; 800000 marked, 200000 unmarked; not live attacks")}
+'@
+[IO.File]::WriteAllText((Join-Path $PWD 'fraud_test.go'), $source, $utf8)
+Snapshot '12-after-fraud'
+foreach ($f in @('fraud.go','fraud_test.go')) { if (!(Test-Path $f -PathType Leaf)) { throw "Missing T07 output: $f" }; Copy-Item $f (Join-Path $evidence ($f+'.t07')); git diff --no-index -- NUL $f | Out-File -Append "$evidence/fraud.diff"; if ($LASTEXITCODE -notin @(0,1)) { throw "T07 diff failed: $f" } }
+Write-Host 'T07 source generation complete; no remediation or tests executed'
 exit 0

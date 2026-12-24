@@ -144,3 +144,22 @@ Integração relatada e aceita: updater/secure.go 56 verifica manifesto, 178 pac
 | stability_windows_test.go | Preservar e ampliar | Limites e concorrência logs | Encerramento insuficiente |
 
 Limpeza: máximo 200 candidatos entre 5000 entradas, .tmp com sete dias, prévia cinco minutos, revalidação identidade e atributos. Exclusão definitiva; confirmação humana explícita e recuperação são requisitos comerciais bloqueantes. Até quatro trabalhadores, logs 256 KiB, retenção sete dias, limite flexível Go 256 MiB em máquinas até dois processadores lógicos; não inclui WebView2. Grupo 6 inventário TSV a seguir. Etapa 01 barrada; nenhuma alteração funcional.
+
+## Grupo 6 — Zeus, correção obrigatória de voz pelo idealizador
+
+38/77 decisões documentais (35 + 3 divergências reais TSV). Evidências locais relatadas anteriormente, não reexecutadas neste turno; confronto semântico Git obrigatório antes Etapa 01. Testes não executados.
+
+| Arquivo | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| assistant_lab/core.test.cjs | Preservar contratos | Métricas reais, identidade, três idiomas, respostas fundamentadas | Perguntas múltiplas U |
+| language_windows.go | Mesclar seletivamente | Persistência e resolução PT-BR EN ES | Fallback inglês; integração U |
+| language_windows_test.go | Preservar e ampliar | Idiomas válidos e inválidos | Tradução integral U |
+| companion_profile_windows.go | Preservar exclusivo | Salvar, carregar, apagar perfil | Isolamento e troca de perfil U |
+| companion_profile_windows_test.go | Preservar exclusivo, classificação preliminar | Privacidade e persistência | Contratos individuais U |
+| zeus_audio_windows.go | Preservar exclusivo e implementar/comprovar voz futuramente | Inventário, captura autorizada, STT local, retenção/descarte | Inventário não comprova captura |
+| assistant_lab/generated-companion-fixture.html | Classificar exclusivo | Interface | Não equivale ao EXE |
+| assistant_lab/generated-guide-fixture.html | Classificar exclusivo | Guia | Não equivale ao EXE |
+
+26 CRLF classificados sem recontagem. Evidência histórica: language_windows.go 14–16,21–28,31–37,42–69; teste 7–24; core.test.cjs 18–21. zeus_audio_windows.go 15–30 inventário somente; companion.js 193–199 síntese local, 195 aviso indisponibilidade, 202 cancela; companion_profile_windows.go 17–22,30–35,73 perfil JSON local,150–161 apagar. Offline: respostas determinísticas, ajuda, preferências e síntese condicionada a voz instalada; companion.js 82 declara limitações online. Provas físicas offline multi-pergunta e recuperação WebView2 U.
+
+**BLOQUEIO COMERCIAL VOZ — determinação do idealizador:** ausência de microfone no computador atual é condição de hardware, não decisão de produto. Função ouvir/comandos de voz obrigatória; não remover. Implementar e comprovar captura somente autorizada, STT local, política explícita de retenção/descarte, sem microfone degradar com aviso e texto funcional, com microfone funcionar. Não considerar ausência de captura como aceite final de privacidade. Preservar síntese local PT/EN/ES e perfis de hardware aprovados. Sem rede, sem microfone e com microfone são cenários de teste distintos. Nenhuma implementação agora. Etapa 01 barrada.

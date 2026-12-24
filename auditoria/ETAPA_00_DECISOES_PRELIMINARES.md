@@ -127,3 +127,20 @@ Contagem documental 27/77 (13 + 14 linhas conteudo_real do TSV já inventariadas
 | signatureav/scan_test.go | Preservar testes | EICAR, arquivos intactos, raízes, unidades e métricas | ClamAV físico U |
 
 Integração relatada e aceita: updater/secure.go 56 verifica manifesto, 178 pacote; updater/install_windows.go 47 revalida; cmd/sign-release/main.go 20 verifica manifesto produzido; labcheck/check.go 39–44 verifica assinatura, adulteração e repetição; updater/secure_test.go 29–31 produz manifesto assinado. Releaseguard falha fechada no verificador. secure.go 34–63 usa sequência major*10^12+minor*10^6+patch e versão atual; persistência independente da maior sequência não identificada. Testar reinstalação, recuperação e reinicialização. Caminho automático examinado usa Releaseguard; não afirmar ausência absoluta de alternativas. Bearfoos sem vínculo causal comprovado. Quarentena reversível exige consentimento, identidade, evidência e recuperação; comprovar integração nativa. Grupo 5: oito arquivos inventariados, atenção à confirmação humana e reversibilidade de limpeza. Etapa 01 barrada. Nenhuma alteração funcional.
+
+## Grupo 5 — decisões de leitura local consolidadas
+
+35/77 decisões documentais (27 + 8 conteudo_real confirmados no TSV). Evidências locais relatadas anteriormente, não reexecutadas neste turno; confronto semântico Git obrigatório antes Etapa 01. Testes não executados.
+
+| Arquivo | Decisão | REQ / teste futuro | Risco |
+|---|---|---|---|
+| performance308_windows.go | Mesclar seletivamente | CPU RAM armazenamento cache | Latência e métricas indisponíveis |
+| performance308_windows_test.go | Preservar testes | Matemática e métricas nativas | Tipo numérico CPU |
+| optimization310_windows.go | Mesclar seletivamente | Prévia seleção identidade confirmação e recuperação | Exclusão definitiva |
+| optimization310_windows_test.go | Preservar e ampliar | Alteração seleção inválida expiração | Consentimento e recuperação não testados |
+| scan_power_windows.go | Preservar política gerada | Respeitar suspensão Windows | Scan interrompido |
+| scan_power_windows_test.go | Preservar testes | Bateria falhas encerramento idempotente | Integração U |
+| stability_windows.go | Mesclar seletivamente | Limitar trabalhadores diagnóstico memória | Encerramento repetido; RAM Go apenas |
+| stability_windows_test.go | Preservar e ampliar | Limites e concorrência logs | Encerramento insuficiente |
+
+Limpeza: máximo 200 candidatos entre 5000 entradas, .tmp com sete dias, prévia cinco minutos, revalidação identidade e atributos. Exclusão definitiva; confirmação humana explícita e recuperação são requisitos comerciais bloqueantes. Até quatro trabalhadores, logs 256 KiB, retenção sete dias, limite flexível Go 256 MiB em máquinas até dois processadores lógicos; não inclui WebView2. Grupo 6 inventário TSV a seguir. Etapa 01 barrada; nenhuma alteração funcional.

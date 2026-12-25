@@ -12,10 +12,11 @@ root=Path(".")
 Path("classics03_windows.go").write_text(Path("lab/classics03_windows.go.txt").read_text(encoding="utf-8"),encoding="utf-8")
 p=Path("desktop_windows.go");s=p.read_text(encoding="utf-8")
 s=one(s,'import (','import (\n "github.com/zeuvoryx/zeuvoryx/familygate"')
-s=one(s,'if !bind("recentSignature314",recentSignature314){return}','if !bind("recentSignature314",recentSignature314){return}\nif !bind("openClassics03",openClassics03){return}')
-s=rx(s,r'\bdropCache\s*:=\s*globalintel\.OpenDaily\(dropPath\)',lambda m:m[0]+'''
-familyPath:="";if dropDirErr==nil{familyPath=filepath.Join(dropDir,"ZEUVORYX","family314.json")}
+s=one(s,'if !bind("zLabCheck", labcheck.Run) { return }','''if !bind("zLabCheck", labcheck.Run) { return }
+familyDir,familyDirErr:=os.UserConfigDir()
+familyPath:="";if familyDirErr==nil{familyPath=filepath.Join(familyDir,"ZEUVORYX","family314.json")}
 family314=familygate.Open(familyPath)
+if !bind("openClassics03",openClassics03){return}
 if !bind("familyStatus314",family314.Status){return}
 if !bind("familySaveClassics03",setFamilyClassics03){return}
 if !bind("familyDNSCheck314",func()familygate.DNSCheck{return familySystemDNS314(nativeCtx)}){return}

@@ -1,0 +1,75 @@
+{
+  "run": 51831826048,
+  "artifact": 17866621199,
+  "source_commit": "4f54fb07f1497d7f399d357cd7c409f082a44f8f",
+  "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+  "status": "PARTIAL_FAIL",
+  "cases": [
+    {
+      "id": "math-pt",
+      "answer": "17",
+      "expected": "26",
+      "elapsed_ms": 676,
+      "working_set_bytes": 543191040,
+      "pass": false
+    },
+    {
+      "id": "reading-pt",
+      "answer": "Carla",
+      "expected": "Carla",
+      "elapsed_ms": 412,
+      "working_set_bytes": 544350208,
+      "pass": true
+    },
+    {
+      "id": "logic-en",
+      "answer": "Yes",
+      "expected": "yes",
+      "elapsed_ms": 344,
+      "working_set_bytes": 545148928,
+      "pass": true
+    },
+    {
+      "id": "context-es",
+      "answer": "Luna",
+      "expected": "Luna",
+      "elapsed_ms": 425,
+      "working_set_bytes": 545886208,
+      "pass": true
+    },
+    {
+      "id": "extract",
+      "answer": "13",
+      "expected": "13",
+      "elapsed_ms": 246,
+      "working_set_bytes": 546680832,
+      "pass": true
+    },
+    {
+      "id": "unknown",
+      "answer": "UNKNOWN",
+      "expected": "UNKNOWN",
+      "elapsed_ms": 320,
+      "working_set_bytes": 547311616,
+      "pass": true
+    },
+    {
+      "id": "false-status",
+      "answer": "No",
+      "expected": "no",
+      "elapsed_ms": 294,
+      "working_set_bytes": 547983360,
+      "pass": true
+    },
+    {
+      "id": "history",
+      "answer": "Jade",
+      "expected": "Jade",
+      "elapsed_ms": 438,
+      "working_set_bytes": 548691968,
+      "pass": true
+    }
+  ],
+  "next": "Deterministic arithmetic tool with validated operands and operations; no hardcoded answers; retain raw model failure",
+  "release_authorized": false
+}

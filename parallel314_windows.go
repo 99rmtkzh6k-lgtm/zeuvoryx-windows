@@ -164,7 +164,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  return rep,e
 }
 func(s *State) parallelCustom314(ctx context.Context,path string,progress func(int,int64))(engine.Report,error){
- return s.concurrent314(ctx,[]string{path},func()(engine.Report,error){return s.scanner.Scan(engine.WithLiveReport(ctx,s.publishLive),path,progress)})
+ return s.concurrent314(ctx,[]string{path},func()(engine.Report,error){return s.scanner.Scan(engine.WithLiveReport(ctx,func(r engine.Report){s.publishLiveFor(ctx,r)}),path,progress)})
 }
 type diagnostic314 struct{
  Version string

@@ -1,5 +1,6 @@
 package main
 import (
+ "context"
  "time"
  "slices"
  "github.com/zeuvoryx/zeuvoryx/engine"
@@ -8,9 +9,15 @@ import (
 const liveFindingLimit=500
 const liveErrorLimit=20
 // Source owns its worker mutex. Copy only new, immutable finding and error entries.
+type scanIdentity309 struct{}
+func(s *State) publishLiveFor(ctx context.Context,src engine.Report) {
+ id,_:=ctx.Value(scanIdentity309{}).(string)
+ src.ScanID=id
+ s.publishLive(src)
+}
 func(s *State) publishLive(src engine.Report) {
  s.mu.Lock();defer s.mu.Unlock()
- if !s.running{return}
+ if !s.running||src.ScanID==""||src.ScanID!=s.report.ScanID{return}
  old:=s.report
  if src.Files<old.Files||src.Bytes<old.Bytes||len(src.Findings)<len(old.Findings)||len(src.Errors)<len(old.Errors){return}
  src.ScanID=old.ScanID;src.ScanMode=old.ScanMode

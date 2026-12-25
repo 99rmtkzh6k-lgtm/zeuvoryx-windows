@@ -281,10 +281,10 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
         return r
     }
     r := engine.Report{Root: strings.Join(roots, "; "), SignatureRoots: append([]string(nil), roots...), Started: time.Now(), Findings: []engine.Finding{}}
-    s.publishLive(r)
+    s.publishLiveFor(ctx,r)
     var mu sync.Mutex
     lastLive := time.Now()
-    publish := func(force bool) { if force || time.Since(lastLive) >= 200*time.Millisecond { s.publishLive(r); lastLive = time.Now() } }
+    publish := func(force bool) { if force || time.Since(lastLive) >= 200*time.Millisecond { s.publishLiveFor(ctx,r); lastLive = time.Now() } }
     var wg sync.WaitGroup
     jobs := make(chan string, 32)
     addError := func(path string, err error) {
@@ -341,7 +341,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
     r.OmittedErrorDetails = r.ErrorCount-len(r.Errors)
     if progress != nil { progress(r.Files,r.Bytes) }
     sort.SliceStable(r.Findings, func(i,j int) bool { return r.Findings[i].Risk > r.Findings[j].Risk })
-    s.publishLive(r)
+    s.publishLiveFor(ctx,r)
     return r
 }
 
@@ -420,6 +420,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 			s.mu.Unlock()
 		}
 
+		ctx = context.WithValue(ctx, scanIdentity309{}, scanID)
 		ctx = context.WithValue(ctx, parallelKey314{}, true)
 		var rep engine.Report
 		var e error

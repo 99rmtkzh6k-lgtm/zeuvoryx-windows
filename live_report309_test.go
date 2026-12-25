@@ -72,3 +72,19 @@ func Test309RejectForeignSession(t *testing.T){
  s.publishLiveFor(current,engine.Report{Files:3,Bytes:30})
  if s.report.Files!=2{t.Fatal("finished session accepted publication")}
 }
+
+func Test327SkippedViewCap(t *testing.T) {
+ s := &State{report: engine.Report{Started: time.Now(), ErrorCount: 40, Skipped: 40, ErrorCategories: map[string]int{"access_denied": 40}}}
+ for i := 0; i < 40; i++ {
+  s.report.SkippedDetails = append(s.report.SkippedDetails, scanretry.SkippedError{Path: "locked.tmp", CodigoWindows: 5})
+  if i < 30 { s.report.Errors = append(s.report.Errors, "denied") }
+ }
+ s.report.OmittedErrorDetails = 10
+ for _, running := range []bool{true, false} {
+  s.running = running
+  view, _ := s.reportSnapshotLocked(true)
+  full, _ := s.reportSnapshotLocked(false)
+  if len(view.SkippedDetails) != 20 || len(view.Errors) != 20 || view.OmittedErrorDetails != 20 || view.ErrorCount != 40 || view.ErrorCategories["access_denied"] != 40 { t.Fatal("invalid bounded view") }
+  if len(full.SkippedDetails) != 40 || len(full.Errors) != 30 || full.OmittedErrorDetails != 10 { t.Fatal("export evidence lost") }
+ }
+}

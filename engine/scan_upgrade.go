@@ -217,7 +217,7 @@ func (r *Report) Summarize() {
     dt:=0.0
     if r.ScannerDurationMS!=nil {
         dt=float64(*r.ScannerDurationMS)/1000
-    } else if !r.Started.IsZero()&&!r.Finished.IsZero() {
+    } else if r.SignatureState==""&&!r.InProgress&&!r.Started.IsZero()&&!r.Finished.IsZero() {
         dt=r.Finished.Sub(r.Started).Seconds()
     }
     if dt>=0.001 {

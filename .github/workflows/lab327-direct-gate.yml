@@ -27,6 +27,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Preflight Classics host
+        shell: pwsh
+        run: |
+          dotnet publish lab/room-host/ClassicsRoom.csproj -c Release -r win-x64 --self-contained true -o "$env:RUNNER_TEMP/ClassicsRoom"
+          if ($LASTEXITCODE -ne 0) { throw 'Classics host compilation failed' }
+          if (!(Test-Path "$env:RUNNER_TEMP/ClassicsRoom/ClassicsRoom.exe")) { throw 'Classics host missing' }
+          if (!(Test-Path "$env:RUNNER_TEMP/ClassicsRoom/nova-sala/index.html")) { throw 'Classics room missing' }
       - name: Restore original Zeus integration
         shell: pwsh
         run: |

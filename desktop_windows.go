@@ -130,7 +130,8 @@ func runDesktop(s *State, _ bool) {
  if !bind("getScanState", func() map[string]any {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return map[string]any{"running": s.running, "files": s.files, "bytes": s.bytes, "report": s.report, "done": !s.report.Finished.IsZero(), "error": s.err, "monitor": monitorEnabled.Load()}
+		report,total:=s.reportSnapshotLocked(true)
+		return map[string]any{"running": s.running, "files": s.files, "bytes": s.bytes, "report": report, "finding_total":total, "done": !s.running && !report.Finished.IsZero(), "error": s.err, "monitor": monitorEnabled.Load()}
 	}) {
 		return
 	}

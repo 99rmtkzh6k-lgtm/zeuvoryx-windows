@@ -43,7 +43,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  publishSignature := func(r *engine.Report) {
   signatureMu.Lock()
   defer signatureMu.Unlock()
-  if signatureOpen { lastSignatureActivity = r.SignatureActivity; lastSignatureReports = append([]signatureav.Report(nil),r.SignatureReports...); s.publishSignatureProgress314(r) }
+  if signatureOpen { lastSignatureActivity = signatureav.CloneActivity(r.SignatureActivity); lastSignatureReports = signatureav.CloneReports(r.SignatureReports); s.publishSignatureProgress314(r) }
  }
  observeSignature := func(f signatureav.Finding) {
   signatureMu.Lock()

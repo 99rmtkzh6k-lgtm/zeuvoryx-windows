@@ -295,6 +295,20 @@ func runDesktop(s *State, _ bool) {
  }){return}
  if !bind("openReports315",openReports315){return}
  if !bind("autoReportStatus315",autoReportStatus315){return}
+ if !bind("reportText315",func(kind,id string)(string,error){
+ switch kind {
+ case "current":
+  r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}
+  return formatReportText315(r)
+ case "history":
+  a,e:=audit.Default();if e!=nil{return "",e};data,e:=a.ReadReport(id);if e!=nil{return "",e}
+  return formatRawReportText315(data)
+ case "diag":
+  r:=diag.report();if len(r.Samples)==0{return "",fmt.Errorf("Nenhuma amostra de diagnóstico")}
+  return formatReportText315(r)
+ default:return "",fmt.Errorf("Tipo de relatório inválido")
+ }
+ }){return}
  if !bind("savedReportText315",readLastReportText315){return}
  if !bind("exportReport",func()(string,error){
  r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}

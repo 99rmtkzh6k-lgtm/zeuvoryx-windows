@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zeuvoryx/zeuvoryx/audit"
 	"github.com/zeuvoryx/zeuvoryx/engine"
 	"github.com/zeuvoryx/zeuvoryx/scanplan"
 	"github.com/zeuvoryx/zeuvoryx/ui"
@@ -378,12 +379,19 @@ func (s *State) startScan(path string, automatic bool) bool {
 	s.files = 0
 	s.bytes = 0
 	s.err = ""
-	s.report = engine.Report{}
+	scanID, idErr := audit.NewID()
+	mode := "custom"
+	if automatic { mode = "full"; if path == ":quick:" { mode = "quick" } }
+	started := time.Now()
+	s.report = engine.Report{ScanID: scanID, ScanMode: mode, Started: started, Root: path, Partial: true}
 
 	s.mu.Unlock()
 
 	go func() {
 		defer cancel()
+		store, storeErr := audit.Default()
+		if idErr != nil { storeErr = idErr }
+		if storeErr == nil { _, storeErr = store.Add(audit.Event{Kind: "scan_started", ScanID: scanID, Mode: mode}) }
 
 		progress := func(n int, b int64) {
 			s.mu.Lock()
@@ -403,10 +411,17 @@ func (s *State) startScan(path string, automatic bool) bool {
 			rep, e = s.scanner.Scan(ctx, path, progress)
 		}
 
+		rep.ScanID = scanID
+		rep.ScanMode = mode
+		if rep.Started.IsZero() { rep.Started = started }
+		if rep.Finished.IsZero() { rep.Finished = time.Now() }
+		if e != nil { rep.ScanError = e.Error() }
+		rep.Summarize()
+		if e != nil { rep.Partial = true }
+		if storeErr == nil { storeErr = store.Finish(scanID, mode, rep, audit.Event{Files: rep.Files, Bytes: rep.Bytes, Skipped: rep.Skipped, Alerts: len(rep.Findings), ErrorCount: len(rep.Errors), Cancelled: rep.Cancelled, Partial: rep.Partial, Error: rep.ScanError}) }
+		if storeErr != nil { rep.AuditError = storeErr.Error() }
 		s.mu.Lock()
 		defer s.mu.Unlock()
-
-		rep.Summarize()
 		s.report = rep
 		s.files = rep.Files
 		s.bytes = rep.Bytes

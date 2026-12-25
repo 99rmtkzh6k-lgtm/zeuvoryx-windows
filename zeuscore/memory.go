@@ -46,6 +46,12 @@ func RecallOrResearch(ctx context.Context, store KnowledgeStore, question, langu
  if err!=nil{return Knowledge{},err}
  if !validKnowledge(k,question,language,time.Now()){return Knowledge{},ErrKnowledgeUnavailable}
  if err=ctx.Err();err!=nil{return Knowledge{},err}
- if err=store.Save(ctx,k);err!=nil{return Knowledge{},err}
+ if err=store.Save(ctx,k);err!=nil{return k,&KnowledgeSaveError{Cause:err}}
  return k,nil
 }
+
+// KnowledgeSaveError reports that a verified answer is available but was not saved.
+// Callers may display the returned knowledge with a persistence warning.
+type KnowledgeSaveError struct { Cause error }
+func(e *KnowledgeSaveError) Error()string{return "knowledge available but not saved: "+e.Cause.Error()}
+func(e *KnowledgeSaveError) Unwrap()error{return e.Cause}

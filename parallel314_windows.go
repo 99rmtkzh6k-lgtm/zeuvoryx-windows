@@ -12,10 +12,10 @@ type windowsResult314 struct{data map[string]any; problem string}
 // One ClamAV process plus the bounded ZEUVORYX worker pool, no per-file process fanout.
 // Windows resident protection is not disabled or replaced. No parallel destructive operations.
 func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engine.Report,error))(engine.Report,error){
- resetSignature314()
  scanID,_:=ctx.Value(scanIdentity309{}).(string)
  // Caller holds s.mu. Diagnostics without an active scan never publish to State.
  active:=func()bool{return s.running&&scanID!=""&&s.report.ScanID==scanID}
+ s.mu.Lock();if active(){resetSignature314()};s.mu.Unlock()
  auxOpen:=true // guarded by s.mu; late auxiliary results cannot mutate another session
  invOpen:=true
  publishScope:=func(v scopeprogress.Inventory){s.mu.Lock();defer s.mu.Unlock();if active()&&invOpen{s.report.Inventory314=v}}
@@ -46,12 +46,12 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  publishSignature := func(r *engine.Report) {
   signatureMu.Lock()
   defer signatureMu.Unlock()
-  if signatureOpen { lastSignatureActivity = signatureav.CloneActivity(r.SignatureActivity); lastSignatureReports = signatureav.CloneReports(r.SignatureReports); s.publishSignatureProgress314(r) }
+  if signatureOpen { lastSignatureActivity = signatureav.CloneActivity(r.SignatureActivity); lastSignatureReports = signatureav.CloneReports(r.SignatureReports); s.publishSignatureProgress314(scanID,r) }
  }
  observeSignature := func(f signatureav.Finding) {
   signatureMu.Lock()
   defer signatureMu.Unlock()
-  if signatureOpen { publishSignature314(f) }
+  if signatureOpen { s.mu.Lock();if active(){publishSignature314(f)};s.mu.Unlock() }
  }
  beh:=make(chan behaviorResult314,1);win:=make(chan windowsResult314,1)
  firstWindowsAudit := make(chan struct{})
@@ -159,7 +159,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  rep.SignatureActivity=r.SignatureActivity
  rep.SignatureState=r.SignatureState;rep.SignatureProblem=r.SignatureProblem;rep.SignatureReports=r.SignatureReports
  rep.SignatureStartedMS315=r.SignatureStartedMS315;rep.SignatureFinishedMS315=r.SignatureFinishedMS315;rep.SignatureDurationMS315=r.SignatureDurationMS315
- rep.SignatureRecent314=signatureRecentFindings314();rep.SignatureRecentLimit314=100
+ s.mu.Lock();if active(){rep.SignatureRecent314=signatureRecentFindings314();rep.SignatureRecentLimit314=100};s.mu.Unlock()
  rep.BehaviorLocal=b.data;rep.BehaviorProblem=b.problem
  rep.Inventory314=inv
  rep.ChangeMonitor315=changeMonitor315Snapshot()

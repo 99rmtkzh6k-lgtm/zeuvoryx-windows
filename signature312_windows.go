@@ -28,8 +28,8 @@ func signaturePhase312(ctx context.Context, rep *engine.Report, publish func(*en
 }
 
 // Publish the batch result; the live signal buffer separately supplies partial findings.
-func(s *State) publishSignatureProgress314(rep *engine.Report){
- s.mu.Lock();defer s.mu.Unlock();if !s.running{return}
+func(s *State) publishSignatureProgress314(scanID string,rep *engine.Report){
+ s.mu.Lock();defer s.mu.Unlock();if !s.running||scanID==""||s.report.ScanID!=scanID{return}
  if rep.SignatureState!=""{s.report.SignatureState=rep.SignatureState}
  s.report.SignatureStartedMS315=rep.SignatureStartedMS315
  s.report.SignatureFinishedMS315=rep.SignatureFinishedMS315

@@ -1,0 +1,41 @@
+name: LAB 327 direct source gate
+on:
+  push:
+    branches: [lab-candidate-327-exclusion]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  direct:
+    if: github.ref == 'refs/heads/lab-candidate-327-exclusion'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Test and compile unchanged source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go test -count=1 -run '^Test327SkippedViewCap$' -v .
+          if ($LASTEXITCODE -ne 0) { throw 'Regression test failed' }
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          go build -trimpath -o dist/ZEUVORYX-3.0.27-LAB.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZEUVORYX-327-direct-LAB
+          path: dist/ZEUVORYX-3.0.27-LAB.exe
+          if-no-files-found: error

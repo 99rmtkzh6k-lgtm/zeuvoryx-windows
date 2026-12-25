@@ -68,3 +68,26 @@ func TestReport315IndependentReceipts(t *testing.T){
  normalize:=func(data []byte)string{var out strings.Builder;var v any;dec:=json.NewDecoder(strings.NewReader(string(data)));dec.UseNumber();if err:=dec.Decode(&v);err!=nil{t.Fatal(err)};if err:=json.NewEncoder(&out).Encode(v);err!=nil{t.Fatal(err)};return out.String()}
  if normalize(jb)!=normalize([]byte(html.UnescapeString(embedded))){t.Fatal("JSON and HTML evidence differ")}
 }
+
+
+func TestLAB327ReportEngineSeparation(t *testing.T) {
+ for _, present := range []bool{false,true} {
+  v := map[string]any{"files":42,"partial":true}
+  if present {
+   v["windows_local_314"]=map[string]any{"source":"Defender","status":"<observed>"}
+   v["signature_reports"]=[]map[string]any{{"scanned_files":17}}
+  }
+  p,e:=writeHTMLReport315(t.TempDir(),"engines",v)
+  if e!=nil{t.Fatal(e)}
+  b,e:=os.ReadFile(p);if e!=nil{t.Fatal(e)}
+  s:=string(b)
+  for _,want:=range []string{"ZEUVORYX — recibo da varredura própria","Microsoft Defender — evidência de consulta ao Windows","Consulta de estado não comprova varredura do Defender"} {
+   if !strings.Contains(s,want){t.Fatalf("missing %q",want)}
+  }
+  if present {
+   if !strings.Contains(s,"ClamAV — recibo independente")||!strings.Contains(s,"<dd>17</dd>")||strings.Contains(s,"<observed>"){t.Fatal("incorrect engine evidence")}
+  }else{
+   if !strings.Contains(s,"Sem evidência de consulta disponível")||!strings.Contains(s,"ClamAV — sem recibo de varredura disponível"){t.Fatal("missing explicit unavailable state")}
+  }
+ }
+}

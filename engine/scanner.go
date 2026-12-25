@@ -1,6 +1,7 @@
 package engine
 
 import (
+ "github.com/zeuvoryx/zeuvoryx/scanplan"
  "github.com/zeuvoryx/zeuvoryx/scopeprogress"
  "github.com/zeuvoryx/zeuvoryx/changeguard"
  "github.com/zeuvoryx/zeuvoryx/signatureav"
@@ -351,13 +352,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 	paths := make(chan string, 64)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	workers := runtime.NumCPU()
-	if workers > 4 {
-		workers = 4
-	}
-	if workers < 1 {
-		workers = 1
-	}
+	workers := scanplan.CurrentWorkers(runtime.NumCPU())
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func() {

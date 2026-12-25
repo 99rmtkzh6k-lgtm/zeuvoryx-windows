@@ -376,6 +376,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 					continue
 				}
 				hits, e := s.examine(ctx, path, st.Size())
+				if ctx.Err() != nil { return }
 				mu.Lock()
 				if e != nil {
 					report.Skipped++

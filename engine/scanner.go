@@ -1,6 +1,7 @@
 package engine
 
 import (
+ "github.com/zeuvoryx/zeuvoryx/signatureav"
     "github.com/zeuvoryx/zeuvoryx/adaptive"
  "github.com/zeuvoryx/zeuvoryx/scanretry"
 	"archive/zip"
@@ -41,6 +42,16 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+ SignatureRoots []string `json:"signature_roots,omitempty"`
+ SignatureState string `json:"signature_state,omitempty"`
+ SignatureProblem string `json:"signature_problem,omitempty"`
+ SignatureReports []signatureav.Report `json:"signature_reports,omitempty"`
+ SignatureRecent314 []signatureav.Finding `json:"signature_recent_314,omitempty"`
+ SignatureRecentLimit314 int `json:"signature_recent_limit_314,omitempty"`
+ SignatureStartedMS315 int64 `json:"signature_started_unix_ms,omitempty"`
+ SignatureFinishedMS315 int64 `json:"signature_finished_unix_ms,omitempty"`
+ SignatureDurationMS315 int64 `json:"signature_duration_ms"`
+ SignatureActivity *signatureav.Activity `json:"signature_activity,omitempty"`
     InProgress bool `json:"in_progress"`
     SnapshotAt time.Time `json:"snapshot_at"`
     ScanID string `json:"scan_id"`

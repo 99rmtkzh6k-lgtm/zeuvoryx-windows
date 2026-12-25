@@ -90,8 +90,11 @@ func runDesktop(s *State, _ bool) {
         closing.Store(true)
         stopNative()
         operationGate.Lock();defer operationGate.Unlock()
-        s.mu.Lock();defer s.mu.Unlock()
+        s.mu.Lock()
         if s.cancel!=nil{s.cancel()}
+        done:=s.scanDone
+        s.mu.Unlock()
+        if done!=nil{<-done}
     }()
     startLocal := func(path string) (bool,error) {
         if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()

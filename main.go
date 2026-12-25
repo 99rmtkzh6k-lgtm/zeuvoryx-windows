@@ -31,6 +31,7 @@ type State struct {
 	files      int
 	bytes      int64
 	cancel     context.CancelFunc
+	scanDone   chan struct{}
 	report     engine.Report
 	err        string
 	scanner    *engine.Scanner
@@ -394,6 +395,8 @@ func (s *State) startScan(path string, automatic bool) bool {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	s.cancel = cancel
+	done := make(chan struct{})
+	s.scanDone = done
 	s.running = true
 	s.files = 0
 	s.bytes = 0
@@ -407,6 +410,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 	s.mu.Unlock()
 
 	go func() {
+		defer close(done)
 		defer cancel()
 		stopAuto315 := s.startAutoReport315(scanID)
 		store, storeErr := audit.Default()

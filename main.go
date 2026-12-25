@@ -405,6 +405,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 
 	go func() {
 		defer cancel()
+		stopAuto315 := s.startAutoReport315(scanID)
 		store, storeErr := audit.Default()
 		if idErr != nil { storeErr = idErr }
 		if storeErr == nil { _, storeErr = store.Add(audit.Event{Kind: "scan_started", ScanID: scanID, Mode: mode}) }
@@ -442,6 +443,8 @@ func (s *State) startScan(path string, automatic bool) bool {
 		if e != nil { rep.Partial = true }
 		if storeErr == nil { storeErr = store.Finish(scanID, mode, rep, audit.Event{Files: rep.Files, Bytes: rep.Bytes, Skipped: rep.Skipped, Alerts: len(rep.Findings), ErrorCount: rep.ErrorCount, Cancelled: rep.Cancelled, Partial: rep.Partial, Error: rep.ScanError}) }
 		if storeErr != nil { rep.AuditError = storeErr.Error() }
+		// Join the periodic writer before releasing the scan lifecycle gate.
+		stopAuto315(rep)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.report = rep

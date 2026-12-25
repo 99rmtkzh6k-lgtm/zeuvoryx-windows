@@ -1,0 +1,22 @@
+{
+  "status": "LAB_CANDIDATE_NOT_VERIFIED",
+  "runtime": {
+    "version": "b13689",
+    "prerelease": true,
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13689/llama-b13689-bin-win-cpu-x64.zip",
+    "sha256": "31a6fbf02585597785f319d1b2a2a28e23af658fb9e9bd67637d7ce36463ed03"
+  },
+  "balanced": {
+    "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+    "revision": "12145bd1d629190a4d44254073650877954d02c9",
+    "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/12145bd1d629190a4d44254073650877954d02c9/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "license": "Apache-2.0"
+  },
+  "complete": {
+    "status": "PENDING"
+  },
+  "download_verified": false,
+  "inference_verified": false,
+  "release_authorized": false
+}

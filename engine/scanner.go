@@ -1,6 +1,8 @@
 package engine
 
 import (
+ "github.com/zeuvoryx/zeuvoryx/scopeprogress"
+ "github.com/zeuvoryx/zeuvoryx/changeguard"
  "github.com/zeuvoryx/zeuvoryx/signatureav"
     "github.com/zeuvoryx/zeuvoryx/adaptive"
  "github.com/zeuvoryx/zeuvoryx/scanretry"
@@ -42,6 +44,12 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+ Inventory314 scopeprogress.Inventory `json:"inventory_314"`
+ ChangeMonitor315 changeguard.Status `json:"change_monitor_315"`
+ BehaviorLocal map[string]any `json:"behavior_local,omitempty"`
+ BehaviorProblem string `json:"behavior_problem,omitempty"`
+ WindowsLocal314 map[string]any `json:"windows_local_314,omitempty"`
+ WindowsProblem314 string `json:"windows_problem_314,omitempty"`
  SignatureRoots []string `json:"signature_roots,omitempty"`
  SignatureState string `json:"signature_state,omitempty"`
  SignatureProblem string `json:"signature_problem,omitempty"`

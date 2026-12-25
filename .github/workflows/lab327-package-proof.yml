@@ -35,7 +35,7 @@ jobs:
           count=0
           normalized=[]
           failures=[]
-          text_ext={'.js','.cjs','.css','.html','.json','.txt','.md','.svg'}
+          text_ext={'.js','.cjs','.css','.html','.json','.txt','.md','.py','.svg'}
           for f in src.rglob('*'):
               if not f.is_file(): continue
               g=dst/f.relative_to(src)
@@ -51,8 +51,16 @@ jobs:
                   failures.append(('different',str(f)))
           print('Line ending only:',normalized)
           print('Failures:',failures)
-          assert not failures
           print('Original room files identical:',count)
+          print('Total source files checked:',count+len(normalized)+len(failures))
+          assert not failures
           assert count>0
           print('Package files:',sum(f.is_file() for f in p.rglob('*')))
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify packaged Classics behavior and gallery
+        run: |
+          node --test proof-package/ClassicsRoom/nova-sala/tunnel-focus.test.cjs
+          node proof-package/ClassicsRoom/nova-sala/gallery/smoke.cjs

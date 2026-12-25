@@ -1,5 +1,5 @@
 package main
-import("encoding/json";"errors";"io";"os";"path/filepath";"testing";"strings")
+import("html";"encoding/json";"errors";"io";"os";"path/filepath";"testing";"strings")
 func TestReport315DurableFile(t *testing.T){
  dir:=filepath.Join(t.TempDir(),"ZEUVORYX-Relatórios")
  for _,partial:=range []bool{true,false}{
@@ -49,4 +49,22 @@ func TestReport315DurableFileHTML(t *testing.T){
  b,e:=os.ReadFile(p);if e!=nil{t.Fatal(e)};s:=string(b)
  if strings.Contains(s,"<script>alert(1)</script>")||!strings.Contains(s,"&lt;script&gt;")||!strings.Contains(s,"skipped_details")||!strings.Contains(s,"codigo_windows"){t.Fatal(s)}
  if _,e=writeHTMLReport315(dir,"invalid",make(chan int));e==nil{t.Fatal("invalid report accepted")}
+}
+
+func TestReport315IndependentReceipts(t *testing.T){
+ dir:=t.TempDir()
+ raw:=json.RawMessage(`{"scan_id":"test","files":9007199254740993,"scanner_duration_ms":1000,"signature_reports":[{"root":"C:\\\\test","scanned_files":17,"engine_reported_errors":-1,"evidence_315":{"error_count_known":false}},{"root":"D:\\\\test","scanned_files":29,"engine_duration_seconds":2.5,"problem":"<script>alert(1)</script>"}]}`)
+ jp,e:=writeAutoReport315(dir,"json",raw);if e!=nil{t.Fatal(e)}
+ hp,e:=writeHTMLReport315(dir,"html",raw);if e!=nil{t.Fatal(e)}
+ jb,e:=os.ReadFile(jp);if e!=nil{t.Fatal(e)}
+ hb,e:=os.ReadFile(hp);if e!=nil{t.Fatal(e)}
+ page:=string(hb)
+ if strings.Count(page,"ClamAV — recibo independente")!=2{t.Fatal("missing independent receipts")}
+ if !strings.Contains(page,"<dd>9007199254740993</dd>"){t.Fatal("integer precision lost")}
+ if !strings.Contains(page,"<dd>17</dd>")||!strings.Contains(page,"<dd>29</dd>"){t.Fatal("engine counts missing")}
+ if strings.Contains(page,"<script>alert(1)</script>"){t.Fatal("unescaped content")}
+ _,tail,ok:=strings.Cut(page,"<pre>");if !ok{t.Fatal("missing full JSON")}
+ embedded,_,ok:=strings.Cut(tail,"</pre>");if !ok{t.Fatal("missing JSON terminator")}
+ normalize:=func(data []byte)string{var out strings.Builder;var v any;dec:=json.NewDecoder(strings.NewReader(string(data)));dec.UseNumber();if err:=dec.Decode(&v);err!=nil{t.Fatal(err)};if err:=json.NewEncoder(&out).Encode(v);err!=nil{t.Fatal(err)};return out.String()}
+ if normalize(jb)!=normalize([]byte(html.UnescapeString(embedded))){t.Fatal("JSON and HTML evidence differ")}
 }

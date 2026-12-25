@@ -413,8 +413,10 @@ func (s *State) startScan(path string, automatic bool) bool {
 
 		progress := func(n int, b int64) {
 			s.mu.Lock()
-			s.files = n
-			s.bytes = b
+			if s.running && s.report.ScanID == scanID && scanID != "" {
+				s.files = n
+				s.bytes = b
+			}
 			s.mu.Unlock()
 		}
 

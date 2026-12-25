@@ -272,6 +272,24 @@ func samePath(a, b string) bool {
 }
 
 // scanRoots uses a bounded worker pool instead of a sequential per-file loop.
+// publishLive takes an independent snapshot while the caller owns the worker lock.
+func (s *State) publishLive(r engine.Report) {
+    s.mu.Lock()
+    defer s.mu.Unlock()
+    if !s.running { return }
+    r.ScanID = s.report.ScanID
+    r.ScanMode = s.report.ScanMode
+    r.InProgress = true
+    r.Partial = true
+    r.SnapshotAt = time.Now()
+    r.Findings = append([]engine.Finding(nil), r.Findings...)
+    for i := range r.Findings { r.Findings[i].Reasons = append([]string(nil), r.Findings[i].Reasons...); if p := r.Findings[i].AdaptiveScore; p != nil { v := *p; r.Findings[i].AdaptiveScore = &v } }
+    r.Errors = append([]string(nil), r.Errors...)
+    s.report = r
+    s.files = r.Files
+    s.bytes = r.Bytes
+}
+
 func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
     r := engine.Report{Root: strings.Join(roots, "; "), Started: time.Now(), Findings: []engine.Finding{}}
     var mu sync.Mutex
@@ -383,7 +401,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 	mode := "custom"
 	if automatic { mode = "full"; if path == ":quick:" { mode = "quick" } }
 	started := time.Now()
-	s.report = engine.Report{ScanID: scanID, ScanMode: mode, Started: started, Root: path, Partial: true}
+	s.report = engine.Report{ScanID: scanID, ScanMode: mode, Started: started, Root: path, Partial: true, InProgress: true, SnapshotAt: started}
 
 	s.mu.Unlock()
 
@@ -408,9 +426,11 @@ func (s *State) startScan(path string, automatic bool) bool {
 		} else if automatic {
 			rep, e = s.fullScan(ctx, progress)
 		} else {
-			rep, e = s.scanner.Scan(ctx, path, progress)
+			rep, e = s.scanner.Scan(engine.WithLiveReport(ctx, s.publishLive), path, progress)
 		}
 
+		rep.InProgress = false
+		rep.SnapshotAt = time.Now()
 		rep.ScanID = scanID
 		rep.ScanMode = mode
 		if rep.Started.IsZero() { rep.Started = started }

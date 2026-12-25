@@ -192,7 +192,7 @@ function install(doc,win,core,articles){
  function voice(text){
   if(!v.checked||!text||typeof win.speechSynthesis==='undefined'||typeof win.SpeechSynthesisUtterance!=='function')return;
   const now=Date.now();if(now-lastVoice<2500||win.speechSynthesis.speaking||win.speechSynthesis.pending)return;
-  try {const local=win.speechSynthesis.getVoices().find(x=>x.localService===true&&x.lang.toLowerCase().split('-')[0]===lang()&&/Francisca|Jenny|Dalia|Luciana|Joana|Maria|Michelle|Samantha|Zira|Monica|Paulina|Helena|Ava|Aria|Sonia|Elvira/i.test(x.name));if(!local){voiceState.textContent=tr().voicefail;return}
+  try {const compatible=win.speechSynthesis.getVoices().filter(x=>x.localService===true&&typeof x.lang==='string'&&x.lang.toLowerCase().split('-')[0]===lang());const local=compatible.find(x=>/Francisca|Jenny|Dalia|Luciana|Joana|Maria|Michelle|Samantha|Zira|Monica|Paulina|Helena|Ava|Aria|Sonia|Elvira/i.test(x.name))||compatible[0];if(!local){voiceState.textContent=tr().voicefail;return}
    const u=new win.SpeechSynthesisUtterance(lang()==='pt'?text.replace(/ZEUVORYX/g,'Zeuvórix'):text);u.voice=local;u.lang=local.lang;
    const ticket=++speakTicket,finish=()=>{if(ticket===speakTicket){face.classList.remove('speaking');ownUtterance=null}};
    u.onstart=()=>{if(ticket===speakTicket&&v.checked)face.classList.add('speaking')};u.onend=finish;u.onerror=()=>{if(ticket===speakTicket){finish();voiceState.textContent=tr().voicefail}};

@@ -212,7 +212,15 @@ func (r *Report) Summarize() {
     for _,f:=range r.Findings{if f.SHA256!=""{hashed++}}
     r.DuplicateAlertPaths=hashed-len(seen)
     r.FilesPerSecond=0;r.MBPerSecond=0
-    if dt:=r.Finished.Sub(r.Started).Seconds();!r.Started.IsZero()&&!r.Finished.IsZero()&&dt>0{
+    // Native scanner duration takes precedence over integrated wall time.
+    // Below one millisecond the recorded resolution cannot support a rate.
+    dt:=0.0
+    if r.ScannerDurationMS!=nil {
+        dt=float64(*r.ScannerDurationMS)/1000
+    } else if !r.Started.IsZero()&&!r.Finished.IsZero() {
+        dt=r.Finished.Sub(r.Started).Seconds()
+    }
+    if dt>=0.001 {
         r.FilesPerSecond=float64(r.Files)/dt;r.MBPerSecond=float64(r.Bytes)/1e6/dt
     }
 }

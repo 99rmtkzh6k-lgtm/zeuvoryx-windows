@@ -321,7 +321,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 	}
 	report = Report{Started: time.Now(), Root: abs, Findings: []Finding{}}
 	publishLiveReport(ctx, report)
-	defer func(){report.Summarize(); publishLiveReport(ctx, report)}()
+	defer func(){report.OmittedErrorDetails=report.ErrorCount-len(report.Errors);report.Summarize(); publishLiveReport(ctx, report)}()
 	if ctx.Err() != nil {
 		report.Cancelled = true
 		report.Finished = time.Now()
@@ -329,7 +329,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 	}
 	if info.Mode().IsRegular() {
 		hits, e := s.examine(ctx, abs, info.Size())
-		if ctx.Err() != nil { report.Cancelled = true; report.Finished = time.Now(); return report, nil }; if e!=nil{report.Skipped=1;report.Errors=append(report.Errors,abs+": "+e.Error());report.Finished=time.Now();return report,e}
+		if ctx.Err() != nil { report.Cancelled = true; report.Finished = time.Now(); return report, nil }; if e!=nil{report.Skipped=1;report.ErrorCount++;CountScanError(&report,e);RecordSkipped(&report,abs,e);report.Errors=append(report.Errors,abs+": "+e.Error());report.Finished=time.Now();return report,e}
         report.Files = 1
 		report.Bytes = info.Size()
 		report.Findings = append(report.Findings, hits...)
@@ -362,6 +362,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 				if e != nil || !st.Mode().IsRegular() {
 					mu.Lock()
 					report.Skipped++
+                    if e!=nil {report.ErrorCount++;CountScanError(&report,e);RecordSkipped(&report,path,e);if len(report.Errors)<30 {report.Errors=append(report.Errors,path+": "+e.Error())}}
 					publishLiveReport(ctx, report)
 				mu.Unlock()
 					continue
@@ -370,7 +371,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 				mu.Lock()
 				if e != nil {
 					report.Skipped++
-					if len(report.Errors) < 30 {
+					report.ErrorCount++;CountScanError(&report,e);RecordSkipped(&report,path,e)
+                    if len(report.Errors) < 30 {
 						report.Errors = append(report.Errors, path+": "+e.Error())
 					}
 				} else {
@@ -391,7 +393,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 		if e != nil {
 			mu.Lock()
 			report.Skipped++
-			if len(report.Errors) < 30 {
+			report.ErrorCount++;CountScanError(&report,e);RecordSkipped(&report,path,e)
+                    if len(report.Errors) < 30 {
 				report.Errors = append(report.Errors, path+": "+e.Error())
 			}
 			publishLiveReport(ctx, report)

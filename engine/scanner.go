@@ -250,6 +250,12 @@ func analyze(path string, data []byte, fullHash string, ioc map[string]string) *
     return hit
 }
 func (s *Scanner) examine(ctx context.Context, path string, size int64) ([]Finding, error) {
+ return retryScanRead(ctx,func()([]Finding,error){
+  return safeScanRead(func()([]Finding,error){return s.examineUnchecked(ctx,path,size)})
+ })
+}
+
+func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64) ([]Finding, error) {
 	f, e := scanretry.Open(ctx, path)
 	if e != nil {
 		return nil, e

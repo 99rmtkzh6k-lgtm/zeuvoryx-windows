@@ -85,8 +85,16 @@ func runDesktop(s *State, _ bool) {
     defer stopNative()
     native := &defenderController{ctx:nativeCtx, run:runDefenderOperation}
     var operationGate sync.Mutex
+    var closing atomic.Bool
+    defer func(){
+        closing.Store(true)
+        operationGate.Lock();defer operationGate.Unlock()
+        s.mu.Lock();defer s.mu.Unlock()
+        if s.cancel!=nil{s.cancel()}
+    }()
     startLocal := func(path string) (bool,error) {
         if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()
+        if closing.Load(){return false,fmt.Errorf("Interface em encerramento")}
         if native.status().Running { return false,fmt.Errorf("Aguarde a operação do Windows") }
         if !s.startScan(path,true) { return false,fmt.Errorf("Varredura já em andamento") }
         return true,nil
@@ -334,6 +342,7 @@ func runDesktop(s *State, _ bool) {
     localized := strings.Replace(desktopHTML, `data-z-mode="auto" data-z-lang="pt-BR"`, `data-z-mode="`+mode+`" data-z-lang="`+lang+`"`,1)
     w.SetHtml(localized)
 	w.Run()
+    closing.Store(true)
 }
 
 // chooseVideo opens the standard Windows file picker; no user text is evaluated as a command.

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/zeuvoryx/zeuvoryx/engine"
+	"github.com/zeuvoryx/zeuvoryx/scanplan"
 	"github.com/zeuvoryx/zeuvoryx/ui"
 )
 
@@ -282,9 +283,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
         r.Skipped++
         if len(r.Errors) < 30 { r.Errors = append(r.Errors, path+": "+err.Error()) }
     }
-    workers := runtime.NumCPU()
-    if workers > 4 { workers = 4 }
-    if workers < 1 { workers = 1 }
+    workers := scanplan.CurrentWorkers(runtime.NumCPU())
     lastProgress := time.Time{}
     for i := 0; i < workers; i++ {
         wg.Add(1)

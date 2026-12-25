@@ -1,0 +1,31 @@
+//go:build windows
+
+package main
+
+import (
+    "os"
+    "path/filepath"
+    "testing"
+)
+func TestCompanionProfileRoundTrip(t *testing.T){
+    dir:=filepath.Join(t.TempDir(),"ZEUVORYX","Assistant")
+    a:=&companionProfileStore{dir:dir}
+    p,e:=a.load();if e!=nil||p.Name!=""{t.Fatalf("initial profile: %+v %v",p,e)}
+    p,e=a.save(companionProfile{Name:"  Leonardo  Botelho ",Voice:true,Reminders:false})
+    if e!=nil||p.Name!="Leonardo Botelho" {t.Fatalf("save %+v %v",p,e)}
+    b:=&companionProfileStore{dir:dir}
+    p,e=b.load();if e!=nil||p.Name!="Leonardo Botelho"||!p.Voice||p.Reminders{t.Fatalf("reopen %+v %v",p,e)}
+    p,e=b.save(companionProfile{Name:"Maria",Voice:false,Reminders:true});if e!=nil||p.Name!="Maria"{t.Fatalf("replace: %+v %v",p,e)}
+    ok,e:=b.forget();if e!=nil||!ok{t.Fatal("forget",e)}
+    p,e=a.load();if e!=nil||p.Name!=""{t.Fatal("not forgotten",e)}
+}
+func TestCompanionProfileRejectsInvalid(t *testing.T){
+    s:=&companionProfileStore{dir:filepath.Join(t.TempDir(),"ZEUVORYX","Assistant")}
+    for _,name:=range []string{"<script>","a/b","a--b","", "123","  "}{if _,e:=s.save(companionProfile{Name:name});e==nil{t.Fatal("accepted",name)}}
+    if _,e:=s.save(companionProfile{Name:"Ana-Maria"});e!=nil{t.Fatal(e)}
+    path,_:=s.path();if e:=os.WriteFile(path,[]byte(`{"name":"Ana","private":"secret"}`),0600);e!=nil{t.Fatal(e)}
+    if _,e:=s.load();e==nil{t.Fatal("accepted extra field")}
+    if e:=os.WriteFile(path,make([]byte,2048),0600);e!=nil{t.Fatal(e)}
+    if _,e:=s.load();e==nil{t.Fatal("accepted oversized profile")}
+    if ok,e:=s.forget();!ok||e!=nil{t.Fatal(e)}
+}

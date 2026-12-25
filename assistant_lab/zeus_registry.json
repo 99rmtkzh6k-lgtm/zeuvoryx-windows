@@ -1,0 +1,207 @@
+{
+  "schema": 2,
+  "platform": "Windows x64",
+  "coverage": "partial: existing guide targets only",
+  "controls": [
+    {
+      "id": "quick",
+      "selector": "#quick",
+      "description": {
+        "pt": "Examina rapidamente locais comuns em busca de ameaças.",
+        "en": "Quickly scans common locations for threats.",
+        "es": "Examina rápidamente ubicaciones comunes en busca de amenazas."
+      },
+      "status": "described"
+    },
+    {
+      "id": "full",
+      "selector": "#start",
+      "description": {
+        "pt": "Examina os locais abrangidos pela varredura completa.",
+        "en": "Scans the locations covered by a full scan.",
+        "es": "Examina las ubicaciones incluidas en el análisis completo."
+      },
+      "status": "described"
+    },
+    {
+      "id": "cancel",
+      "selector": "#stop",
+      "description": {
+        "pt": "Solicita a interrupção da varredura; aguarde a confirmação do encerramento.",
+        "en": "Requests that scanning stop; wait for confirmation that it has ended.",
+        "es": "Solicita detener el análisis; espera la confirmación de que ha terminado."
+      },
+      "status": "described"
+    },
+    {
+      "id": "quarantine",
+      "selector": "nav button[data-page=\"quarantine\"]",
+      "description": {
+        "pt": "Consulta arquivos isolados e opções de recuperação disponíveis.",
+        "en": "Displays isolated files and available recovery options.",
+        "es": "Consulta los archivos aislados y las opciones de recuperación disponibles."
+      },
+      "status": "described"
+    },
+    {
+      "id": "alerts",
+      "selector": "nav button[data-page=\"alerts\"]",
+      "description": {
+        "pt": "Consulta avisos e ocorrências registrados pelo programa.",
+        "en": "Displays warnings and events recorded by the program.",
+        "es": "Consulta los avisos y eventos registrados por el programa."
+      },
+      "status": "described"
+    },
+    {
+      "id": "defender",
+      "selector": "nav button[data-page=\"defender\"]",
+      "description": {
+        "pt": "Abre as ferramentas de integração com o Microsoft Defender.",
+        "en": "Opens the Microsoft Defender integration tools.",
+        "es": "Abre las herramientas de integración con Microsoft Defender."
+      },
+      "status": "described"
+    },
+    {
+      "id": "defQuick",
+      "selector": "#defender button[data-native=\"quick\"]",
+      "description": {
+        "pt": "Solicita uma verificação rápida pelo Microsoft Defender.",
+        "en": "Requests a quick Microsoft Defender scan.",
+        "es": "Solicita un análisis rápido de Microsoft Defender."
+      },
+      "status": "described"
+    },
+    {
+      "id": "defFull",
+      "selector": "#defender button[data-native=\"full\"]",
+      "description": {
+        "pt": "Solicita uma verificação completa pelo Microsoft Defender.",
+        "en": "Requests a full Microsoft Defender scan.",
+        "es": "Solicita un análisis completo de Microsoft Defender."
+      },
+      "status": "described"
+    },
+    {
+      "id": "defStatus",
+      "selector": "#auditWindows",
+      "description": {
+        "pt": "Consulta o estado de proteção informado pelo Windows.",
+        "en": "Checks the protection status reported by Windows.",
+        "es": "Consulta el estado de protección que informa Windows."
+      },
+      "status": "described"
+    },
+    {
+      "id": "clam",
+      "selector": "#clamFolder311",
+      "description": {
+        "pt": "Abre a verificação de pasta pelo ClamAV, quando disponível.",
+        "en": "Opens folder scanning with ClamAV when available.",
+        "es": "Abre el análisis de carpetas con ClamAV, cuando esté disponible."
+      },
+      "status": "described"
+    },
+    {
+      "id": "fraud",
+      "selector": "#fraudCheck",
+      "description": {
+        "pt": "Examina sinais de fraude em uma mensagem suspeita.",
+        "en": "Checks a suspicious message for signs of fraud.",
+        "es": "Examina un mensaje sospechoso en busca de señales de fraude."
+      },
+      "status": "described"
+    },
+    {
+      "id": "link",
+      "selector": "#checkLink",
+      "description": {
+        "pt": "Examina sinais de risco em um endereço eletrônico.",
+        "en": "Checks a web address for risk signals.",
+        "es": "Examina una dirección electrónica en busca de señales de riesgo."
+      },
+      "status": "described"
+    },
+    {
+      "id": "reports",
+      "selector": "nav button[data-page=\"reports315\"]",
+      "description": {
+        "pt": "Consulta os relatórios das operações realizadas.",
+        "en": "Displays reports of completed operations.",
+        "es": "Consulta informes de las operaciones realizadas."
+      },
+      "status": "described"
+    },
+    {
+      "id": "update",
+      "selector": "#zUpdateCheck",
+      "description": {
+        "pt": "Consulta informações sobre atualizações disponíveis.",
+        "en": "Checks information about available updates.",
+        "es": "Consulta información sobre actualizaciones disponibles."
+      },
+      "status": "described"
+    },
+    {
+      "id": "games",
+      "selector": "#zClassicsNav03",
+      "description": {
+        "pt": "Abre a sala Classics com conteúdo externo.",
+        "en": "Opens the Classics lounge with external content.",
+        "es": "Abre la sala Classics con contenido externo."
+      },
+      "status": "described"
+    },
+    {
+      "id": "help",
+      "selector": "#zHelpOpen",
+      "description": {
+        "pt": "Abre a ajuda inteligente do Zeus.",
+        "en": "Opens Zeus smart help.",
+        "es": "Abre la ayuda inteligente de Zeus."
+      },
+      "status": "described"
+    },
+    {
+      "id": "media",
+      "selector": "nav button[data-page=\"media\"]",
+      "description": {
+        "pt": "Consulta ferramentas de análise de autenticidade de mídia, sem garantia de autenticidade.",
+        "en": "Displays media authenticity analysis tools, without guaranteeing authenticity.",
+        "es": "Consulta herramientas de análisis de autenticidad de medios, sin garantizar la autenticidad."
+      },
+      "status": "described"
+    },
+    {
+      "id": "tools",
+      "selector": "nav button[data-page=\"tools\"]",
+      "description": {
+        "pt": "Abre as ferramentas disponíveis nesta versão.",
+        "en": "Opens the tools available in this version.",
+        "es": "Abre las herramientas disponibles en esta versión."
+      },
+      "status": "described"
+    },
+    {
+      "id": "intel",
+      "selector": "nav button[data-page=\"intel\"]",
+      "description": {
+        "pt": "Consulta informações sobre ameaças disponíveis no programa.",
+        "en": "Displays threat information available in the program.",
+        "es": "Consulta información sobre amenazas disponible en el programa."
+      },
+      "status": "described"
+    },
+    {
+      "id": "engine",
+      "selector": "nav button[data-page=\"engine\"]",
+      "description": {
+        "pt": "Consulta informações sobre o motor e os recursos de inteligência artificial.",
+        "en": "Displays information about the engine and artificial intelligence features.",
+        "es": "Consulta información sobre el motor y las funciones de inteligencia artificial."
+      },
+      "status": "described"
+    }
+  ]
+}

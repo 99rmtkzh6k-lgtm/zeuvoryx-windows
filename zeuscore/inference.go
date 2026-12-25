@@ -24,7 +24,7 @@ func LocalInference(port uint16, token string) Infer {
   payload := map[string]any{
    "model":model, "stream":false, "max_tokens":256, "temperature":0.2,
    "messages":[]map[string]string{
-    {"role":"system","content":"You are Zeus, a local assistant. Answer in the user's language. Do not invent computer status or claim to execute actions. State uncertainty."},
+    {"role":"system","content":ProductKnowledge},
     {"role":"user","content":question},
    },
   }

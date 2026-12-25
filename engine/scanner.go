@@ -44,6 +44,11 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+ SkippedDetails []scanretry.SkippedError `json:"skipped_details,omitempty"`
+ ErrorCategories map[string]int `json:"error_categories,omitempty"`
+ BuildCommit string `json:"build_commit,omitempty"`
+ ErrorCount int `json:"error_count"`
+ OmittedErrorDetails int `json:"omitted_error_details"`
  Inventory314 scopeprogress.Inventory `json:"inventory_314"`
  ChangeMonitor315 changeguard.Status `json:"change_monitor_315"`
  BehaviorLocal map[string]any `json:"behavior_local,omitempty"`

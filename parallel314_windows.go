@@ -76,6 +76,16 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
     SignatureRoots: append([]string(nil), roots...),
     SignatureStartedMS315: started.UnixMilli(),
    }
+   if stageCtx.Err()!=nil {
+    r.SignatureState="partial"
+    r.SignatureProblem="Etapa de assinaturas cancelada antes da execução; cobertura incompleta."
+    r.Cancelled=true
+    r.SignatureFinishedMS315=time.Now().UnixMilli()
+    r.SignatureDurationMS315=time.Since(started).Milliseconds()
+    publishSignature(&r)
+    sig<-r
+    return
+   }
    publishSignature(&r)
    select {
    case signatureStage314 <- struct{}{}:

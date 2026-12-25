@@ -98,8 +98,12 @@ function zSummary(s){
  else{title=zT('Nenhum alerta no conteúdo examinado');detail=zT('Isso não comprova ausência de malware.');}
  if(s.done&&(r.partial||r.skipped)){detail+=' Cobertura parcial: '+fmt(r.skipped)+' itens ignorados.';kind='limited';}
  state.dataset.kind=kind;el('zTitle').textContent=title;el('zDetail').textContent=detail;
- const has=s.done&&Number.isFinite(r.files_per_second);
- el('zMetrics').textContent=has?fmt(Math.round(r.duration_ms/1000))+' s · '+r.files_per_second.toFixed(1)+zT(' arquivos/s · ')+r.mb_per_second.toFixed(2)+' MB/s · '+fmt(r.unique_finding_hashes)+zT(' hashes distintos'):zT('Métricas disponíveis ao fim da análise.');
+ const nativeMS=r.scanner_duration_ms;
+ const rateMS=nativeMS??r.duration_ms;
+ const has=s.done&&Number.isFinite(rateMS)&&rateMS>=1&&Number.isFinite(r.files_per_second)&&Number.isFinite(r.mb_per_second);
+ const nativeTime=Number.isFinite(nativeMS)?(nativeMS/1000).toFixed(3)+' s':zT('Não medido');
+ const totalTime=Number.isFinite(r.duration_ms)?(r.duration_ms/1000).toFixed(3)+' s':zT('Não medido');
+ el('zMetrics').textContent=s.done?'ZEUVORYX: '+nativeTime+' · '+zT('Total: ')+totalTime+' · '+(has?r.files_per_second.toFixed(1)+zT(' arquivos/s · ')+r.mb_per_second.toFixed(2)+' MB/s':zT('Velocidade indisponível'))+' · '+fmt(r.unique_finding_hashes)+zT(' hashes distintos'):zT('Métricas disponíveis ao fim da análise.');
 }
 
 refresh();setInterval(refresh,2000);

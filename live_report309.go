@@ -3,6 +3,7 @@ import (
  "time"
  "slices"
  "github.com/zeuvoryx/zeuvoryx/engine"
+ "github.com/zeuvoryx/zeuvoryx/signatureav"
 )
 const liveFindingLimit=500
 const liveErrorLimit=20
@@ -42,6 +43,11 @@ func cloneErrorCounts(m map[string]int)map[string]int{
 // Caller holds State.mu. Copy the mutable slices before returning to WebView/JSON.
 func(s *State) reportSnapshotLocked(view bool)(engine.Report,int){
  r:=s.report;total:=len(r.Findings)
+ r.SignatureRoots=slices.Clone(r.SignatureRoots)
+ r.SignatureReports=signatureav.CloneReports(r.SignatureReports)
+ r.SignatureActivity=signatureav.CloneActivity(r.SignatureActivity)
+ r.SignatureRecent314=slices.Clone(r.SignatureRecent314)
+ if r.ScannerDurationMS!=nil{v:=*r.ScannerDurationMS;r.ScannerDurationMS=&v}
  r.ChangeMonitor315=changeMonitor315Snapshot()
  if view&&s.running&&len(r.Findings)>liveFindingLimit{r.Findings=r.Findings[len(r.Findings)-liveFindingLimit:]}
  if view&&len(r.Errors)>liveErrorLimit{r.Errors=r.Errors[len(r.Errors)-liveErrorLimit:]}

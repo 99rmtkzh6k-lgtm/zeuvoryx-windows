@@ -1,0 +1,59 @@
+name: Zeus CORE real inference LAB
+on:
+  workflow_dispatch:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths:
+      - '.github/workflows/zeuscore-inference-lab.yml'
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify official runtime and model before execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content zeuscore/lab-runtime-manifest.json -Raw | ConvertFrom-Json
+          $dir = Join-Path $env:RUNNER_TEMP 'zeus-inference-lab'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          foreach ($item in @(@{spec=$m.runtime; name='runtime.zip'}, @{spec=$m.balanced; name='model.gguf'})) {
+            $dest = Join-Path $dir $item.name
+            Invoke-WebRequest -Uri $item.spec.url -OutFile $dest
+            $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLowerInvariant()
+            if ($actual -cne $item.spec.sha256) { throw "SHA256 mismatch: $($item.name)" }
+            Write-Host "SHA256 verified: $($item.name) $actual"
+          }
+          Expand-Archive -LiteralPath (Join-Path $dir 'runtime.zip') -DestinationPath (Join-Path $dir 'runtime')
+      - name: Execute verified local model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'zeus-inference-lab'
+          $exe = @(Get-ChildItem (Join-Path $dir 'runtime') -Recurse -File -Filter llama-cli.exe)
+          if ($exe.Count -ne 1) { throw 'Expected exactly one llama-cli.exe' }
+          $model = Join-Path $dir 'model.gguf'
+          $prompt = 'Quanto e dois mais tres? Responda apenas com o numero.'
+          $out = Join-Path $dir 'answer.txt'
+          $err = Join-Path $dir 'diagnostics.txt'
+          $p = Start-Process -FilePath $exe[0].FullName -WorkingDirectory $exe[0].DirectoryName -ArgumentList @('-m', ('"' + $model + '"'), '-p', ('"' + $prompt + '"'), '-n', '32', '-c', '512', '--temp', '0', '--no-conversation') -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          try {
+            if (-not $p.WaitForExit(180000)) { throw 'Inference timeout' }
+            if ($p.ExitCode -ne 0) { Get-Content $err -Tail 40; throw "Inference exit $($p.ExitCode)" }
+            $answer = Get-Content $out -Raw
+            Write-Host $answer
+            if ($answer -notmatch '(?<!\d)5(?!\d)') { throw 'Expected arithmetic response not observed' }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zeuscore-inference-evidence
+          path: |
+            ${{ runner.temp }}/zeus-inference-lab/answer.txt
+            ${{ runner.temp }}/zeus-inference-lab/diagnostics.txt
+          if-no-files-found: warn

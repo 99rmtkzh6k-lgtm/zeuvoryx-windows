@@ -1,0 +1,53 @@
+name: Checkpoint16 materialize candidate
+on:
+  push:
+    branches: [lab-etapa-d-327]
+    paths: [.github/workflows/checkpoint16-materialize-candidate.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lab-candidate-327-exclusion
+      - name: Download authenticated snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/actions/artifacts/17809457111/zip > "$RUNNER_TEMP/source.zip"
+          echo "55cfa148c7f27c612e7e5e47593bbe2d71f38cbd026e2e28d4f83a22e5656146  $RUNNER_TEMP/source.zip" | sha256sum -c -
+      - name: Materialize exact bytes
+        run: |
+          python - <<'PY'
+          import os, zipfile, json, hashlib, pathlib, subprocess
+          z=zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/source.zip')
+          m=json.loads(z.read('manifest.json'))
+          assert len(m)==364 and len({x['path'] for x in m})==364
+          assert {n[5:] for n in z.namelist() if n.startswith('tree/') and not n.endswith('/')}=={x['path'] for x in m}
+          for x in m:
+              p=pathlib.PurePosixPath(x['path'])
+              assert not p.is_absolute() and '..' not in p.parts and '.git' not in p.parts
+              data=z.read('tree/'+x['path'])
+              assert hashlib.sha256(data).hexdigest()==x['sha256'],str(p)
+              blob=subprocess.check_output(['git','hash-object','-w','--stdin'],input=data).decode().strip()
+              subprocess.run(['git','update-index','--add','--cacheinfo','100644,'+blob+','+str(p)],check=True)
+          for x in m:
+              data=subprocess.check_output(['git','show',':'+x['path']])
+              assert hashlib.sha256(data).hexdigest()==x['sha256'],x['path']
+          pathlib.Path(os.environ['RUNNER_TEMP'],'manifest.json').write_bytes(z.read('manifest.json'))
+          PY
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git diff --cached --stat
+          git commit -m "Materialize checkpoint16 snapshot 364 exact files [skip ci]"
+          git push origin HEAD:refs/heads/lab-candidate-327-exclusion
+          git rev-parse HEAD | tee "$RUNNER_TEMP/candidate-sha.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-materialization-evidence
+          path: |
+            ${{ runner.temp }}/manifest.json
+            ${{ runner.temp }}/candidate-sha.txt

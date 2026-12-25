@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "scope": "macro1 CI regression only",
+  "source_commit": "075da0289b3b41098c4befd6ffc29fd042a799a9",
+  "run_id": 51826390840,
+  "job_id": 160224853593,
+  "artifact_id": 17863264440,
+  "artifact_sha256": "0dc3027ab2b4a8a0f86fb21493c5d162f96c73b62ecd88419369bc450f019504",
+  "digest_source": "GitHub artifact metadata; not independently recomputed",
+  "ci": {
+    "status": "PASS",
+    "steps": 16,
+    "tests": [
+      {
+        "name": "TestLAB327ReceiptFiles",
+        "seconds": 0.04,
+        "status": "PASS"
+      },
+      {
+        "name": "TestLAB327ReceiptFailureCleanup",
+        "seconds": 0.03,
+        "status": "PASS"
+      },
+      {
+        "name": "TestLAB327ReportEngineSeparation",
+        "seconds": 0.02,
+        "status": "PASS"
+      },
+      {
+        "name": "TestLAB327SingleFileProgress",
+        "seconds": 0.03,
+        "status": "PASS"
+      },
+      {
+        "name": "TestLAB327CustomCancellation",
+        "seconds": 0.01,
+        "status": "PASS"
+      },
+      {
+        "name": "TestLAB327ExpiredDeadline",
+        "seconds": 0,
+        "status": "PASS"
+      }
+    ]
+  },
+  "pending": [
+    "Defender operational evidence",
+    "ClamAV operational evidence",
+    "physical EXE acceptance",
+    "cumulative acceptance"
+  ],
+  "release_authorized": false
+}

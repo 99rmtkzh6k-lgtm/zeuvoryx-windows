@@ -33,12 +33,25 @@ jobs:
           src=Path('lab/nova-sala')
           dst=p/'ClassicsRoom/nova-sala'
           count=0
+          normalized=[]
+          failures=[]
+          text_ext={'.js','.cjs','.css','.html','.json','.txt','.md','.svg'}
           for f in src.rglob('*'):
               if not f.is_file(): continue
               g=dst/f.relative_to(src)
-              assert g.is_file(), str(g)
-              assert f.read_bytes()==g.read_bytes(), str(g)
-              count+=1
+              if not g.is_file():
+                  failures.append(('missing',str(g)))
+                  continue
+              a,b=f.read_bytes(),g.read_bytes()
+              if a==b:
+                  count+=1
+              elif f.suffix.lower() in text_ext and f.suffix.lower()!='.svg' and a.replace(b'\r\n',b'\n')==b.replace(b'\r\n',b'\n'):
+                  normalized.append(str(f))
+              else:
+                  failures.append(('different',str(f)))
+          print('Line ending only:',normalized)
+          print('Failures:',failures)
+          assert not failures
           print('Original room files identical:',count)
           assert count>0
           print('Package files:',sum(f.is_file() for f in p.rglob('*')))

@@ -43,3 +43,12 @@ func(m *LocalMemory) Close()error{
  m.mu.Lock();defer m.mu.Unlock()
  return m.db.Close()
 }
+
+// Compact performs optional maintenance only when the caller confirms scanner inactivity.
+func(m *LocalMemory) Compact(ctx context.Context,scanActive bool)error{
+ m.mu.Lock();defer m.mu.Unlock()
+ if scanActive{return ErrBusy}
+ state,err:=m.store.State(ctx);if err!=nil{return err}
+ if !state.Known||state.FreeBytes<256*MiB||state.KnowledgeBytes>(state.FreeBytes-256*MiB)/3{return ErrStoragePressure}
+ return (SQLStore{DB:m.db}).Compact(ctx)
+}

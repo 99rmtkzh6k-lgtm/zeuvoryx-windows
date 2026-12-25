@@ -40,6 +40,8 @@ jobs:
       - name: Restore original Zeus integration
         shell: pwsh
         run: |
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
           python assistant_lab/prepare_guide.py
           if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
           python assistant_lab/prepare_companion.py
@@ -67,12 +69,15 @@ jobs:
           go test -count=1 ./...
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/ClassicsRoom" dist/ClassicsRoom -Recurse
           go build -trimpath -o dist/ZEUVORYX-3.0.27-LAB.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go'
+          git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go' ':!setup309.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: ZEUVORYX-327-Zeus-recovery-LAB
-          path: dist/ZEUVORYX-3.0.27-LAB.exe
+          name: ZEUVORYX-327-integrated-preflight-LAB
+          path: |
+            dist/ZEUVORYX-3.0.27-LAB.exe
+            dist/ClassicsRoom/**
           if-no-files-found: error

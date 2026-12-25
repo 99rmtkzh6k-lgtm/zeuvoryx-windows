@@ -25,6 +25,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          # Keep historical root copies outside the temporary build workspace.
+          $archive = Join-Path $env:RUNNER_TEMP 'zeuvoryx-root-history'
+          New-Item -ItemType Directory -Force $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit -require=github.com/jchv/go-webview2@v0.0.0 -replace=github.com/jchv/go-webview2=./third_party/go-webview2
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
           go test -count=1 -run '^Test327SkippedViewCap$' -v .
           if ($LASTEXITCODE -ne 0) { throw 'Regression test failed' }
           go test -count=1 ./...
@@ -32,7 +44,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           go build -trimpath -o dist/ZEUVORYX-3.0.27-LAB.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          git diff --exit-code
+          git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
       - uses: actions/upload-artifact@v4
         with:

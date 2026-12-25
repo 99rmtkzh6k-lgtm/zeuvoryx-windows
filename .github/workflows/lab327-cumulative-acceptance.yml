@@ -1,0 +1,36 @@
+name: LAB 327 cumulative acceptance gate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require complete acceptance evidence
+        shell: python
+        run: |
+          import json, pathlib, re, sys
+          p = pathlib.Path("docs/LAB327-acceptance-evidence.json")
+          if not p.is_file():
+              sys.exit("BLOCKED: acceptance evidence manifest absent")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          required = {"scanner", "receipts", "zeus", "webview2", "classics", "security", "integrated", "physical_A1", "physical_E2", "physical_E3"}
+          gates = data.get("gates", {})
+          failures = []
+          if not re.fullmatch(r"[0-9a-f]{64}", data.get("artifact_sha256", "")):
+              failures.append("artifact SHA256 missing")
+          if not re.fullmatch(r"[0-9a-f]{40}", data.get("source_commit", "")):
+              failures.append("source commit missing")
+          for name in sorted(required):
+              gate = gates.get(name, {})
+              if gate.get("status") != "PASS" or not gate.get("evidence"):
+                  failures.append(name)
+              elif gate.get("artifact_sha256") != data.get("artifact_sha256") or gate.get("source_commit") != data.get("source_commit"):
+                  failures.append(name + ": evidence identity mismatch")
+          if failures:
+              sys.exit("BLOCKED: " + ", ".join(failures))
+          print("Manifest completeness PASS; independent evidence verification still required; not release authorization.")

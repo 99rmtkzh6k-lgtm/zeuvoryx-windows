@@ -276,7 +276,8 @@ func samePath(a, b string) bool {
 func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
     if enabled,_ := ctx.Value(parallelKey314{}).(bool); enabled {
         inner := context.WithValue(ctx, parallelKey314{}, false)
-        r,_ := s.concurrent314(ctx,roots,func()(engine.Report,error){return s.scanRoots(inner,roots,self,progress),nil})
+        r,err := s.concurrent314(ctx,roots,func()(engine.Report,error){return s.scanRoots(inner,roots,self,progress),nil})
+        if err != nil { r.ScanError = err.Error(); r.Partial = true }
         return r
     }
     r := engine.Report{Root: strings.Join(roots, "; "), SignatureRoots: append([]string(nil), roots...), Started: time.Now(), Findings: []engine.Finding{}}

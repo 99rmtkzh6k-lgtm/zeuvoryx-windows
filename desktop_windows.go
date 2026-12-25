@@ -293,6 +293,9 @@ func runDesktop(s *State, _ bool) {
  a,e:=audit.Default();if e!=nil{return "",e};data,e:=a.ReadReport(id);if e!=nil{return "",e}
  return jsonReport315("zeuvoryx-history",data)
  }){return}
+ if !bind("openReports315",openReports315){return}
+ if !bind("autoReportStatus315",autoReportStatus315){return}
+ if !bind("savedReportText315",readLastReportText315){return}
  if !bind("exportReport",func()(string,error){
  r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}
  return jsonReport315("zeuvoryx-report",r)

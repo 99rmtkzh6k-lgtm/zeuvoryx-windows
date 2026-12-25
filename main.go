@@ -454,9 +454,8 @@ func (s *State) startScan(path string, automatic bool) bool {
 		s.running = false
 		s.cancel = nil
 
-		if e != nil {
-			s.err = e.Error()
-		}
+		// Keep the public state consistent with the persisted scan receipt.
+		s.err = rep.ScanError
 	}()
 
 	return true

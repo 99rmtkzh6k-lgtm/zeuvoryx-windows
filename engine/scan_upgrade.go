@@ -184,7 +184,11 @@ func (r *Report) Summarize() {
 	if !r.Started.IsZero() && !r.Finished.IsZero() {
 		r.DurationMS = r.Finished.Sub(r.Started).Milliseconds()
 	}
-	r.Partial = r.Cancelled || r.Skipped > 0 || len(r.Errors) > 0
+	if r.ErrorCount < len(r.Errors) { r.ErrorCount = len(r.Errors) }
+    r.OmittedErrorDetails = r.ErrorCount - len(r.Errors)
+    r.Partial = r.Partial || r.InProgress || r.Cancelled || r.Skipped > 0 || r.ErrorCount > 0 || r.ScanError != "" ||
+        r.SignatureState == "partial" || r.SignatureState == "unavailable" || r.SignatureState == "running" || r.SignatureState == "pending" ||
+        (r.Inventory314.State != "" && r.Inventory314.Incomplete()) || r.BehaviorProblem != "" || r.WindowsProblem314 != ""
 	seen := map[string]struct{}{}
 	r.HeuristicAlerts = 0
 	r.IOCMatches = 0

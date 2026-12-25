@@ -103,7 +103,10 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  }
  if !serial { startSignature() }
  go func(){v,e:=behavior313Context(ctx);b:=behaviorResult314{data:v};if e!=nil{b.problem=e.Error()};s.mu.Lock();if s.running&&auxOpen{s.report.BehaviorLocal=b.data;s.report.BehaviorProblem=b.problem};s.mu.Unlock();beh<-b}()
+ scannerStarted:=time.Now()
  rep,e:=run()
+ scannerElapsed:=time.Since(scannerStarted).Milliseconds()
+ rep.ScannerDurationMS=&scannerElapsed
  if serial { startSignature() }
  // A completed scanner does not imply a completed inventory. Give inventory a
  // bounded opportunity to finish naturally; cancel only when it exceeds the budget.

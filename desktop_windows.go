@@ -88,6 +88,7 @@ func runDesktop(s *State, _ bool) {
     var closing atomic.Bool
     defer func(){
         closing.Store(true)
+        stopNative()
         operationGate.Lock();defer operationGate.Unlock()
         s.mu.Lock();defer s.mu.Unlock()
         if s.cancel!=nil{s.cancel()}
@@ -165,6 +166,7 @@ func runDesktop(s *State, _ bool) {
     if !bind("windowsSecurityAudit", windowsSecurityAudit) { return }
     if !bind("nativeStart", func(op string) (bool,error) {
         operationGate.Lock(); defer operationGate.Unlock()
+        if closing.Load(){return false,fmt.Errorf("Interface em encerramento")}
         s.mu.Lock(); defer s.mu.Unlock()
         if s.running { return false,fmt.Errorf("Encerre a varredura ZEUVORYX antes de executar outra operação") }
         e:=native.start(op);return e==nil,e

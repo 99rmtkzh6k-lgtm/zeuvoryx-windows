@@ -102,14 +102,15 @@ func runDesktop(s *State, _ bool) {
     }
     var monitorEnabled atomic.Bool
     monitorCtx, stopMonitor := context.WithCancel(context.Background())
-    defer stopMonitor()
+    monitorDone:=make(chan struct{})
+    defer func(){stopMonitor();<-monitorDone}()
     initChangeMonitor315()
-    go runChangeMonitor315(monitorCtx,monitorEnabled.Load,func()bool{
+    go func(){defer close(monitorDone);runChangeMonitor315(monitorCtx,monitorEnabled.Load,func()bool{
         if monitorCtx.Err()!=nil||native.status().Running{return false}
         s.mu.Lock(); ready:=!s.running&&len(s.report.Findings)==0;s.mu.Unlock()
         if !ready{return false}
         ok,e:=startLocal(":quick:");return ok&&e==nil
-    })
+    })}()
     var cleanupMu sync.Mutex
     var cleanupPlan []tempCandidate
 	bind := func(name string, fn any) bool {
@@ -130,8 +131,10 @@ func runDesktop(s *State, _ bool) {
         if n.Operation=="remediate" && !n.Running && n.Error=="" {v.ActiveBefore=diagCount(n.Result["activeBefore"]);v.ActiveAfter=diagCount(n.Result["activeAfter"])}
         return v
     }
-    diagCtx, stopDiag:=context.WithCancel(context.Background());defer stopDiag()
-    go func(){ticker:=time.NewTicker(2*time.Second);defer ticker.Stop();for{select{case <-diagCtx.Done():return;case <-ticker.C:diag.capture(collectDiag)}}}()
+    diagCtx, stopDiag:=context.WithCancel(context.Background())
+    diagDone:=make(chan struct{})
+    defer func(){stopDiag();<-diagDone}()
+    go func(){defer close(diagDone);ticker:=time.NewTicker(2*time.Second);defer ticker.Stop();for{select{case <-diagCtx.Done():return;case <-ticker.C:diag.capture(collectDiag)}}}()
     if !bind("diagStart",func()bool{return diag.begin(time.Now(),collectDiag)}){return}
     if !bind("diagStop",func()bool{return diag.stop(time.Now(),collectDiag)}){return}
     if !bind("diagReport",diag.report){return}

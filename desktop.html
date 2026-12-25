@@ -105,7 +105,10 @@ function zSummary(s){
  if(Number.isFinite(r.signature_duration_ms)&&r.signature_started_unix_ms>0)sigDetails.append(node('p',zT('Duração: ')+(r.signature_duration_ms/1000).toFixed(3)+' s'));
  if(r.signature_problem)sigDetails.append(node('p',r.signature_problem));
  for(const q of (r.signature_reports||[])){
-  sigDetails.append(node('p',(q.root||'')+' · '+(q.engine_database_version||zT('Não medido'))+' · '+zT('Arquivos: ')+sigCount(q.scanned_files)+' · '+zT('Assinaturas: ')+sigCount(q.known_signatures)+' · '+zT('Erros: ')+sigCount(q.errors)+' · '+(q.status||'')));
+  sigDetails.append(node('p',(q.root||'')+' · '+(q.engine_database_version||zT('Não medido'))+' · '+zT('Arquivos: ')+sigCount(q.scanned_files)+' · '+zT('Assinaturas: ')+sigCount(q.known_signatures)+' · '+zT('Erros: ')+sigCount(q.engine_reported_errors)+' · '+(q.status||'')));
+  sigDetails.append(node('p',zT('Arquivos infectados informados pelo motor: ')+sigCount(q.engine_reported_infected_files)+' · '+zT(q.native_summary_present?'Resumo nativo presente':'Resumo nativo indisponível')+' · '+zT(q.partial?'Cobertura parcial':'Consulte a cobertura do motor')));
+  if(q.evidence_315){const c=q.evidence_315;sigDetails.append(node('p',zT('Registros de assinatura: ')+sigCount(c.signature_records)+' · '+zT('Heurísticas/limites: ')+sigCount(c.heuristic_or_limit_records)+' · '+zT('Testes: ')+sigCount(c.test_records)+' · '+zT(c.summary_usable?'Resumo consistente':'Evidência parcial')));}
+  for(const missing of (q.unavailable_roots||[]))sigDetails.append(node('p',zT('Raiz não examinada: ')+missing));
   if(q.problem)sigDetails.append(node('p',q.problem));
  }
  const nativeMS=r.scanner_duration_ms;

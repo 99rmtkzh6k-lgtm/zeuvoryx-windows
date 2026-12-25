@@ -96,7 +96,7 @@ func runDesktop(s *State, _ bool) {
     defer stopMonitor()
     initChangeMonitor315()
     go runChangeMonitor315(monitorCtx,monitorEnabled.Load,func()bool{
-        if native.status().Running{return false}
+        if monitorCtx.Err()!=nil||native.status().Running{return false}
         s.mu.Lock(); ready:=!s.running&&len(s.report.Findings)==0;s.mu.Unlock()
         if !ready{return false}
         ok,e:=startLocal(":quick:");return ok&&e==nil

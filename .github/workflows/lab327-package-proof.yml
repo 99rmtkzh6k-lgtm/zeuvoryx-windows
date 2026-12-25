@@ -1,0 +1,45 @@
+name: LAB 327 verify existing integrated package
+on:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths: ['.github/workflows/lab327-package-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c21db92e1ec0421a922da7eece2e8b4dd58896e0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZEUVORYX-327-integrated-preflight-LAB
+          run-id: 51814911704
+          github-token: ${{ github.token }}
+          path: proof-package
+      - name: Verify payload and original room bytes
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          p=Path('proof-package')
+          for name in ['ZEUVORYX-3.0.27-LAB.exe','ClassicsRoom/ClassicsRoom.exe']:
+              f=p/name
+              assert f.is_file() and f.open('rb').read(2)==b'MZ', name
+              print(name, f.stat().st_size, hashlib.sha256(f.read_bytes()).hexdigest())
+          src=Path('lab/nova-sala')
+          dst=p/'ClassicsRoom/nova-sala'
+          count=0
+          for f in src.rglob('*'):
+              if not f.is_file(): continue
+              g=dst/f.relative_to(src)
+              assert g.is_file(), str(g)
+              assert f.read_bytes()==g.read_bytes(), str(g)
+              count+=1
+          print('Original room files identical:',count)
+          assert count>0
+          print('Package files:',sum(f.is_file() for f in p.rglob('*')))
+          PY

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "source_commit": "c21db92e1ec0421a922da7eece2e8b4dd58896e0",
+  "artifact_sha256": "67ff719082695e32f6904352ca12ee481606c1b61c57d62a9f86e263426c8002",
+  "artifact_id": 17859572407,
+  "gates": {
+    "scanner": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "receipts": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "zeus": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "webview2": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "classics": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "security": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "integrated": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "physical_A1": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "physical_E2": {
+      "status": "PENDING",
+      "evidence": []
+    },
+    "physical_E3": {
+      "status": "PENDING",
+      "evidence": []
+    }
+  }
+}

@@ -292,7 +292,10 @@ func (s *State) publishLive(r engine.Report) {
 
 func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
     r := engine.Report{Root: strings.Join(roots, "; "), Started: time.Now(), Findings: []engine.Finding{}}
+    s.publishLive(r)
     var mu sync.Mutex
+    lastLive := time.Now()
+    publish := func(force bool) { if force || time.Since(lastLive) >= 200*time.Millisecond { s.publishLive(r); lastLive = time.Now() } }
     var wg sync.WaitGroup
     jobs := make(chan string, 32)
     addError := func(path string, err error) {
@@ -301,6 +304,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
         mu.Lock(); defer mu.Unlock()
         r.Skipped++
         if len(r.Errors) < 30 { r.Errors = append(r.Errors, path+": "+err.Error()) }
+        publish(false)
     }
     workers := scanplan.CurrentWorkers(runtime.NumCPU())
     lastProgress := time.Time{}
@@ -312,13 +316,14 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
                 if ctx.Err() != nil { return }
                 info, err := os.Lstat(path)
                 if err != nil { addError(path, err); continue }
-                if !info.Mode().IsRegular() { mu.Lock(); r.Skipped++; mu.Unlock(); continue }
+                if !info.Mode().IsRegular() { mu.Lock(); r.Skipped++; publish(false); mu.Unlock(); continue }
                 hits, err := s.scanner.ExamineRegular(ctx, path, info.Size())
                 if err != nil { addError(path, err); continue }
                 if ctx.Err()!=nil { continue }
                 mu.Lock()
                 r.Files++; r.Bytes += info.Size(); 
                 r.Findings = append(r.Findings, hits...)
+                publish(len(hits)>0)
                 if progress != nil && time.Since(lastProgress) >= 200*time.Millisecond {
                     progress(r.Files, r.Bytes); lastProgress = time.Now()
                 }
@@ -332,9 +337,9 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
             if ctx.Err() != nil { return ctx.Err() }
             if err != nil { addError(path, err); return nil }
             if s.quarantine.IsQuarantined(path) { if d.IsDir() { return filepath.SkipDir }; return nil }
-            if d.Type()&os.ModeSymlink != 0 { mu.Lock(); r.Skipped++; mu.Unlock(); return nil }
+            if d.Type()&os.ModeSymlink != 0 { mu.Lock(); r.Skipped++; publish(false); mu.Unlock(); return nil }
             if d.IsDir() { return nil }
-            if !d.Type().IsRegular() || samePath(path,self) { mu.Lock(); r.Skipped++; mu.Unlock(); return nil }
+            if !d.Type().IsRegular() || samePath(path,self) { mu.Lock(); r.Skipped++; publish(false); mu.Unlock(); return nil }
             select { case jobs <- path: return nil; case <-ctx.Done(): return ctx.Err() }
         })
         if err != nil && ctx.Err() == nil { addError(root, err) }
@@ -343,6 +348,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
     r.Cancelled = ctx.Err() != nil; r.Finished = time.Now()
     if progress != nil { progress(r.Files,r.Bytes) }
     sort.SliceStable(r.Findings, func(i,j int) bool { return r.Findings[i].Risk > r.Findings[j].Risk })
+    s.publishLive(r)
     return r
 }
 

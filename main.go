@@ -88,11 +88,13 @@ func (s *State) serve(w http.ResponseWriter, r *http.Request) {
 
 	case r.URL.Path == "/api/status" && r.Method == "GET":
 		s.mu.Lock()
+		report, total := s.reportSnapshotLocked(true)
 		data := map[string]any{
 			"running": s.running,
 			"files":   s.files,
 			"bytes":   s.bytes,
-			"report":  s.report,
+			"report":  report,
+			"finding_total": total,
 			"error":   s.err,
 		}
 		s.mu.Unlock()

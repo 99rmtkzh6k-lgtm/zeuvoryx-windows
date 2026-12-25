@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -292,7 +293,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
     jobs := make(chan string, 32)
     addError := func(path string, err error) {
         // User cancellation is the report state, not an I/O or engine failure.
-        if ctx.Err()!=nil && (err==context.Canceled || err==context.DeadlineExceeded) { return }
+        if ctx.Err()!=nil && (errors.Is(err,context.Canceled) || errors.Is(err,context.DeadlineExceeded)) { return }
         mu.Lock(); defer mu.Unlock()
         r.Skipped++
         r.ErrorCount++

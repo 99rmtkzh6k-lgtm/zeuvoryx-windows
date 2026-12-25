@@ -112,7 +112,8 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
   }(sigCtx, signatureStarted)
  }
  if !serial { startSignature() }
- go func(){v,e:=behavior313Context(ctx);b:=behaviorResult314{data:v};if e!=nil{b.problem=e.Error()};s.mu.Lock();if s.running&&auxOpen{s.report.BehaviorLocal=b.data;s.report.BehaviorProblem=b.problem};s.mu.Unlock();beh<-b}()
+ behaviorCtx,stopBehavior:=context.WithCancel(ctx);defer stopBehavior()
+ go func(){v,e:=behavior313Context(behaviorCtx);b:=behaviorResult314{data:v};if e!=nil{b.problem=e.Error()};s.mu.Lock();if s.running&&auxOpen&&behaviorCtx.Err()==nil{s.report.BehaviorLocal=b.data;s.report.BehaviorProblem=b.problem};s.mu.Unlock();beh<-b}()
  scannerStarted:=time.Now()
  rep,e:=run()
  scannerElapsed:=time.Since(scannerStarted).Milliseconds()
@@ -123,7 +124,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  inv,invOK:=scopeprogress.AwaitResult(invCh,5*time.Second)
  cancelInv()
  s.mu.Lock();invOpen=false;if !invOK{inv=s.report.Inventory314;inv.State="partial";inv.Errors++};inv.ScannerDone=true;if s.running{s.report.Inventory314=inv};s.mu.Unlock()
- b,bOK:=scopeprogress.AwaitResult(beh,10*time.Second);if !bOK{b.problem="Consulta comportamental não terminou no prazo de finalização; cobertura parcial"}
+ b,bOK:=scopeprogress.AwaitResult(beh,10*time.Second);stopBehavior();if !bOK{b.problem="Consulta comportamental não terminou no prazo de finalização; cobertura parcial"}
  r, signatureOK := scopeprogress.AwaitShutdown(sigCtx, sig, 10*time.Second)
  stopSignature()
 

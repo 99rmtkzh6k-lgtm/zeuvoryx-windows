@@ -162,22 +162,22 @@ func (s *State) serve(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 
 		allowed := !s.running
-		matched := false
+		matched := -1
 
-		for _, f := range s.report.Findings {
-			if f.Path == p.Path {
-				matched = true
+		for i, f := range s.report.Findings {
+			if f.Path == p.Path && f.QuarantineEligible {
+				matched = i
 				break
 			}
 		}
 
-		if !allowed || !matched {
+		if !allowed || matched < 0 {
 			s.mu.Unlock()
 			fail(w, 403, "arquivo não consta na última varredura concluída")
 			return
 		}
 
-		item, e := s.quarantine.Add(p.Path)
+		item, e := s.quarantine.AddVerified(s.report.Findings[matched])
 		s.mu.Unlock()
 
 		if e != nil {
@@ -252,33 +252,7 @@ func parseFixedRoots(out string) []string {
 }
 
 func fixedRoots(ctx context.Context) ([]string, error) {
-	if runtime.GOOS != "windows" {
-		return []string{string(os.PathSeparator)}, nil
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	out, err := exec.CommandContext(
-		ctx,
-		"powershell.exe",
-		"-NoProfile",
-		"-NonInteractive",
-		"-Command",
-		"(Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop).DeviceID",
-	).Output()
-
-	if err != nil {
-		return nil, fmt.Errorf("falha ao listar discos locais: %w", err)
-	}
-
-	roots := parseFixedRoots(string(out))
-
-	if len(roots) == 0 {
-		return nil, fmt.Errorf("nenhum disco local encontrado")
-	}
-
-	return roots, nil
+ return desktopFixedRoots(ctx)
 }
 
 func samePath(a, b string) bool {
@@ -295,106 +269,76 @@ func samePath(a, b string) bool {
 	return a == b
 }
 
-func (s *State) scanRoots(
-	ctx context.Context,
-	roots []string,
-	self string,
-	progress func(int, int64),
-) engine.Report {
+// scanRoots uses a bounded worker pool instead of a sequential per-file loop.
+func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
+    r := engine.Report{Root: strings.Join(roots, "; "), Started: time.Now(), Findings: []engine.Finding{}}
+    var mu sync.Mutex
+    var wg sync.WaitGroup
+    jobs := make(chan string, 32)
+    addError := func(path string, err error) {
+        // User cancellation is the report state, not an I/O or engine failure.
+        if ctx.Err()!=nil && (err==context.Canceled || err==context.DeadlineExceeded) { return }
+        mu.Lock(); defer mu.Unlock()
+        r.Skipped++
+        if len(r.Errors) < 30 { r.Errors = append(r.Errors, path+": "+err.Error()) }
+    }
+    workers := runtime.NumCPU()
+    if workers > 4 { workers = 4 }
+    if workers < 1 { workers = 1 }
+    lastProgress := time.Time{}
+    for i := 0; i < workers; i++ {
+        wg.Add(1)
+        go func() {
+            defer wg.Done()
+            for path := range jobs {
+                if ctx.Err() != nil { return }
+                info, err := os.Lstat(path)
+                if err != nil { addError(path, err); continue }
+                if !info.Mode().IsRegular() { mu.Lock(); r.Skipped++; mu.Unlock(); continue }
+                hits, err := s.scanner.ExamineRegular(ctx, path, info.Size())
+                if err != nil { addError(path, err); continue }
+                if ctx.Err()!=nil { continue }
+                mu.Lock()
+                r.Files++; r.Bytes += info.Size(); 
+                r.Findings = append(r.Findings, hits...)
+                if progress != nil && time.Since(lastProgress) >= 200*time.Millisecond {
+                    progress(r.Files, r.Bytes); lastProgress = time.Now()
+                }
+                mu.Unlock()
+            }
+        }()
+    }
+    for _, root := range roots {
+        if ctx.Err() != nil { break }
+        err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+            if ctx.Err() != nil { return ctx.Err() }
+            if err != nil { addError(path, err); return nil }
+            if s.quarantine.IsQuarantined(path) { if d.IsDir() { return filepath.SkipDir }; return nil }
+            if d.Type()&os.ModeSymlink != 0 { mu.Lock(); r.Skipped++; mu.Unlock(); return nil }
+            if d.IsDir() { return nil }
+            if !d.Type().IsRegular() || samePath(path,self) { mu.Lock(); r.Skipped++; mu.Unlock(); return nil }
+            select { case jobs <- path: return nil; case <-ctx.Done(): return ctx.Err() }
+        })
+        if err != nil && ctx.Err() == nil { addError(root, err) }
+    }
+    close(jobs); wg.Wait()
+    r.Cancelled = ctx.Err() != nil; r.Finished = time.Now()
+    if progress != nil { progress(r.Files,r.Bytes) }
+    sort.SliceStable(r.Findings, func(i,j int) bool { return r.Findings[i].Risk > r.Findings[j].Risk })
+    return r
+}
 
-	r := engine.Report{
-		Root:     strings.Join(roots, "; "),
-		Started:  time.Now(),
-		Findings: []engine.Finding{},
-	}
-
-	addError := func(path string, err error) {
-		r.Skipped++
-
-		if len(r.Errors) < 30 {
-			r.Errors = append(r.Errors, path+": "+err.Error())
-		}
-	}
-
-	for _, root := range roots {
-		if ctx.Err() != nil {
-			break
-		}
-
-		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-
-			if err != nil {
-				addError(path, err)
-				return nil
-			}
-
-			if s.quarantine.IsQuarantined(path) {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-
-			if d.IsDir() {
-				return nil
-			}
-
-			if !d.Type().IsRegular() || samePath(path, self) {
-				r.Skipped++
-				return nil
-			}
-
-			info, e := os.Lstat(path)
-
-			if e != nil {
-				addError(path, e)
-				return nil
-			}
-
-			if !info.Mode().IsRegular() {
-				r.Skipped++
-				return nil
-			}
-
-			one, e := s.scanner.Scan(ctx, path, nil)
-
-			if e != nil {
-				addError(path, e)
-				return nil
-			}
-
-			if one.Cancelled {
-				return context.Canceled
-			}
-
-			r.Files += one.Files
-			r.Bytes += one.Bytes
-			r.Skipped += one.Skipped
-			r.Findings = append(r.Findings, one.Findings...)
-
-			if progress != nil {
-				progress(r.Files, r.Bytes)
-			}
-
-			return nil
-		})
-
-		if err != nil && ctx.Err() == nil {
-			addError(root, err)
-		}
-	}
-
-	r.Cancelled = ctx.Err() != nil
-	r.Finished = time.Now()
-
-	sort.SliceStable(r.Findings, func(i, j int) bool {
-		return r.Findings[i].Risk > r.Findings[j].Risk
-	})
-
-	return r
+// Quick scan intentionally covers selected high-risk user locations, not the whole disk.
+func (s *State) quickScan(ctx context.Context, progress func(int,int64)) (engine.Report,error) {
+    home,err:=os.UserHomeDir(); if err!=nil{return engine.Report{},err}
+    candidates:=[]string{filepath.Join(home,"Downloads"),filepath.Join(home,"Desktop"),os.TempDir()}
+    if v:=os.Getenv("APPDATA");v!=""{candidates=append(candidates,filepath.Join(v,"Microsoft","Windows","Start Menu","Programs","Startup"))}
+    if v:=os.Getenv("ProgramData");v!=""{candidates=append(candidates,filepath.Join(v,"Microsoft","Windows","Start Menu","Programs","Startup"))}
+    var roots []string
+    seen:=map[string]bool{}
+    for _,p:=range candidates{p=filepath.Clean(p);key:=strings.ToLower(p);if seen[key]{continue};seen[key]=true; if info,e:=os.Lstat(p);e==nil&&info.IsDir()&&info.Mode()&os.ModeSymlink==0{roots=append(roots,p)}}
+    if len(roots)==0{return engine.Report{},fmt.Errorf("nenhuma pasta de análise rápida acessível")}
+    self,_:=os.Executable();return s.scanRoots(ctx,roots,self,progress),nil
 }
 
 func (s *State) fullScan(
@@ -452,7 +396,9 @@ func (s *State) startScan(path string, automatic bool) bool {
 		var rep engine.Report
 		var e error
 
-		if automatic {
+		if automatic && path == ":quick:" {
+			rep, e = s.quickScan(ctx, progress)
+		} else if automatic {
 			rep, e = s.fullScan(ctx, progress)
 		} else {
 			rep, e = s.scanner.Scan(ctx, path, progress)
@@ -461,6 +407,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 
+		rep.Summarize()
 		s.report = rep
 		s.files = rep.Files
 		s.bytes = rep.Bytes
@@ -490,7 +437,7 @@ func main() {
 
 	auto := flag.Bool(
 		"auto",
-		true,
+		false,
 		"varredura automática dos discos locais ao abrir",
 	)
 
@@ -541,7 +488,11 @@ func main() {
 		token:      hex.EncodeToString(key[:]),
 	}
 
-	listener, e := net.Listen("tcp", "127.0.0.1:0")
+	if runtime.GOOS == "windows" {
+ runDesktop(state, *auto)
+ return
+ }
+ listener, e := net.Listen("tcp", "127.0.0.1:0")
 
 	if e != nil {
 		log.Fatal(e)

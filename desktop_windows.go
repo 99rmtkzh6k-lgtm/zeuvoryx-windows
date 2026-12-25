@@ -1,0 +1,371 @@
+package main
+
+import (
+ "github.com/zeuvoryx/zeuvoryx/labcheck"
+	"context"
+    "sync"
+    "sync/atomic"
+	"bytes"
+	"os/exec"
+	"path/filepath"
+	"time"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"syscall"
+	"unsafe"
+
+	webview "github.com/jchv/go-webview2"
+)
+
+//go:embed desktop.html
+var desktopHTML string
+
+var desktopKernel = syscall.NewLazyDLL("kernel32.dll")
+var desktopUser = syscall.NewLazyDLL("user32.dll")
+
+func desktopFixedRoots(ctx context.Context) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	mask, _, e := desktopKernel.NewProc("GetLogicalDrives").Call()
+	if mask == 0 {
+		return nil, fmt.Errorf("GetLogicalDrives: %v", e)
+	}
+	var roots []string
+	for i := 0; i < 26; i++ {
+		if mask&(1<<i) == 0 {
+			continue
+		}
+		root := fmt.Sprintf("%c:\\", 'A'+i)
+		p, _ := syscall.UTF16PtrFromString(root)
+		kind, _, _ := desktopKernel.NewProc("GetDriveTypeW").Call(uintptr(unsafe.Pointer(p)))
+		if kind == 3 {
+			roots = append(roots, root)
+		}
+	}
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("Nenhum disco local encontrado")
+	}
+	return roots, nil
+}
+
+func desktopError(text string) {
+	p, _ := syscall.UTF16PtrFromString(text)
+	t, _ := syscall.UTF16PtrFromString("ZEUVORYX")
+	desktopUser.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(t)), 16)
+}
+
+func runDesktop(s *State, _ bool) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	w := webview.NewWithOptions(webview.WebViewOptions{Debug: false, AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "ZEUVORYX | 3.0.3 LAB", Width: 920, Height: 650, Center: true}})
+	if w == nil {
+		desktopError("Não foi possível inicializar a interface. Verifique a instalação do Microsoft WebView2 Runtime.")
+		return
+	}
+	defer w.Destroy()
+	defer func() {
+		s.mu.Lock()
+		if s.cancel != nil {
+			s.cancel()
+		}
+		s.mu.Unlock()
+	}()
+	w.SetSize(540, 400, webview.HintMin)
+    desktopUser.NewProc("ShowWindow").Call(uintptr(w.Window()), 3)
+    nativeCtx, stopNative := context.WithCancel(context.Background())
+    defer stopNative()
+    native := &defenderController{ctx:nativeCtx, run:runDefenderOperation}
+    var operationGate sync.Mutex
+    startLocal := func(path string) (bool,error) {
+        if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()
+        if native.status().Running { return false,fmt.Errorf("Aguarde a operação do Windows") }
+        if !s.startScan(path,true) { return false,fmt.Errorf("Varredura já em andamento") }
+        return true,nil
+    }
+    var monitorEnabled atomic.Bool
+    monitorCtx, stopMonitor := context.WithCancel(context.Background())
+    defer stopMonitor()
+    initChangeMonitor315()
+    go runChangeMonitor315(monitorCtx,monitorEnabled.Load,func()bool{
+        if native.status().Running{return false}
+        s.mu.Lock(); ready:=!s.running&&len(s.report.Findings)==0;s.mu.Unlock()
+        if !ready{return false}
+        ok,e:=startLocal(":quick:");return ok&&e==nil
+    })
+    var cleanupMu sync.Mutex
+    var cleanupPlan []tempCandidate
+	bind := func(name string, fn any) bool {
+		if e := w.Bind(name, fn); e != nil {
+			desktopError(e.Error())
+			return false
+		}
+		return true
+	}
+    // Diagnostics is opt-in; recording stays in memory and never uses a network connection.
+    var diag diagRecorder
+    collectDiag := func() diagSample {
+        s.mu.Lock()
+        v:=diagSample{At:time.Now().UTC(),ScanRunning:s.running,Files:s.files,Bytes:s.bytes,ScanFinished:!s.report.Finished.IsZero(),ScanCancelled:s.report.Cancelled,Skipped:s.report.Skipped,Findings:len(s.report.Findings),ScanError:s.err!="",MonitorEnabled:monitorEnabled.Load(),Indicators:len(s.scanner.IOC)}
+        s.mu.Unlock()
+        var mem runtime.MemStats;runtime.ReadMemStats(&mem);v.GoHeapBytes=mem.HeapAlloc
+        n:=native.status();v.DefenderRunning=n.Running;v.DefenderOperation=diagOp(n.Operation);v.DefenderError=n.Error!=""
+        if n.Operation=="remediate" && !n.Running && n.Error=="" {v.ActiveBefore=diagCount(n.Result["activeBefore"]);v.ActiveAfter=diagCount(n.Result["activeAfter"])}
+        return v
+    }
+    diagCtx, stopDiag:=context.WithCancel(context.Background());defer stopDiag()
+    go func(){ticker:=time.NewTicker(2*time.Second);defer ticker.Stop();for{select{case <-diagCtx.Done():return;case <-ticker.C:diag.capture(collectDiag)}}}()
+    if !bind("diagStart",func()bool{return diag.begin(time.Now(),collectDiag)}){return}
+    if !bind("diagStop",func()bool{return diag.stop(time.Now(),collectDiag)}){return}
+    if !bind("diagReport",diag.report){return}
+    if !bind("diagExport",func()(string,error){return exportDiag(diag.report())}){return}
+	if !bind("zLabCheck", labcheck.Run) { return }
+ if !bind("getScanState", func() map[string]any {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return map[string]any{"running": s.running, "files": s.files, "bytes": s.bytes, "report": s.report, "done": !s.report.Finished.IsZero(), "error": s.err, "monitor": monitorEnabled.Load()}
+	}) {
+		return
+	}
+	if !bind("minimizeApp", func() bool { w.Dispatch(func(){desktopUser.NewProc("ShowWindow").Call(uintptr(w.Window()),6)}); return true }) { return }
+    if !bind("setMonitor", func(enabled bool) bool { monitorEnabled.Store(enabled); return enabled }) { return }
+    if !bind("previewCleanup", func() (map[string]any,error) {
+        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return nil,fmt.Errorf("Aguarde a varredura") }
+        cleanupMu.Lock(); defer cleanupMu.Unlock()
+        p,e:=planTemp(os.TempDir(),time.Now()); if e!=nil{return nil,e}; cleanupPlan=p
+        var bytes int64; for _,v:=range p { bytes+=v.info.Size() }; return map[string]any{"files":len(p),"bytes":bytes},nil
+    }) { return }
+    if !bind("applyCleanup", func() (map[string]any,error) {
+        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return nil,fmt.Errorf("Aguarde a varredura") }
+        cleanupMu.Lock(); defer cleanupMu.Unlock(); p:=cleanupPlan; cleanupPlan=nil
+        n,b,skip:=cleanTemp(p);return map[string]any{"files":n,"bytes":b,"skipped":skip},nil
+    }) { return }
+    if !bind("deleteQuarantined", func(id string) (bool,error) {
+        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return false,fmt.Errorf("Aguarde a varredura") }
+        e:=deleteIsolated(s.quarantine.Dir,id);return e==nil,e
+    }) { return }
+
+    if !bind("windowsSecurityAudit", windowsSecurityAudit) { return }
+    if !bind("nativeStart", func(op string) (bool,error) {
+        operationGate.Lock(); defer operationGate.Unlock()
+        s.mu.Lock(); defer s.mu.Unlock()
+        if s.running { return false,fmt.Errorf("Encerre a varredura ZEUVORYX antes de executar outra operação") }
+        e:=native.start(op);return e==nil,e
+    }) { return }
+    if !bind("nativeStatus", native.status) { return }
+    if !bind("assessFraud", assessFraud) { return }
+    if !bind("incidentPlan", incidentPlan) { return }
+    var intelClientInstance = intelClient()
+    snapshotPath,snapshotErr:=intelSnapshotPath()
+    snapshot:=newIntelSnapshot()
+    if snapshotErr==nil { snapshot,snapshotErr=loadSnapshot(snapshotPath) }
+    if snapshotErr==nil { merged,e:=mergeIntel(s.scanner.IOC,snapshot.Hashes);snapshotErr=e;if e==nil{s.scanner.IOC=merged} }
+    var lastIntelSync time.Time
+    if !bind("assessLink",func(raw string)(LinkAssessment,error){s.mu.Lock();defer s.mu.Unlock();return assessWithReputation(raw,snapshot.URLs)}){return}
+    if !bind("importReputation",func(raw string)(int,error){
+        urls,e:=parseReputationList(raw);if e!=nil{return 0,e};s.mu.Lock();defer s.mu.Unlock()
+        if snapshotErr!=nil{return 0,fmt.Errorf("Base local indisponível: %v",snapshotErr)}
+        next:=snapshot;next.URLs=urls;next.Updated=time.Now();if e=saveSnapshot(snapshotPath,next);e!=nil{return 0,e};snapshot=next;return len(urls),nil
+    }){return}
+    if !bind("clamStatus",func()string{if _,e:=clamExecutable();e!=nil{return e.Error()};return "ClamAV localizado; base e operação serão verificadas ao examinar arquivo"}){return}
+    if !bind("chooseClamFile",chooseClamFile){return}
+    if !bind("clamScanFile",func(path string)(map[string]any,error){operationGate.Lock();defer operationGate.Unlock();s.mu.Lock();running:=s.running;s.mu.Unlock();if running||native.status().Running{return nil,fmt.Errorf("Aguarde a operação atual")};return clamScanFile(path)}){return}
+    applyIntel := func(added map[string]string, remote bool) (map[string]any,error) {
+        operationGate.Lock(); defer operationGate.Unlock()
+        s.mu.Lock(); defer s.mu.Unlock()
+        if s.running || native.status().Running {return nil,fmt.Errorf("Aguarde o fim das operações de varredura")}
+        merged,e:=mergeIntel(s.scanner.IOC,added);if e!=nil{return nil,e}
+        if snapshotErr!=nil{return nil,fmt.Errorf("Base local indisponível: %v",snapshotErr)}
+        next:=snapshot;next.Hashes=merged;next.Updated=time.Now();if e=saveSnapshot(snapshotPath,next);e!=nil{return nil,e};snapshot=next
+        delta:=len(merged)-len(s.scanner.IOC);s.scanner.IOC=merged
+        if remote {lastIntelSync=time.Now()}
+        return map[string]any{"added":delta,"total":len(merged),"sourceRecords":len(added)},nil
+    }
+    if !bind("intelStatus",func()map[string]any{
+        s.mu.Lock();defer s.mu.Unlock();errText:="";if snapshotErr!=nil{errText=snapshotErr.Error()};return map[string]any{"total":len(s.scanner.IOC),"lastSync":lastIntelSync,"savedAt":snapshot.Updated,"urls":len(snapshot.URLs),"storageError":errText}
+    }){return}
+    if !bind("importThreatHashes",func(raw string)(map[string]any,error){
+        v,e:=parseHashList(raw);if e!=nil{return nil,e};return applyIntel(v,false)
+    }){return}
+    if !bind("syncThreatHashes",func(key string)(map[string]any,error){
+        v,e:=fetchBazaar(nativeCtx,intelClientInstance,key);if e!=nil{return nil,e};return applyIntel(v,true)
+    }){return}
+    if !bind("checkKnownCVE",func(id string)(kevResult,error){return fetchKEV(nativeCtx,intelClientInstance,id)}){return}
+    if !bind("startScan", func() (bool,error) { return startLocal("") }) {
+		return
+	}
+	if !bind("startQuickScan", func() (bool,error) { return startLocal(":quick:") }) { return }
+	if !bind("chooseVideo", chooseVideo) { return }
+	if !bind("verifyVideo", verifyVideo) { return }
+	if !bind("stopScan", func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.cancel != nil {
+			s.cancel()
+			return true
+		}
+		return false
+	}) {
+		return
+	}
+	if !bind("quarantineList", s.quarantine.List) {
+		return
+	}
+	if !bind("isolate", func(path string) (bool, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.running {
+			return false, fmt.Errorf("Aguarde a varredura")
+		}
+		if strings.Contains(path, " :: ") {
+			return false, fmt.Errorf("Entrada interna de ZIP")
+		}
+		var hash string
+ hitIndex:=-1
+		for i, f := range s.report.Findings {
+			if f.Path == path && f.QuarantineEligible {
+ hitIndex=i
+				hash = f.SHA256
+				break
+			}
+		}
+		if hash == "" || hitIndex<0 {
+			return false, fmt.Errorf("Alerta inválido; refaça a análise")
+		}
+		info, e := os.Lstat(path)
+		if e != nil {
+			return false, e
+		}
+		if !info.Mode().IsRegular() {
+			return false, fmt.Errorf("Arquivo não regular")
+		}
+		f, e := os.Open(path)
+		if e != nil {
+			return false, e
+		}
+		h := sha256.New()
+		_, e = io.Copy(h, f)
+		ce := f.Close()
+		if e != nil {
+			return false, e
+		}
+		if ce != nil {
+			return false, ce
+		}
+		if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), hash) {
+			return false, fmt.Errorf("Arquivo alterado desde a análise")
+		}
+		_, e = s.quarantine.AddVerified(s.report.Findings[hitIndex])
+        if e==nil {
+            findings:=s.report.Findings[:0:0]
+            for _,f:=range s.report.Findings { if f.Path!=path { findings=append(findings,f) } }
+            s.report.Findings=findings
+ s.report.Summarize()
+        }
+        return e == nil, e
+	}) {
+		return
+	}
+	if !bind("restoreItem", func(id string) (bool, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.running {
+			return false, fmt.Errorf("Aguarde a varredura")
+		}
+		e := s.quarantine.Restore(id)
+		return e == nil, e
+	}) {
+		return
+	}
+	if !bind("exportReport", func() (string, error) {
+		s.mu.Lock()
+		if s.running || s.report.Finished.IsZero() {
+			s.mu.Unlock()
+			return "", fmt.Errorf("Relatório ainda indisponível")
+		}
+		r := s.report
+		s.mu.Unlock()
+		home, e := os.UserHomeDir()
+		if e != nil {
+			return "", e
+		}
+		f, e := os.CreateTemp(home, "zeuvoryx-report-*.json")
+		if e != nil {
+			return "", e
+		}
+		name := f.Name()
+		e = json.NewEncoder(f).Encode(r)
+		ce := f.Close()
+		if e == nil {
+			e = ce
+		}
+		if e != nil {
+			os.Remove(name)
+			return "", e
+		}
+		return name, nil
+	}) {
+		return
+	}
+	mode := zReadLanguage()
+    lang := zResolveLanguage(mode)
+    if !bind("zSetLanguage", func(mode string) (string,error) {
+        if err := zSaveLanguage(mode); err != nil { return "",err }
+        return zResolveLanguage(mode),nil
+    }) { return }
+    localized := strings.Replace(desktopHTML, `data-z-mode="auto" data-z-lang="pt-BR"`, `data-z-mode="`+mode+`" data-z-lang="`+lang+`"`,1)
+    w.SetHtml(localized)
+	w.Run()
+}
+
+// chooseVideo opens the standard Windows file picker; no user text is evaluated as a command.
+func chooseVideo() (string,error) {
+    ps := filepath.Join(os.Getenv("SystemRoot"),"System32","WindowsPowerShell","v1.0","powershell.exe")
+    script := `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Vídeos MP4/MOV|*.mp4;*.mov|Todos os arquivos|*.*'; $d.CheckFileExists = $true; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($d.FileName) }; $d.Dispose()`
+    ctx,cancel:=context.WithTimeout(context.Background(),5*time.Minute); defer cancel()
+    cmd:=exec.CommandContext(ctx,ps,"-NoProfile","-STA","-Command",script)
+    cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+    b,e:=cmd.Output(); if e!=nil{return "",e}; return strings.TrimSpace(string(b)),nil
+}
+
+func chooseClamFile() (string,error) {
+    ps := filepath.Join(os.Getenv("SystemRoot"),"System32","WindowsPowerShell","v1.0","powershell.exe")
+    script := `[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Todos os arquivos|*.*'; $d.CheckFileExists = $true; if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::WriteLine($d.FileName) }; $d.Dispose()`
+    ctx,cancel:=context.WithTimeout(context.Background(),5*time.Minute); defer cancel()
+    cmd:=exec.CommandContext(ctx,ps,"-NoProfile","-STA","-Command",script)
+    cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+    b,e:=cmd.Output(); if e!=nil{return "",e}; return strings.TrimSpace(string(b)),nil
+}
+
+type limitedMediaOutput struct { b bytes.Buffer; n int }
+func (w *limitedMediaOutput) Write(p []byte)(int,error){
+    if len(p)>w.n { return 0,fmt.Errorf("relatório excedeu o limite de segurança") }
+    n,e:=w.b.Write(p);w.n-=n;return n,e
+}
+
+// C2PA reads signed provenance; absence or presence is not a deepfake verdict.
+func verifyVideo(path string) (map[string]any,error) {
+    path,e:=filepath.Abs(strings.TrimSpace(path));if e!=nil{return nil,e}
+    ext:=strings.ToLower(filepath.Ext(path));if ext!=".mp4"&&ext!=".mov" {return nil,fmt.Errorf("selecione um vídeo MP4 ou MOV")}
+    st,e:=os.Lstat(path);if e!=nil{return nil,e};if !st.Mode().IsRegular(){return nil,fmt.Errorf("arquivo não regular")}
+    exe,e:=os.Executable();if e!=nil{return nil,e}
+    tool:=filepath.Join(filepath.Dir(exe),"media-verifier","c2patool.exe")
+    if st,e:=os.Stat(tool);e!=nil||!st.Mode().IsRegular(){return nil,fmt.Errorf("verificador C2PA não instalado; reinstale o pacote completo")}
+    ctx,cancel:=context.WithTimeout(context.Background(),3*time.Minute);defer cancel()
+    cmd:=exec.CommandContext(ctx,tool,path)
+    cmd.Dir=filepath.Dir(tool);cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+    stdout:=&limitedMediaOutput{n:8<<20};stderr:=&limitedMediaOutput{n:256<<10};cmd.Stdout=stdout;cmd.Stderr=stderr
+    e=cmd.Run()
+    if ctx.Err()!=nil{return nil,ctx.Err()}
+    if e!=nil { msg:=stderr.b.String();if strings.Contains(strings.ToLower(msg),"no claim found"){return map[string]any{"status":"inconclusivo: nenhuma credencial encontrada","details":"A ausência de credenciais não comprova que o vídeo é real ou gerado por IA."},nil};return map[string]any{"status":"inconclusivo: falha ou formato sem suporte","details":msg},nil }
+    var report any
+    if e=json.Unmarshal(stdout.b.Bytes(),&report);e!=nil{return nil,fmt.Errorf("relatório C2PA inválido: %w",e)}
+    return map[string]any{"status":"relatório de procedência disponível; confira a validação e o emissor","details":report},nil
+}

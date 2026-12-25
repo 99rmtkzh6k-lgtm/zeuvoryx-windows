@@ -22,7 +22,7 @@ func OpenLocalMemory(ctx context.Context,preferred uint64)(*LocalMemory,error){
  root:=os.Getenv("LOCALAPPDATA")
  if root==""||!filepath.IsAbs(root){return nil,ErrKnowledgeUnavailable}
  dir:=filepath.Join(root,"ZEUVORYX","Assistant","Knowledge")
- if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
+ if err:=os.MkdirAll(dir,0700);err!=nil{return nil,err}
  path:=filepath.Join(dir,"knowledge-v1.db")
  db,err:=sql.Open("sqlite",path);if err!=nil{return nil,err}
  db.SetMaxOpenConns(1)

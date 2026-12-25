@@ -285,36 +285,10 @@ func runDesktop(s *State, _ bool) {
 	}) {
 		return
 	}
-	if !bind("exportReport", func() (string, error) {
-		s.mu.Lock()
-		if s.running || s.report.Finished.IsZero() {
-			s.mu.Unlock()
-			return "", fmt.Errorf("Relatório ainda indisponível")
-		}
-		r := s.report
-		s.mu.Unlock()
-		home, e := os.UserHomeDir()
-		if e != nil {
-			return "", e
-		}
-		f, e := os.CreateTemp(home, "zeuvoryx-report-*.json")
-		if e != nil {
-			return "", e
-		}
-		name := f.Name()
-		e = json.NewEncoder(f).Encode(r)
-		ce := f.Close()
-		if e == nil {
-			e = ce
-		}
-		if e != nil {
-			os.Remove(name)
-			return "", e
-		}
-		return name, nil
-	}) {
-		return
-	}
+	if !bind("exportReport",func()(string,error){
+ r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}
+ return jsonReport315("zeuvoryx-report",r)
+ }){return}
 	mode := zReadLanguage()
     lang := zResolveLanguage(mode)
     if !bind("zSetLanguage", func(mode string) (string,error) {

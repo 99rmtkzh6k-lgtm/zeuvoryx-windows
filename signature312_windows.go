@@ -35,7 +35,7 @@ func(s *State) publishSignatureProgress314(rep *engine.Report){
  s.report.SignatureFinishedMS315=rep.SignatureFinishedMS315
  s.report.SignatureDurationMS315=rep.SignatureDurationMS315
  s.report.SignatureProblem=rep.SignatureProblem
- s.report.SignatureActivity=rep.SignatureActivity
+ s.report.SignatureActivity=signatureav.CloneActivity(rep.SignatureActivity)
  s.report.SignatureRoots=append([]string(nil),rep.SignatureRoots...)
- s.report.SignatureReports=append([]signatureav.Report(nil),rep.SignatureReports...)
+ s.report.SignatureReports=signatureav.CloneReports(rep.SignatureReports)
 }

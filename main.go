@@ -273,41 +273,6 @@ func samePath(a, b string) bool {
 
 // scanRoots uses a bounded worker pool instead of a sequential per-file loop.
 // publishLive takes an independent snapshot while the caller owns the worker lock.
-func (s *State) publishLive(r engine.Report) {
-    s.mu.Lock()
-    defer s.mu.Unlock()
-    if !s.running { return }
-    r.ScanID = s.report.ScanID
-    r.ScanMode = s.report.ScanMode
-    r.InProgress = true
-    r.Partial = true
-    r.SnapshotAt = time.Now()
-    r.Findings = append([]engine.Finding(nil), r.Findings...)
-    for i := range r.Findings { r.Findings[i].Reasons = append([]string(nil), r.Findings[i].Reasons...); if p := r.Findings[i].AdaptiveScore; p != nil { v := *p; r.Findings[i].AdaptiveScore = &v } }
-    r.Errors = append([]string(nil), r.Errors...)
-    r.SignatureRoots = append([]string(nil), r.SignatureRoots...)
-    // Preserve independent engine evidence while heuristic snapshots arrive.
-    r.SignatureState = s.report.SignatureState
-    r.SignatureProblem = s.report.SignatureProblem
-    if len(s.report.SignatureRoots)>0 { r.SignatureRoots = s.report.SignatureRoots }
-    r.SignatureReports = s.report.SignatureReports
-    r.SignatureActivity = s.report.SignatureActivity
-    r.SignatureStartedMS315 = s.report.SignatureStartedMS315
-    r.SignatureFinishedMS315 = s.report.SignatureFinishedMS315
-    r.SignatureDurationMS315 = s.report.SignatureDurationMS315
-    r.SignatureRecent314 = signatureRecentFindings314()
-    r.SignatureRecentLimit314 = 100
-    r.Inventory314 = s.report.Inventory314
-    r.BehaviorLocal = s.report.BehaviorLocal
-    r.BehaviorProblem = s.report.BehaviorProblem
-    r.WindowsLocal314 = s.report.WindowsLocal314
-    r.WindowsProblem314 = s.report.WindowsProblem314
-    r.ChangeMonitor315 = s.report.ChangeMonitor315
-    s.report = r
-    s.files = r.Files
-    s.bytes = r.Bytes
-}
-
 func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
     if enabled,_ := ctx.Value(parallelKey314{}).(bool); enabled {
         inner := context.WithValue(ctx, parallelKey314{}, false)

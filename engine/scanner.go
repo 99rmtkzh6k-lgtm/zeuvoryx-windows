@@ -342,6 +342,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
         report.Files = 1
 		report.Bytes = info.Size()
 		report.Findings = append(report.Findings, hits...)
+		if progress != nil { progress(report.Files, report.Bytes) }
 		report.Finished = time.Now()
 		return report, e
 	}
@@ -362,6 +363,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 					return
 				}
 				st, e := os.Lstat(path)
+				if ctx.Err() != nil { return }
 				if e != nil || !st.Mode().IsRegular() {
 					mu.Lock()
 					report.Skipped++
@@ -423,7 +425,7 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 	report.Finished = time.Now()
 	report.Cancelled = ctx.Err() != nil
 	sort.Slice(report.Findings, func(i, j int) bool { return report.Findings[i].Risk > report.Findings[j].Risk })
-	if walkErr != nil && !errors.Is(walkErr, context.Canceled) {
+	if walkErr != nil && !(report.Cancelled && errors.Is(walkErr, ctx.Err())) {
 		return report, walkErr
 	}
 	return report, nil

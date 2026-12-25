@@ -2,7 +2,7 @@ package main
 import("testing";"github.com/zeuvoryx/zeuvoryx/scanretry";"time";"context";"os";"path/filepath";"github.com/zeuvoryx/zeuvoryx/engine";"github.com/zeuvoryx/zeuvoryx/signatureav")
 func Test309LiveReportSnapshots(t *testing.T){
  s:=&State{running:true,report:engine.Report{ScanID:"test",ScanMode:"full",Started:time.Now()}}
- raw:=engine.Report{Root:"test",Started:time.Now(),Files:1,Bytes:10,Findings:[]engine.Finding{{Path:"first",Risk:100}},Errors:[]string{"denied"},ErrorCount:1,Skipped:1,ErrorCategories:map[string]int{"access_denied":1}}
+ raw:=engine.Report{ScanID:"test",Root:"test",Started:time.Now(),Files:1,Bytes:10,Findings:[]engine.Finding{{Path:"first",Risk:100}},Errors:[]string{"denied"},ErrorCount:1,Skipped:1,ErrorCategories:map[string]int{"access_denied":1}}
  s.publishLive(raw)
  a,n:=s.reportSnapshotLocked(true)
  if !a.InProgress||!a.Partial||!a.Finished.IsZero()||n!=1||a.ErrorCount!=1||a.ScanID!="test"{t.Fatalf("invalid partial %+v",a)}
@@ -19,14 +19,14 @@ func Test309RootLiveBeforeCompletion(t *testing.T){
  dir:=t.TempDir();q:=filepath.Join(t.TempDir(),"q");if e:=os.Mkdir(q,0700);e!=nil{t.Fatal(e)}
  data:=[]byte("X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*")
  if e:=os.WriteFile(filepath.Join(dir,"test.txt"),data,0600);e!=nil{t.Fatal(e)}
- s:=&State{running:true,scanner:engine.New(),quarantine:&engine.Quarantine{Dir:q},report:engine.Report{Started:time.Now()}}
- observed:=false;r:=s.scanRoots(context.Background(),[]string{dir},"",func(n int,b int64){if n>0{v,_:=s.snapshotForExport();if v.InProgress&&len(v.Findings)==1{observed=true}}})
+ s:=&State{running:true,scanner:engine.New(),quarantine:&engine.Quarantine{Dir:q},report:engine.Report{ScanID:"test",Started:time.Now()}}
+ observed:=false;r:=s.scanRoots(context.WithValue(context.Background(),scanIdentity309{},"test"),[]string{dir},"",func(n int,b int64){if n>0{v,_:=s.snapshotForExport();if v.InProgress&&len(v.Findings)==1{observed=true}}})
  if !observed||len(r.Findings)!=1||r.Files!=1{t.Fatalf("no live alert before end: %v %+v",observed,r)}
 }
 func Test309CustomLiveBeforeCompletion(t *testing.T){
  dir:=t.TempDir();if e:=os.WriteFile(filepath.Join(dir,"plain.txt"),[]byte("ordinary file"),0600);e!=nil{t.Fatal(e)}
- s:=&State{running:true,report:engine.Report{Started:time.Now()}}
- r,e:=engine.New().Scan(engine.WithLiveReport(context.Background(),s.publishLive),dir,nil)
+ s:=&State{running:true,report:engine.Report{ScanID:"test",Started:time.Now()}}
+ r,e:=engine.New().Scan(engine.WithLiveReport(context.Background(),func(r engine.Report){s.publishLiveFor(context.WithValue(context.Background(),scanIdentity309{},"test"),r)}),dir,nil)
  v,_:=s.snapshotForExport()
  if e!=nil||r.Files!=1||v.Files!=1||!v.InProgress{t.Fatalf("custom live %+v %+v %v",r,v,e)}
 }
@@ -35,23 +35,40 @@ func Test314SignatureReportSurvivesScannerSnapshot(t *testing.T){
  s:=&State{running:true,report:engine.Report{ScanID:"test314",Started:time.Now()}}
  roots:=[]string{"root-a","root-b"}
  rep:=engine.Report{SignatureState:"running",SignatureRoots:roots,SignatureReports:[]signatureav.Report{{Root:"root-a",Partial:true,Scanned:-1,Findings:[]signatureav.Finding{{Kind:"heuristic_or_limit",Signature:"Heuristics.Limits.Exceeded.MaxScanTime"}}}}}
- s.publishSignatureProgress314(&rep)
- s.publishLive(engine.Report{Files:4,Bytes:10})
+ s.publishSignatureProgress314("test314",&rep)
+ s.publishLive(engine.Report{ScanID:"test314",Files:4,Bytes:10})
  snap,ok:=s.snapshotForExport()
  if !ok||snap.SignatureState!="running"||len(snap.SignatureReports)!=1||snap.SignatureReports[0].Scanned!=-1||!snap.Partial{t.Fatalf("lost signature progress: %+v",snap)}
  rep.SignatureReports=append(rep.SignatureReports,signatureav.Report{Root:"root-b",Scanned:2})
- rep.SignatureState="partial";s.publishSignatureProgress314(&rep)
+ rep.SignatureState="partial";s.publishSignatureProgress314("test314",&rep)
  after,_:=s.snapshotForExport()
  if len(after.SignatureReports)!=2||after.SignatureState!="partial"||len(snap.SignatureReports)!=1{t.Fatal("snapshot changed or missing second root")}
- s.running=false;rep.SignatureState="finished";s.publishSignatureProgress314(&rep)
+ s.running=false;rep.SignatureState="finished";s.publishSignatureProgress314("test314",&rep)
  if s.report.SignatureState!="partial"{t.Fatal("late report changed finished session")}
 }
 
 func TestP0SkippedSnapshotIsolation(t *testing.T){
- s:=&State{running:true,report:engine.Report{Started:time.Now()}}
- raw:=engine.Report{Skipped:1,ErrorCount:1,SkippedDetails:[]scanretry.SkippedError{{Path:"locked.tmp",CodigoWindows:32,Hora:time.Now().UTC(),Motivo:"sharing violation"}}}
+ s:=&State{running:true,report:engine.Report{ScanID:"test",Started:time.Now()}}
+ raw:=engine.Report{ScanID:"test",Skipped:1,ErrorCount:1,SkippedDetails:[]scanretry.SkippedError{{Path:"locked.tmp",CodigoWindows:32,Hora:time.Now().UTC(),Motivo:"sharing violation"}}}
  s.publishLive(raw);raw.SkippedDetails[0].Path="changed"
  a,_:=s.snapshotForExport();if len(a.SkippedDetails)!=1||a.SkippedDetails[0].Path!="locked.tmp"{t.Fatal(a.SkippedDetails)}
  a.SkippedDetails[0].Path="changed again"
  b,_:=s.snapshotForExport();if len(b.SkippedDetails)!=1||b.SkippedDetails[0].Path!="locked.tmp"{t.Fatal(b.SkippedDetails)}
+}
+
+func Test309RejectForeignSession(t *testing.T){
+ s:=&State{running:true,report:engine.Report{ScanID:"new",Started:time.Now()}}
+ old:=context.WithValue(context.Background(),scanIdentity309{},"old")
+ current:=context.WithValue(context.Background(),scanIdentity309{},"new")
+ s.publishLiveFor(current,engine.Report{Files:2,Bytes:20})
+ s.publishLiveFor(old,engine.Report{Files:99,Bytes:999})
+ s.publishLiveFor(context.Background(),engine.Report{Files:100,Bytes:1000})
+ s.publishSignatureProgress314("old",&engine.Report{SignatureState:"finished"})
+ s.publishSignatureProgress314("",&engine.Report{SignatureState:"finished"})
+ if s.report.Files!=2||s.report.Bytes!=20||s.report.SignatureState!=""{t.Fatal("foreign session modified active report")}
+ s.publishSignatureProgress314("new",&engine.Report{SignatureState:"running"})
+ if s.report.SignatureState!="running"{t.Fatal("valid signature publication rejected")}
+ s.running=false
+ s.publishLiveFor(current,engine.Report{Files:3,Bytes:30})
+ if s.report.Files!=2{t.Fatal("finished session accepted publication")}
 }

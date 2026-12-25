@@ -63,6 +63,15 @@ func desktopError(text string) {
 	desktopUser.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(t)), 16)
 }
 
+// stopDesktopScan is the application shutdown boundary, not a UI recovery hook.
+func stopDesktopScan(s *State) {
+    s.mu.Lock()
+    if s.cancel!=nil{s.cancel()}
+    done:=s.scanDone
+    s.mu.Unlock()
+    if done!=nil{<-done}
+}
+
 func runDesktop(s *State, _ bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -90,11 +99,7 @@ func runDesktop(s *State, _ bool) {
         closing.Store(true)
         stopNative()
         operationGate.Lock();defer operationGate.Unlock()
-        s.mu.Lock()
-        if s.cancel!=nil{s.cancel()}
-        done:=s.scanDone
-        s.mu.Unlock()
-        if done!=nil{<-done}
+        stopDesktopScan(s)
     }()
     startLocal := func(path string) (bool,error) {
         if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()

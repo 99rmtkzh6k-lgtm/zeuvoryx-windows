@@ -297,3 +297,21 @@ test('after actual native completion a new audio read is permitted',async()=>{
  await queryAudio(win,100);await queryAudio(win,100);
  assert.equal(calls,2);
 });
+
+test('local voice prefers recognized female voice and falls back only within language',async()=>{
+ for(const [lang,voices,expected] of [
+  ['pt',[{localService:true,lang:'pt-BR',name:'Other'},{localService:true,lang:'pt-BR',name:'Maria'}],'Maria'],
+  ['pt',[{localService:false,lang:'pt-BR',name:'Maria'},{localService:true,lang:'pt-BR',name:'Other'}],'Other'],
+  ['en',[{localService:true,lang:'pt-BR',name:'Maria'},{localService:true,lang:'en-US',name:'David'}],'David'],
+  ['es',[{localService:true,lang:'es-ES',name:'Other'}],'Other'],
+  ['pt',[{localService:false,lang:'pt-BR',name:'Maria'},{localService:true,lang:'en-US',name:'Zira'}],null]
+ ]){
+  const f=profileFixture();await f.ready();f.el('Yes').onclick();
+  f.document.documentElement.lang=lang;
+  const spoken=[];f.win.speechSynthesis.getVoices=()=>voices;
+  f.win.speechSynthesis.speak=u=>spoken.push(u.voice.name);
+  f.el('Voice').checked=true;f.el('Voice').onchange();
+  assert.deepEqual(spoken,expected?[expected]:[]);
+  if(!expected)assert.match(f.el('VoiceState').textContent,/indisponível/);
+ }
+});

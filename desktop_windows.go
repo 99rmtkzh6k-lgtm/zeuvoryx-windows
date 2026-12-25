@@ -344,7 +344,35 @@ func runDesktop(s *State, _ bool) {
  }){return}
  if !bind("exportReport",func()(string,error){
  r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}
- return jsonReport315("zeuvoryx-report",r)
+ // Export separate evidence without attributing independent Windows operations to this scan.
+ raw,e:=json.Marshal(r);if e!=nil{return "",e}
+ var fields map[string]json.RawMessage
+ if e=json.Unmarshal(raw,&fields);e!=nil{return "",e}
+ dir,e:=reportDirectory315();if e!=nil{return "",e}
+ nativeFields:=make(map[string]json.RawMessage)
+ clamFields:=make(map[string]json.RawMessage)
+ windowsFields:=make(map[string]json.RawMessage)
+ for k,v:=range fields{
+  switch{
+  case strings.HasPrefix(k,"signature_"):clamFields[k]=v
+  case strings.HasPrefix(k,"windows_"):windowsFields[k]=v
+  default:nativeFields[k]=v
+  }
+ }
+ receipts:=[]struct{prefix string;value any}{
+  {"zeuvoryx-native",map[string]any{"engine":"ZEUVORYX","scan_id":r.ScanID,"evidence":nativeFields}},
+  {"zeuvoryx-defender",map[string]any{"engine":"Microsoft Defender","related_zeuvoryx_scan_id":r.ScanID,"status_query":windowsFields,"latest_independent_operation":native.status(),"association":"Latest Windows operation is independent; no exclusive link to this scan is established."}},
+  {"zeuvoryx-clamav",map[string]any{"engine":"ClamAV","related_zeuvoryx_scan_id":r.ScanID,"evidence":clamFields,"coverage_note":"Missing receipts do not establish absence of threats."}},
+ }
+ var created []string
+ for _,receipt:=range receipts{
+  p,err:=writeAutoReport315(dir,receipt.prefix,receipt.value)
+  if err!=nil{for _,f:=range created{_ = os.Remove(f)};return "",fmt.Errorf("Exportação independente: %w",err)}
+  created=append(created,p)
+ }
+ p,e:=jsonReport315("zeuvoryx-report",r)
+ if e!=nil{for _,f:=range created{_ = os.Remove(f)};return "",e}
+ return p,e
  }){return}
 	mode := zReadLanguage()
     lang := zResolveLanguage(mode)

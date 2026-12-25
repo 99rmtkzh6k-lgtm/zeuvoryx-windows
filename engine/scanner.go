@@ -41,6 +41,10 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+    ScanID string `json:"scan_id"`
+    ScanMode string `json:"scan_mode"`
+    ScanError string `json:"scan_error,omitempty"`
+    AuditError string `json:"audit_error,omitempty"`
     FilesPerSecond float64 `json:"files_per_second"`
     MBPerSecond float64 `json:"mb_per_second"`
     DuplicateAlertPaths int `json:"duplicate_alert_paths"`

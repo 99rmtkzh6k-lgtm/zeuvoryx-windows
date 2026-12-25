@@ -1,13 +1,13 @@
-name: LAB 327 direct source gate
+name: LAB 327 Zeus recovery gate
 on:
   push:
-    branches: [lab-candidate-327-exclusion]
+    branches: [lab-327-recovery-patrimonio]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   direct:
-    if: github.ref == 'refs/heads/lab-candidate-327-exclusion'
+    if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -21,7 +21,22 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
-      - name: Test and compile unchanged source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore original Zeus integration
+        shell: pwsh
+        run: |
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          node --test assistant_lab/core.test.cjs assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/local-profile.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus regression failed' }
+      - name: Test and compile recovery source
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -44,10 +59,10 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           go build -trimpath -o dist/ZEUVORYX-3.0.27-LAB.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-          git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go'
+          git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: ZEUVORYX-327-direct-LAB
+          name: ZEUVORYX-327-Zeus-recovery-LAB
           path: dist/ZEUVORYX-3.0.27-LAB.exe
           if-no-files-found: error

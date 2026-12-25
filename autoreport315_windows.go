@@ -56,10 +56,16 @@ func(s *State) startAutoReport315(id string)func(engine.Report){
   ticker:=time.NewTicker(30*time.Second);defer ticker.Stop()
   for{select{case <-stop:return;case <-ticker.C:checkpoint()}}
  }()
+ var finishOnce sync.Once
  return func(r engine.Report){
-  close(stop);<-done
-  if r.Started.IsZero(){return}
-  r.InProgress=false
-  save(r,"zeuvoryx-auto-final")
+  finishOnce.Do(func(){
+   close(stop);<-done
+   if id==""||r.ScanID!=id||r.Started.IsZero(){
+    setAutoStatus315("Relatório final não salvo: identidade ou início da varredura inválido.")
+    return
+   }
+   r.InProgress=false
+   save(r,"zeuvoryx-auto-final")
+  })
  }
 }

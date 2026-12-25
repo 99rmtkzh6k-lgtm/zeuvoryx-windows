@@ -1,0 +1,310 @@
+{
+  "upstream": "jchv/go-webview2",
+  "commit": "56598839c808a2340edee99204db479f410e9bf4",
+  "tree": "6def4594756da399717b37d9b2893895219e9d5c",
+  "status": "inventory_only_not_materialized",
+  "sha256_status": "pending_byte_verification",
+  "file_count": 50,
+  "files": [
+    {
+      "path": ".github/workflows/go.yml",
+      "git_blob_sha1": "3c5fb6ae59dcb562f08821f2002d346fa9f00528",
+      "size": 771,
+      "mode": "100644"
+    },
+    {
+      "path": "LICENSE",
+      "git_blob_sha1": "ef2a0f485585aba7a4b6ee44a5cb2106256597de",
+      "size": 1117,
+      "mode": "100644"
+    },
+    {
+      "path": "README.md",
+      "git_blob_sha1": "1045f1873e9eee6af1d3aacfd94c7c1d4f06278c",
+      "size": 1793,
+      "mode": "100644"
+    },
+    {
+      "path": "cmd/demo/main.go",
+      "git_blob_sha1": "ba713d412cfc6d81ba19c36748294024c733c8c3",
+      "size": 530,
+      "mode": "100644"
+    },
+    {
+      "path": "common.go",
+      "git_blob_sha1": "5c4bad36cf8fdf93f28e86ab6c8ce0404248b25c",
+      "size": 2839,
+      "mode": "100644"
+    },
+    {
+      "path": "go.mod",
+      "git_blob_sha1": "3547fca2d069d60d2ab4f5b80cec9f2a566cdd93",
+      "size": 175,
+      "mode": "100644"
+    },
+    {
+      "path": "go.sum",
+      "git_blob_sha1": "520b5a168460195429c426f09a8608bcaac4615f",
+      "size": 545,
+      "mode": "100644"
+    },
+    {
+      "path": "internal/w32/w32.go",
+      "git_blob_sha1": "e76f894297c48dfa50240a2cba33bc53244bc285",
+      "size": 4643,
+      "mode": "100644"
+    },
+    {
+      "path": "internal/w32/w32_386.go",
+      "git_blob_sha1": "728d4c790733612af997083838eae853a0d89b60",
+      "size": 349,
+      "mode": "100644"
+    },
+    {
+      "path": "internal/w32/w32_64bit.go",
+      "git_blob_sha1": "b5bf9d9571c868feb9d65c78d12282ed6f8f9c0d",
+      "size": 386,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_COLOR.go",
+      "git_blob_sha1": "43eb12e0ba1e4a2a06d490b117b0f09c581088de",
+      "size": 85,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND.go",
+      "git_blob_sha1": "6a378fcb82b5e474b020c0e8c595e71c95a03cbf",
+      "size": 224,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_KEY_EVENT_KIND.go",
+      "git_blob_sha1": "0b5715887ac387bc7ae6a1ec8e1852f3e16573a1",
+      "size": 261,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_MOVE_FOCUS_REASON.go",
+      "git_blob_sha1": "e901101efd46fc9d7606c3273c07523da804fcf3",
+      "size": 215,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_PHYSICAL_KEY_STATUS.go",
+      "git_blob_sha1": "8fc93e0e5324bd27b605143a1e610a8d047e4489",
+      "size": 187,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/COREWEBVIEW2_WEB_RESOURCE_CONTEXT.go",
+      "git_blob_sha1": "9ca9c41cf73d21794657e099d41e452efd2b514c",
+      "size": 1098,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2AcceleratorKeyPressedEventArgs.go",
+      "git_blob_sha1": "41d77ef1ac32720a399bb5b4d3540e25a2ac432e",
+      "size": 1959,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2AcceleratorKeyPressedEventHandler.go",
+      "git_blob_sha1": "c068067268014f97a24460275cfc06447047648b",
+      "size": 2160,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2Controller.go",
+      "git_blob_sha1": "4b428a7762c96ff1e3528335c21e18ea95cb152b",
+      "size": 3421,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2Controller2.go",
+      "git_blob_sha1": "840c5a4dc5e9b3aad813361deb13086f69839166",
+      "size": 2148,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2CreateCoreWebView2ControllerCompletedHandler.go",
+      "git_blob_sha1": "ad846c88c8e7d8e90d48394e454382cbac100baa",
+      "size": 2309,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2NavigationCompletedEventArgs.go",
+      "git_blob_sha1": "73aa5fa8774e0d9f1dde32a9875d750596656a4d",
+      "size": 403,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2NavigationCompletedEventHandler.go",
+      "git_blob_sha1": "220a60a32de33cc42eecdc0b52c32a7458da35ab",
+      "size": 1963,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2Settings.go",
+      "git_blob_sha1": "4db871978c3752b58ae348dc34ad1d7b37f531ea",
+      "size": 6697,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2WebResourceRequest.go",
+      "git_blob_sha1": "9cded4fee4a064c5f20a0c7aa476d2897daa636b",
+      "size": 894,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2WebResourceRequestedEventArgs.go",
+      "git_blob_sha1": "ab6e261ffad65da40633e1b9a8a41051727208e3",
+      "size": 1182,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2WebResourceRequestedEventHandler.go",
+      "git_blob_sha1": "8cdf58e884968ada9455c56234109bb48a3148da",
+      "size": 1991,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2WebResourceResponse.go",
+      "git_blob_sha1": "d83bb8713c1887c57a61fa01e0a59eab88c7975f",
+      "size": 461,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2_2.go",
+      "git_blob_sha1": "cba725078adfc38825a424af44b64387c072071e",
+      "size": 521,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebView2_3.go",
+      "git_blob_sha1": "9802b8c0ca4625bd8ad8f55b3226017faac29043",
+      "size": 1439,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/ICoreWebViewSettings.go",
+      "git_blob_sha1": "e73f946652ea6c6472decef1b037bd2acb8bee79",
+      "size": 9957,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/chromium.go",
+      "git_blob_sha1": "5dbfaca6b275251013702a7c0ea9203f9f87dd23",
+      "size": 11005,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/chromium_386.go",
+      "git_blob_sha1": "6757ca5bdf08bde2106ef4bdccf1747a53874ce4",
+      "size": 458,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/chromium_amd64.go",
+      "git_blob_sha1": "de91f24a6fd340e3dcf70c20578c68a351b2d00c",
+      "size": 417,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/chromium_arm64.go",
+      "git_blob_sha1": "4ac5914abab06247a779e41a50446f94864a8236",
+      "size": 436,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/comproc.go",
+      "git_blob_sha1": "18a80ab3433c3b7f85c126a47096a63c577f81f9",
+      "size": 253,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/comproc_go17.go",
+      "git_blob_sha1": "c7c4d85749d14d9899459afeeb114489e708ea4a",
+      "size": 2288,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/comproc_go18.go",
+      "git_blob_sha1": "aa859cf01c015179bb897650303f211f7bb8f950",
+      "size": 666,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/corewebview2.go",
+      "git_blob_sha1": "5535834cdeb00d718c76a3e0bc81490ac74cd095",
+      "size": 14045,
+      "mode": "100644"
+    },
+    {
+      "path": "pkg/edge/guid.go",
+      "git_blob_sha1": "64d89534ff3fa0fcc58d8a3b1dff5ffc4729afed",
+      "size": 6064,
+      "mode": "100644"
+    },
+    {
+      "path": "webview.go",
+      "git_blob_sha1": "8f35aeca2f24f008e9ee36ca4d2e6d62d9d013c0",
+      "size": 12197,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/README.md",
+      "git_blob_sha1": "2c95cf4d07986a09e71c399f326a0b28a9b749f3",
+      "size": 235,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/module.go",
+      "git_blob_sha1": "06aa5a13ec83f763b01ca4ada7acc5e260d564a0",
+      "size": 5832,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/module_386.go",
+      "git_blob_sha1": "b9db4e72d55f6e6eff433c6ad1d922ce2b7a6fd4",
+      "size": 105,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/module_amd64.go",
+      "git_blob_sha1": "a021c71880b6ff04132c8962c1860ad6a4f0c6bd",
+      "size": 105,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/module_arm64.go",
+      "git_blob_sha1": "49f00c446fe86e2291e595f24e2395f24dade914",
+      "size": 107,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/sdk/LICENSE.txt",
+      "git_blob_sha1": "45f0297840dddc944f22507479d4df96154906d8",
+      "size": 1487,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/sdk/arm64/WebView2Loader.dll",
+      "git_blob_sha1": "cd1c694b845a66c30fef09ca675ae539107477d4",
+      "size": 124328,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/sdk/x64/WebView2Loader.dll",
+      "git_blob_sha1": "ab15cffb45a9d3b243b35dbdda9252cae7dd183e",
+      "size": 137640,
+      "mode": "100644"
+    },
+    {
+      "path": "webviewloader/sdk/x86/WebView2Loader.dll",
+      "git_blob_sha1": "8609d58ee5655f32398d81cade8da650df7025eb",
+      "size": 107416,
+      "mode": "100644"
+    }
+  ]
+}

@@ -61,6 +61,9 @@ func(s *State) reportSnapshotLocked(view bool)(engine.Report,int){
  r.Findings=append([]engine.Finding(nil),r.Findings...)
  for i:=range r.Findings{r.Findings[i].Reasons=slices.Clone(r.Findings[i].Reasons);if r.Findings[i].AdaptiveScore!=nil{v:=*r.Findings[i].AdaptiveScore;r.Findings[i].AdaptiveScore=&v}}
  r.Errors=append([]string(nil),r.Errors...)
+ // Limit only the UI snapshot; exports retain all recorded skipped details.
+ if view&&len(r.SkippedDetails)>liveErrorLimit{r.SkippedDetails=r.SkippedDetails[len(r.SkippedDetails)-liveErrorLimit:]}
+ if view{r.OmittedErrorDetails=r.ErrorCount-len(r.Errors);if r.OmittedErrorDetails<0{r.OmittedErrorDetails=0}}
  r.SkippedDetails=slices.Clone(r.SkippedDetails)
  r.ErrorCategories=cloneErrorCounts(r.ErrorCategories)
  if s.running{r.SignatureRecent314=signatureRecentFindings314();r.SignatureRecentLimit314=100;r.InProgress=true;r.Partial=true;r.Finished=time.Time{};r.SnapshotAt=time.Now()}

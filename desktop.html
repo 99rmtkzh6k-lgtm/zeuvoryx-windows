@@ -104,9 +104,13 @@ function zSummary(s){
  el('z312SigState').textContent=zT(({running:'ClamAV: análise em andamento',finished:'ClamAV: etapa finalizada',partial:'ClamAV: cobertura parcial',unavailable:'ClamAV indisponível',pending:'ClamAV aguardando'})[sigState]||'Aguardando varredura.');
  const sigDetails=el('z312SigDetails');sigDetails.replaceChildren();
  const sigCount=n=>Number.isFinite(n)&&n>=0?fmt(n):zT('Não medido');
- if(Number.isFinite(r.signature_duration_ms)&&r.signature_started_unix_ms>0)sigDetails.append(node('p',zT('Duração: ')+(r.signature_duration_ms/1000).toFixed(3)+' s'));
+ if(Number.isFinite(r.signature_duration_ms)&&r.signature_started_unix_ms>0)sigDetails.append(node('p',zT('Duração total da etapa ClamAV: ')+(r.signature_duration_ms/1000).toFixed(3)+' s'));
  if(r.signature_problem)sigDetails.append(node('p',r.signature_problem));
  for(const q of (r.signature_reports||[])){
+  const seconds=q.engine_duration_seconds;
+  const measured=Number.isFinite(seconds)&&seconds>=0;
+  const rate=measured&&seconds>=0.001&&q.native_summary_present&&q.evidence_315?.summary_usable&&Number.isFinite(q.scanned_files)&&q.scanned_files>=0?q.scanned_files/seconds:null;
+  sigDetails.append(node('p',zT('Duração nativa ClamAV: ')+(measured?seconds.toFixed(3)+' s':zT('Não medido'))+' · '+(Number.isFinite(rate)?rate.toFixed(1)+zT(' arquivos/s'):zT('Velocidade indisponível'))));
   sigDetails.append(node('p',(q.root||'')+' · '+(q.engine_database_version||zT('Não medido'))+' · '+zT('Arquivos: ')+sigCount(q.scanned_files)+' · '+zT('Assinaturas: ')+sigCount(q.known_signatures)+' · '+zT('Erros: ')+sigCount(q.engine_reported_errors)+' · '+(q.status||'')));
   sigDetails.append(node('p',zT('Arquivos infectados informados pelo motor: ')+sigCount(q.engine_reported_infected_files)+' · '+zT(q.native_summary_present?'Resumo nativo presente':'Resumo nativo indisponível')+' · '+zT(q.partial?'Cobertura parcial':'Consulte a cobertura do motor')));
   if(q.evidence_315){const c=q.evidence_315;sigDetails.append(node('p',zT('Registros de assinatura: ')+sigCount(c.signature_records)+' · '+zT('Heurísticas/limites: ')+sigCount(c.heuristic_or_limit_records)+' · '+zT('Testes: ')+sigCount(c.test_records)+' · '+zT(c.summary_usable?'Resumo consistente':'Evidência parcial')));}
@@ -114,7 +118,7 @@ function zSummary(s){
   if(q.problem)sigDetails.append(node('p',q.problem));
  }
  const nativeMS=r.scanner_duration_ms;
- const rateMS=nativeMS??r.duration_ms;
+ const rateMS=nativeMS??(!r.signature_state?r.duration_ms:null);
  const has=s.done&&Number.isFinite(rateMS)&&rateMS>=1&&Number.isFinite(r.files_per_second)&&Number.isFinite(r.mb_per_second);
  const nativeTime=Number.isFinite(nativeMS)?(nativeMS/1000).toFixed(3)+' s':zT('Não medido');
  const totalTime=Number.isFinite(r.duration_ms)?(r.duration_ms/1000).toFixed(3)+' s':zT('Não medido');

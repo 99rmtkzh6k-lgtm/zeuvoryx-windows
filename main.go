@@ -291,6 +291,9 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
         if ctx.Err()!=nil && (err==context.Canceled || err==context.DeadlineExceeded) { return }
         mu.Lock(); defer mu.Unlock()
         r.Skipped++
+        r.ErrorCount++
+        engine.CountScanError(&r,err)
+        engine.RecordSkipped(&r,path,err)
         if len(r.Errors) < 30 { r.Errors = append(r.Errors, path+": "+err.Error()) }
         publish(false)
     }
@@ -334,6 +337,7 @@ func (s *State) scanRoots(ctx context.Context, roots []string, self string, prog
     }
     close(jobs); wg.Wait()
     r.Cancelled = ctx.Err() != nil; r.Finished = time.Now()
+    r.OmittedErrorDetails = r.ErrorCount-len(r.Errors)
     if progress != nil { progress(r.Files,r.Bytes) }
     sort.SliceStable(r.Findings, func(i,j int) bool { return r.Findings[i].Risk > r.Findings[j].Risk })
     s.publishLive(r)
@@ -432,9 +436,11 @@ func (s *State) startScan(path string, automatic bool) bool {
 		if rep.Started.IsZero() { rep.Started = started }
 		if rep.Finished.IsZero() { rep.Finished = time.Now() }
 		if e != nil { rep.ScanError = e.Error() }
+		if rep.ErrorCount < len(rep.Errors) { rep.ErrorCount = len(rep.Errors) }
+		rep.OmittedErrorDetails = rep.ErrorCount-len(rep.Errors)
 		rep.Summarize()
 		if e != nil { rep.Partial = true }
-		if storeErr == nil { storeErr = store.Finish(scanID, mode, rep, audit.Event{Files: rep.Files, Bytes: rep.Bytes, Skipped: rep.Skipped, Alerts: len(rep.Findings), ErrorCount: len(rep.Errors), Cancelled: rep.Cancelled, Partial: rep.Partial, Error: rep.ScanError}) }
+		if storeErr == nil { storeErr = store.Finish(scanID, mode, rep, audit.Event{Files: rep.Files, Bytes: rep.Bytes, Skipped: rep.Skipped, Alerts: len(rep.Findings), ErrorCount: rep.ErrorCount, Cancelled: rep.Cancelled, Partial: rep.Partial, Error: rep.ScanError}) }
 		if storeErr != nil { rep.AuditError = storeErr.Error() }
 		s.mu.Lock()
 		defer s.mu.Unlock()

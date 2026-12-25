@@ -13,9 +13,12 @@ type windowsResult314 struct{data map[string]any; problem string}
 // Windows resident protection is not disabled or replaced. No parallel destructive operations.
 func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engine.Report,error))(engine.Report,error){
  resetSignature314()
+ scanID,_:=ctx.Value(scanIdentity309{}).(string)
+ // Caller holds s.mu. Diagnostics without an active scan never publish to State.
+ active:=func()bool{return s.running&&scanID!=""&&s.report.ScanID==scanID}
  auxOpen:=true // guarded by s.mu; late auxiliary results cannot mutate another session
  invOpen:=true
- publishScope:=func(v scopeprogress.Inventory){s.mu.Lock();defer s.mu.Unlock();if s.running&&invOpen{s.report.Inventory314=v}}
+ publishScope:=func(v scopeprogress.Inventory){s.mu.Lock();defer s.mu.Unlock();if active()&&invOpen{s.report.Inventory314=v}}
  publishScope(scopeprogress.Inventory{State:"counting"})
  self,_:=os.Executable()
  // Inventory must not delay the start of the actual scanner or signature engine.
@@ -29,9 +32,9 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
   },publishScope)
   invCh<-v
  }()
- s.mu.Lock();mode:=s.report.ScanMode;if s.running{s.report.SignatureState="pending"};s.mu.Unlock()
+ s.mu.Lock();mode:=s.report.ScanMode;if active(){s.report.SignatureState="pending"};s.mu.Unlock()
  serial:=constrainedScan315()
- if serial{s.mu.Lock();if s.running{s.report.SignatureProblem="Modo de recursos limitados: ClamAV aguardará o scanner próprio"};s.mu.Unlock()}
+ if serial{s.mu.Lock();if active(){s.report.SignatureProblem="Modo de recursos limitados: ClamAV aguardará o scanner próprio"};s.mu.Unlock()}
  sig := make(chan engine.Report, 1)
  var sigCtx context.Context
  var stopSignature context.CancelFunc
@@ -60,7 +63,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
    if watchCtx.Err()!=nil{return}
    latest=windowsResult314{data:v};if e!=nil{latest.problem=e.Error()}
    if latest.data!=nil{latest.data["observedAt"]=time.Now().UTC().Format(time.RFC3339)}
-   s.mu.Lock();if s.running&&auxOpen{s.report.WindowsLocal314=latest.data;s.report.WindowsProblem314=latest.problem};s.mu.Unlock()
+   s.mu.Lock();if active()&&auxOpen{s.report.WindowsLocal314=latest.data;s.report.WindowsProblem314=latest.problem};s.mu.Unlock()
   }
   refresh()
   close(firstWindowsAudit)
@@ -113,7 +116,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  }
  if !serial { startSignature() }
  behaviorCtx,stopBehavior:=context.WithCancel(ctx);defer stopBehavior()
- go func(){v,e:=behavior313Context(behaviorCtx);b:=behaviorResult314{data:v};if e!=nil{b.problem=e.Error()};s.mu.Lock();if s.running&&auxOpen&&behaviorCtx.Err()==nil{s.report.BehaviorLocal=b.data;s.report.BehaviorProblem=b.problem};s.mu.Unlock();beh<-b}()
+ go func(){v,e:=behavior313Context(behaviorCtx);b:=behaviorResult314{data:v};if e!=nil{b.problem=e.Error()};s.mu.Lock();if active()&&auxOpen&&behaviorCtx.Err()==nil{s.report.BehaviorLocal=b.data;s.report.BehaviorProblem=b.problem};s.mu.Unlock();beh<-b}()
  scannerStarted:=time.Now()
  rep,e:=run()
  scannerElapsed:=time.Since(scannerStarted).Milliseconds()
@@ -123,7 +126,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  // bounded opportunity to finish naturally; cancel only when it exceeds the budget.
  inv,invOK:=scopeprogress.AwaitResult(invCh,5*time.Second)
  cancelInv()
- s.mu.Lock();invOpen=false;if !invOK{inv=s.report.Inventory314;inv.State="partial";inv.Errors++};inv.ScannerDone=true;if s.running{s.report.Inventory314=inv};s.mu.Unlock()
+ s.mu.Lock();invOpen=false;if !invOK{inv=s.report.Inventory314;inv.State="partial";inv.Errors++};inv.ScannerDone=true;if active(){s.report.Inventory314=inv};s.mu.Unlock()
  b,bOK:=scopeprogress.AwaitResult(beh,10*time.Second);stopBehavior();if !bOK{b.problem="Consulta comportamental não terminou no prazo de finalização; cobertura parcial"}
  r, signatureOK := scopeprogress.AwaitShutdown(sigCtx, sig, 10*time.Second)
  stopSignature()

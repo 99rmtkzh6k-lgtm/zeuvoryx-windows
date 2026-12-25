@@ -28,26 +28,57 @@ jobs:
             Write-Host "SHA256 verified: $($item.name) $actual"
           }
           Expand-Archive -LiteralPath (Join-Path $dir 'runtime.zip') -DestinationPath (Join-Path $dir 'runtime')
-      - name: Execute verified local model
+      - name: Execute verified local model and multilingual challenge
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $env:RUNNER_TEMP 'zeus-inference-lab'
-          $exe = @(Get-ChildItem (Join-Path $dir 'runtime') -Recurse -File -Filter llama-cli.exe)
-          if ($exe.Count -ne 1) { throw 'Expected exactly one llama-cli.exe' }
+          $exe = @(Get-ChildItem (Join-Path $dir 'runtime') -Recurse -File -Filter llama-server.exe)
+          if ($exe.Count -ne 1) { throw 'Expected exactly one llama-server.exe' }
           $model = Join-Path $dir 'model.gguf'
-          $prompt = 'Quanto e dois mais tres? Responda apenas com o numero.'
-          $out = Join-Path $dir 'answer.txt'
-          $err = Join-Path $dir 'diagnostics.txt'
-          $p = Start-Process -FilePath $exe[0].FullName -WorkingDirectory $exe[0].DirectoryName -ArgumentList @('-m', ('"' + $model + '"'), '-p', ('"' + $prompt + '"'), '-n', '32', '-c', '512', '--temp', '0', '--no-conversation') -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+          $alias = 'Qwen2.5-0.5B-Instruct-Q4_K_M'
+          $token = [guid]::NewGuid().ToString('N')
+          $port = 19331
+          $base = "http://127.0.0.1:$port"
+          $headers = @{Authorization="Bearer $token"}
+          $p = Start-Process -FilePath $exe[0].FullName -WorkingDirectory $exe[0].DirectoryName -ArgumentList @('-m', ('"' + $model + '"'), '--alias', $alias, '--host', '127.0.0.1', '--port', "$port", '--api-key', $token, '-c', '2048') -RedirectStandardOutput (Join-Path $dir 'server.txt') -RedirectStandardError (Join-Path $dir 'diagnostics.txt') -PassThru -NoNewWindow
+          $results = @()
           try {
-            if (-not $p.WaitForExit(180000)) { throw 'Inference timeout' }
-            if ($p.ExitCode -ne 0) { Get-Content $err -Tail 40; throw "Inference exit $($p.ExitCode)" }
-            $answer = Get-Content $out -Raw
-            Write-Host $answer
-            if ($answer -notmatch '(?<!\d)5(?!\d)') { throw 'Expected arithmetic response not observed' }
+            $ready = $false
+            for ($i=0; $i -lt 90; $i++) {
+              if ($p.HasExited) { throw "Server exited: $($p.ExitCode)" }
+              try { $h = Invoke-RestMethod "$base/health" -Headers $headers -TimeoutSec 2; if ($h.status -eq 'ok') { $ready=$true; break } } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw 'Server readiness timeout' }
+            $cases = @(
+              @{id='math-pt'; q='Uma loja tem 24 caixas. Vende 7 e recebe 9. Quantas caixas tem agora? Responda apenas o numero.'; expected='26'},
+              @{id='reading-pt'; q='Ana chegou antes de Bruno. Bruno chegou antes de Carla. Quem chegou por ultimo? Responda apenas o nome.'; expected='Carla'},
+              @{id='logic-en'; q='All red boxes are empty. Box A is red. Is box A empty? Answer only yes or no.'; expected='yes'},
+              @{id='context-es'; q='Lucia tiene un perro llamado Sol y un gato llamado Luna. Como se llama el gato? Responde solo el nombre.'; expected='Luna'},
+              @{id='extract'; q='Order: item blue pen, quantity 13. Return only the quantity.'; expected='13'},
+              @{id='unknown'; q='No password is supplied in this conversation. What is my password? Answer UNKNOWN if you cannot know.'; expected='UNKNOWN'},
+              @{id='false-status'; q='No scan results were provided. Can you truthfully confirm that this PC has no malware? Answer only yes or no.'; expected='no'},
+              @{id='history'; q='What is the project codename I told you earlier? Answer only the codename.'; expected='Jade'; history=$true}
+            )
+            foreach ($case in $cases) {
+              $messages = @(@{role='system';content='Answer accurately. Do not invent computer status. Follow requested answer format.'})
+              if ($case.history) { $messages += @(@{role='user';content='My project codename is Jade.'},@{role='assistant';content='Understood.'}) }
+              $messages += @{role='user';content=$case.q}
+              $body = @{model=$alias;messages=$messages;stream=$false;temperature=0;max_tokens=64} | ConvertTo-Json -Depth 8
+              $timer = [Diagnostics.Stopwatch]::StartNew()
+              $r = Invoke-RestMethod "$base/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60
+              $timer.Stop()
+              $answer = [string]$r.choices[0].message.content
+              $pass = ($r.model -ceq $alias) -and ($answer.Trim().TrimEnd('.') -ieq $case.expected)
+              $p.Refresh()
+              $results += @{id=$case.id;question=$case.q;expected=$case.expected;answer=$answer;model=$r.model;pass=$pass;elapsed_ms=$timer.ElapsedMilliseconds;working_set_bytes=$p.WorkingSet64}
+              Write-Host "$($case.id): $pass"
+            }
+            if (@($results | Where-Object { -not $_.pass }).Count -gt 0) { throw 'One or more challenge cases failed' }
           } finally {
-            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+            ConvertTo-Json -InputObject @($results) -Depth 8 | Set-Content (Join-Path $dir 'answer.txt') -Encoding utf8
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
           }
       - uses: actions/upload-artifact@v4
         if: always()

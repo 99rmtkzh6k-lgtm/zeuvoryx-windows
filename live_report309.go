@@ -18,12 +18,17 @@ func(s *State) publishLive(src engine.Report) {
  if src.SignatureActivity==nil{src.SignatureActivity=old.SignatureActivity}
  if src.SignatureStartedMS315==0{src.SignatureStartedMS315=old.SignatureStartedMS315;src.SignatureFinishedMS315=old.SignatureFinishedMS315;src.SignatureDurationMS315=old.SignatureDurationMS315}
  if src.BehaviorLocal==nil{src.BehaviorLocal=old.BehaviorLocal;src.BehaviorProblem=old.BehaviorProblem}
+ src.ChangeMonitor315=old.ChangeMonitor315
+ src.SignatureRecent314=old.SignatureRecent314;src.SignatureRecentLimit314=old.SignatureRecentLimit314
  if src.WindowsLocal314==nil{src.WindowsLocal314=old.WindowsLocal314;src.WindowsProblem314=old.WindowsProblem314}
  if src.Started.IsZero(){src.Started=old.Started}
  src.Finished=time.Time{}
  src.InProgress=true;src.Partial=true;src.SnapshotAt=time.Now()
  src.EngineVersion=engine.ScanEngineVersion;src.BuildCommit=old.BuildCommit
- src.Findings=append(old.Findings,src.Findings[len(old.Findings):]...)
+ for _,f:=range src.Findings[len(old.Findings):]{
+  f.Reasons=slices.Clone(f.Reasons);if f.AdaptiveScore!=nil{v:=*f.AdaptiveScore;f.AdaptiveScore=&v};old.Findings=append(old.Findings,f)
+ }
+ src.Findings=old.Findings
  src.Errors=append(old.Errors,src.Errors[len(old.Errors):]...)
  src.ErrorCategories=cloneErrorCounts(src.ErrorCategories)
  if src.ErrorCount<len(src.Errors){src.ErrorCount=len(src.Errors)}
@@ -41,6 +46,7 @@ func(s *State) reportSnapshotLocked(view bool)(engine.Report,int){
  if view&&s.running&&len(r.Findings)>liveFindingLimit{r.Findings=r.Findings[len(r.Findings)-liveFindingLimit:]}
  if view&&len(r.Errors)>liveErrorLimit{r.Errors=r.Errors[len(r.Errors)-liveErrorLimit:]}
  r.Findings=append([]engine.Finding(nil),r.Findings...)
+ for i:=range r.Findings{r.Findings[i].Reasons=slices.Clone(r.Findings[i].Reasons);if r.Findings[i].AdaptiveScore!=nil{v:=*r.Findings[i].AdaptiveScore;r.Findings[i].AdaptiveScore=&v}}
  r.Errors=append([]string(nil),r.Errors...)
  r.SkippedDetails=slices.Clone(r.SkippedDetails)
  r.ErrorCategories=cloneErrorCounts(r.ErrorCategories)

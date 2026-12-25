@@ -69,6 +69,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
           go test -count=1 -run '^Test327SkippedViewCap$' -v .
           if ($LASTEXITCODE -ne 0) { throw 'Regression test failed' }
+          go test -count=1 -v -run '^TestLAB327' . ./engine
+          if ($LASTEXITCODE -ne 0) { throw 'LAB327 core regression failed' }
           go test -count=1 ./...
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null

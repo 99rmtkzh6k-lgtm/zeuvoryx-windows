@@ -33,7 +33,7 @@ jobs:
             if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
             Move-Item -LiteralPath $f -Destination $archive
           }
-          go mod edit -require=github.com/jchv/go-webview2@v0.0.0 -replace=github.com/jchv/go-webview2=./third_party/go-webview2
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }

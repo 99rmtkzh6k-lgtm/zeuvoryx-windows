@@ -2,6 +2,9 @@ name: LAB 327 Zeus recovery gate
 on:
   push:
     branches: [lab-327-recovery-patrimonio]
+    paths-ignore:
+      - '.github/workflows/lab327-package-proof.yml'
+      - 'docs/**'
   workflow_dispatch:
 permissions:
   contents: read

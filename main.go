@@ -285,13 +285,14 @@ func (s *State) publishLive(r engine.Report) {
     r.Findings = append([]engine.Finding(nil), r.Findings...)
     for i := range r.Findings { r.Findings[i].Reasons = append([]string(nil), r.Findings[i].Reasons...); if p := r.Findings[i].AdaptiveScore; p != nil { v := *p; r.Findings[i].AdaptiveScore = &v } }
     r.Errors = append([]string(nil), r.Errors...)
+    r.SignatureRoots = append([]string(nil), r.SignatureRoots...)
     s.report = r
     s.files = r.Files
     s.bytes = r.Bytes
 }
 
 func (s *State) scanRoots(ctx context.Context, roots []string, self string, progress func(int, int64)) engine.Report {
-    r := engine.Report{Root: strings.Join(roots, "; "), Started: time.Now(), Findings: []engine.Finding{}}
+    r := engine.Report{Root: strings.Join(roots, "; "), SignatureRoots: append([]string(nil), roots...), Started: time.Now(), Findings: []engine.Finding{}}
     s.publishLive(r)
     var mu sync.Mutex
     lastLive := time.Now()
@@ -435,6 +436,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 			rep, e = s.scanner.Scan(engine.WithLiveReport(ctx, s.publishLive), path, progress)
 		}
 
+		if !automatic && e == nil && rep.Root != "" { rep.SignatureRoots = []string{rep.Root} }
 		rep.InProgress = false
 		rep.SnapshotAt = time.Now()
 		rep.ScanID = scanID

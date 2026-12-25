@@ -1,6 +1,7 @@
 package main
 
 import (
+ "github.com/zeuvoryx/zeuvoryx/audit"
  "github.com/zeuvoryx/zeuvoryx/labcheck"
 	"context"
     "sync"
@@ -285,7 +286,14 @@ func runDesktop(s *State, _ bool) {
 	}) {
 		return
 	}
-	if !bind("exportReport",func()(string,error){
+	if !bind("auditHistory",func()(audit.History,error){
+ a,e:=audit.Default();if e!=nil{return audit.History{},e};return a.History()
+ }){return}
+ if !bind("auditExportHistory",func(id string)(string,error){
+ a,e:=audit.Default();if e!=nil{return "",e};data,e:=a.ReadReport(id);if e!=nil{return "",e}
+ return jsonReport315("zeuvoryx-history",data)
+ }){return}
+ if !bind("exportReport",func()(string,error){
  r,ok:=s.snapshotForExport();if !ok{return "",fmt.Errorf("Nenhuma varredura iniciada")}
  return jsonReport315("zeuvoryx-report",r)
  }){return}

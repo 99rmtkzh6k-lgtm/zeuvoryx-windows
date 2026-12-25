@@ -19,7 +19,8 @@ type LocalMemory struct {
 }
 
 func OpenLocalMemory(ctx context.Context,preferred uint64)(*LocalMemory,error){
- root,err:=os.UserCacheDir();if err!=nil{return nil,err}
+ root:=os.Getenv("LOCALAPPDATA")
+ if root==""||!filepath.IsAbs(root){return nil,ErrKnowledgeUnavailable}
  dir:=filepath.Join(root,"ZEUVORYX","Assistant","Knowledge")
  if err=os.MkdirAll(dir,0700);err!=nil{return nil,err}
  path:=filepath.Join(dir,"knowledge-v1.db")

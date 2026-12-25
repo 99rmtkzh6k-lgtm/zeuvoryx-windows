@@ -44,6 +44,8 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+ // Native scanner elapsed wall time; nil means not measured.
+ ScannerDurationMS *int64 `json:"scanner_duration_ms,omitempty"`
  SkippedDetails []scanretry.SkippedError `json:"skipped_details,omitempty"`
  ErrorCategories map[string]int `json:"error_categories,omitempty"`
  BuildCommit string `json:"build_commit,omitempty"`

@@ -27,6 +27,16 @@ jobs:
           m=json.loads(z.read('manifest.json'))
           assert len(m)==364 and len({x['path'] for x in m})==364
           assert {n[5:] for n in z.namelist() if n.startswith('tree/') and not n.endswith('/')}=={x['path'] for x in m}
+          workflows=[x for x in m if x['path'].startswith('.github/workflows/')]
+          assert len(workflows)==29
+          m=[x for x in m if not x['path'].startswith('.github/workflows/')]
+          assert len(m)==335
+          report=[]
+          for x in workflows:
+              q=subprocess.run(['git','show','HEAD:'+x['path']],capture_output=True)
+              actual=hashlib.sha256(q.stdout).hexdigest() if q.returncode==0 else None
+              report.append(dict(path=x['path'],expected=x['sha256'],actual=actual))
+          pathlib.Path(os.environ['RUNNER_TEMP'],'workflow-hashes.json').write_text(json.dumps(report,indent=2))
           for x in m:
               p=pathlib.PurePosixPath(x['path'])
               assert not p.is_absolute() and '..' not in p.parts and '.git' not in p.parts
@@ -42,7 +52,7 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@github.com
           git diff --cached --stat
-          git commit -m "Materialize checkpoint16 snapshot 364 exact files [skip ci]"
+          git commit -m "Materialize checkpoint16 snapshot 335 non-workflow files [skip ci]"
           git push origin HEAD:refs/heads/lab-candidate-327-exclusion
           git rev-parse HEAD | tee "$RUNNER_TEMP/candidate-sha.txt"
       - uses: actions/upload-artifact@v4
@@ -51,3 +61,4 @@ jobs:
           path: |
             ${{ runner.temp }}/manifest.json
             ${{ runner.temp }}/candidate-sha.txt
+            ${{ runner.temp }}/workflow-hashes.json

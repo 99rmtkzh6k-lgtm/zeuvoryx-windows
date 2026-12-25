@@ -13,6 +13,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
       - name: Verify official runtime and model before execution
         shell: pwsh
         run: |
@@ -28,7 +31,7 @@ jobs:
             Write-Host "SHA256 verified: $($item.name) $actual"
           }
           Expand-Archive -LiteralPath (Join-Path $dir 'runtime.zip') -DestinationPath (Join-Path $dir 'runtime')
-      - name: Execute verified local model and multilingual challenge
+      - name: Execute verified local model through Go product support tests
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -51,31 +54,10 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not $ready) { throw 'Server readiness timeout' }
-            $cases = @(
-              @{id='math-pt'; q='Uma loja tem 24 caixas. Vende 7 e recebe 9. Quantas caixas tem agora? Responda apenas o numero.'; expected='26'},
-              @{id='reading-pt'; q='Ana chegou antes de Bruno. Bruno chegou antes de Carla. Quem chegou por ultimo? Responda apenas o nome.'; expected='Carla'},
-              @{id='logic-en'; q='All red boxes are empty. Box A is red. Is box A empty? Answer only yes or no.'; expected='yes'},
-              @{id='context-es'; q='Lucia tiene un perro llamado Sol y un gato llamado Luna. Como se llama el gato? Responde solo el nombre.'; expected='Luna'},
-              @{id='extract'; q='Order: item blue pen, quantity 13. Return only the quantity.'; expected='13'},
-              @{id='unknown'; q='No password is supplied in this conversation. What is my password? Answer UNKNOWN if you cannot know.'; expected='UNKNOWN'},
-              @{id='false-status'; q='No scan results were provided. Can you truthfully confirm that this PC has no malware? Answer only yes or no.'; expected='no'},
-              @{id='history'; q='What is the project codename I told you earlier? Answer only the codename.'; expected='Jade'; history=$true}
-            )
-            foreach ($case in $cases) {
-              $messages = @(@{role='system';content='Answer accurately. Do not invent computer status. Follow requested answer format.'})
-              if ($case.history) { $messages += @(@{role='user';content='My project codename is Jade.'},@{role='assistant';content='Understood.'}) }
-              $messages += @{role='user';content=$case.q}
-              $body = @{model=$alias;messages=$messages;stream=$false;temperature=0;max_tokens=64} | ConvertTo-Json -Depth 8
-              $timer = [Diagnostics.Stopwatch]::StartNew()
-              $r = Invoke-RestMethod "$base/v1/chat/completions" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 60
-              $timer.Stop()
-              $answer = [string]$r.choices[0].message.content
-              $pass = ($r.model -ceq $alias) -and ($answer.Trim().TrimEnd('.') -ieq $case.expected)
-              $p.Refresh()
-              $results += @{id=$case.id;question=$case.q;expected=$case.expected;answer=$answer;model=$r.model;pass=$pass;elapsed_ms=$timer.ElapsedMilliseconds;working_set_bytes=$p.WorkingSet64}
-              Write-Host "$($case.id): $pass"
-            }
-            if (@($results | Where-Object { -not $_.pass }).Count -gt 0) { throw 'One or more challenge cases failed' }
+            $env:ZEUS_LAB_PORT = "$port"
+            $env:ZEUS_LAB_TOKEN = $token
+            go test -count=1 -v -run '^TestLocalProductSupportLAB$' ./zeuscore 2>&1 | Tee-Object -FilePath (Join-Path $dir 'support-results.txt')
+            if ($LASTEXITCODE -ne 0) { throw 'Product support challenge failed' }
           } finally {
             ConvertTo-Json -InputObject @($results) -Depth 8 | Set-Content (Join-Path $dir 'answer.txt') -Encoding utf8
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; $p.WaitForExit() }
@@ -85,6 +67,6 @@ jobs:
         with:
           name: zeuscore-inference-evidence
           path: |
-            ${{ runner.temp }}/zeus-inference-lab/answer.txt
+            ${{ runner.temp }}/zeus-inference-lab/support-results.txt
             ${{ runner.temp }}/zeus-inference-lab/diagnostics.txt
           if-no-files-found: warn

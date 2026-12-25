@@ -72,13 +72,28 @@ func readLastReportText315()(string,error){
  return formatRawReportText315(b)
 }
 
-var htmlReportTemplate315=template.Must(template.New("report").Parse(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZEUVORYX LAB — Relatório</title><style>body{font:16px system-ui;margin:2rem auto;max-width:1000px;padding:0 1rem;color:#182438}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f7;padding:1rem;border-radius:8px}dl{display:grid;grid-template-columns:max-content 1fr;gap:8px}dt{font-weight:bold}</style><h1>ZEUVORYX LAB — Relatório local</h1><p>Scanner sob demanda. Sem bloqueio preventivo. Resultados parciais não comprovam ausência de ameaças.</p><h2>Resumo</h2><dl>{{range .Summary}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{end}}</dl><h2>Dados completos (findings, skipped_details e demais evidências)</h2><pre>{{.JSON}}</pre></html>`))
+var htmlReportTemplate315=template.Must(template.New("report").Parse(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZEUVORYX LAB — Relatório</title><style>body{font:16px system-ui;margin:2rem auto;max-width:1000px;padding:0 1rem;color:#182438}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f0f3f7;padding:1rem;border-radius:8px}dl{display:grid;grid-template-columns:max-content 1fr;gap:8px}dt{font-weight:bold}</style><h1>ZEUVORYX LAB — Relatório local</h1><p>Scanner sob demanda. Sem bloqueio preventivo. Resultados parciais não comprovam ausência de ameaças.</p><h2>Resumo</h2><dl>{{range .Summary}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{range .Signature}}<h2>ClamAV — recibo independente</h2><dl>{{range .}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}<h2>Dados completos (findings, skipped_details e demais evidências)</h2><pre>{{.JSON}}</pre></html>`))
 func writeHTMLReport315(dir,prefix string,v any)(string,error){
  var buf bytes.Buffer;enc:=json.NewEncoder(&buf);enc.SetEscapeHTML(false);enc.SetIndent("","  ");if e:=enc.Encode(v);e!=nil{return "",e};raw:=buf.Bytes()
  var fields map[string]any;dec:=json.NewDecoder(bytes.NewReader(raw));dec.UseNumber();if e:=dec.Decode(&fields);e!=nil{return "",e}
  type pair struct{Name,Value string}
- data:=struct{Summary []pair;JSON string}{JSON:string(raw)}
+ data:=struct{Summary []pair;Signature [][]pair;JSON string}{JSON:string(raw)}
  for _,k:=range []string{"scan_id","started","finished","partial","files","skipped","error_count","scanner_duration_ms","duration_ms","files_per_second","mb_per_second","ioc_matches","heuristic_alerts","eicar_tests","signature_state","signature_duration_ms"}{if value,ok:=fields[k];ok{data.Summary=append(data.Summary,pair{k,fmt.Sprint(value)})}}
+ if reports,ok:=fields["signature_reports"].([]any);ok{
+  for _,item:=range reports{
+   q,ok:=item.(map[string]any);if !ok{continue}
+   var receipt []pair
+   for _,k:=range []string{"root","roots","engine_database_version","database_status","scanned_files","engine_reported_infected_files","known_signatures","engine_reported_errors","engine_duration_seconds","native_summary_present","partial","status","coverage_note","unavailable_roots","problem"}{
+    if value,ok:=q[k];ok{receipt=append(receipt,pair{k,fmt.Sprint(value)})}
+   }
+   if evidence,ok:=q["evidence_315"].(map[string]any);ok{
+    for _,k:=range []string{"signature_records","heuristic_or_limit_records","test_records","unclassified_records","error_count_known","summary_usable","coverage_complete"}{
+     if value,ok:=evidence[k];ok{receipt=append(receipt,pair{k,fmt.Sprint(value)})}
+    }
+   }
+   data.Signature=append(data.Signature,receipt)
+  }
+ }
  return writeReportExt315(dir,prefix,".html",func(w io.Writer)error{return htmlReportTemplate315.Execute(w,data)})
 }
 func htmlReport315(prefix string,v any)(string,error){

@@ -41,6 +41,8 @@ type Finding struct {
 	Size    int64    `json:"size"`
 }
 type Report struct {
+    InProgress bool `json:"in_progress"`
+    SnapshotAt time.Time `json:"snapshot_at"`
     ScanID string `json:"scan_id"`
     ScanMode string `json:"scan_mode"`
     ScanError string `json:"scan_error,omitempty"`
@@ -294,7 +296,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 		return Report{}, e
 	}
 	report = Report{Started: time.Now(), Root: abs, Findings: []Finding{}}
-	defer func(){report.Summarize()}()
+	publishLiveReport(ctx, report)
+	defer func(){report.Summarize(); publishLiveReport(ctx, report)}()
 	if ctx.Err() != nil {
 		report.Cancelled = true
 		report.Finished = time.Now()
@@ -335,7 +338,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 				if e != nil || !st.Mode().IsRegular() {
 					mu.Lock()
 					report.Skipped++
-					mu.Unlock()
+					publishLiveReport(ctx, report)
+				mu.Unlock()
 					continue
 				}
 				hits, e := s.examine(ctx, path, st.Size())
@@ -351,7 +355,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 					report.Findings = append(report.Findings, hits...)
 				}
 				if progress != nil {progress(report.Files,report.Bytes)}
-                mu.Unlock()
+                publishLiveReport(ctx, report)
+				mu.Unlock()
 			}
 		}()
 	}
@@ -365,7 +370,8 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 			if len(report.Errors) < 30 {
 				report.Errors = append(report.Errors, path+": "+e.Error())
 			}
-			mu.Unlock()
+			publishLiveReport(ctx, report)
+				mu.Unlock()
 			return nil
 		}
 		if d.Type()&os.ModeSymlink != 0 {

@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "3ed81252871c6b6aac3507b675ce7c18143f5db1",
+  "run": 51888936177,
+  "job": 160425563638,
+  "ci_conclusion": "success",
+  "previous_raw_model_failure": {
+    "run": 51888042030,
+    "actual": "Ceará.",
+    "expected": "Brasília",
+    "status": "historical factual failure retained; no claim that model weights or general factual accuracy were corrected"
+  },
+  "verified_fact_route": {
+    "source": "https://www.ibge.gov.br/biblioteca/visualizacao/livros/liv64824_transparencia_mapa_limite_uf.pdf",
+    "catalog_records": 28,
+    "language_cases": 84,
+    "cases_passed": 84,
+    "regression_and_abstention": "PASS",
+    "native_bridge": "PASS",
+    "observed_answers": [
+      {
+        "language": "pt",
+        "question": "Qual é a capital do Brasil?",
+        "answer": "Brasília"
+      },
+      {
+        "language": "en",
+        "question": "What is the capital of Pernambuco?",
+        "answer": "Recife"
+      },
+      {
+        "language": "es",
+        "question": "¿Cuál es la capital de Ceará?",
+        "answer": "Fortaleza"
+      }
+    ],
+    "no_runtime_required": true,
+    "unknown_catalog_subject": "explicit abstention",
+    "scope": "narrow capital-question grammar and explicit fact mode; general factual coverage not claimed"
+  },
+  "companion_local_node_tests": {
+    "passed": 42,
+    "failed": 0,
+    "scope": "DOM and native boundary fixtures; not physical WebView2 validation"
+  },
+  "regression_and_windows_build": "PASS",
+  "real_generation": {
+    "prompt": "Escreva uma saudação curta e amigável em português.",
+    "answer": "Olá, tudo bem! Estou aqui para te auxiliar.",
+    "source": "unverified-local-generation",
+    "state": "completed",
+    "elapsed_seconds": 3.7204586,
+    "peak_working_set_bytes": 565944320,
+    "shutdown_ms": 51.4625,
+    "port_rebind": "PASS",
+    "remaining_llama_server_processes": 0
+  },
+  "production_desktop_runtime_enabled": false,
+  "complete_model_verified": false,
+  "release_authorized": false,
+  "next": "Secure runtime provisioning: enforce Windows protected paths, ACL/reparse-point/DLL isolation and integrity through launch; prove before enabling the generative runtime in the desktop executable. WebView2 physical validation and Classics shared integration remain pending."
+}

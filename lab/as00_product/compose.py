@@ -7,9 +7,10 @@ import stat
 from pathlib import Path
 from lab.as00 import package_runtime as runtime
 
-SOURCE_COMMIT = "d5a5eefab2557d5cf9a5abadf092fe78835dd995"
-SOURCE_RUN = 51940410455
-SOURCE_ARTIFACT = 17909775206
+SOURCE_COMMIT = "387802b4bb998b90c2e29d8f37a4e01263bd8163"
+SOURCE_RUN = 51942823151
+SOURCE_ARTIFACT = 17910536079
+SOURCE_EXE_SHA256 = "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961"
 APP = "ZEUVORYX-3.0.27-LAB.exe"
 RUNTIME = "ZeusRuntime/b13689"
 TEXT = {".js", ".cjs", ".css", ".html", ".json", ".txt", ".md", ".py"}
@@ -101,10 +102,12 @@ def verify_runtime(payload, expected):
     return inventory(payload)
 
 
-def compose(app, rt, root, work, expected):
+def compose(app, rt, root, work, expected, candidate_sha256=None):
     if {p.name for p in app.iterdir()} != {APP, "ClassicsRoom"}:
         raise ValueError("unexpected source artifact root")
     app_files = inventory(app)
+    if candidate_sha256 is not None and app_files[APP]["sha256"] != candidate_sha256:
+        raise ValueError("approved main EXE digest mismatch")
     for name in (APP, "ClassicsRoom/ClassicsRoom.exe"):
         require_pe(app / name)
     for leaf in ("ClassicsRoom.dll", "ClassicsRoom.deps.json", "ClassicsRoom.runtimeconfig.json"):
@@ -130,7 +133,8 @@ def compose(app, rt, root, work, expected):
                "files": combined, "file_count": len(combined),
                "bytes": sum(v["bytes"] for v in combined.values()),
                "release_authorized": False, "installer_created": False,
-               "identity_gate": "separate observation; original icon parity not yet proved",
+               "identity_gate": "approved identity EXE digest preserved" if candidate_sha256 is not None else "not checked (fixture only)",
+               "identity_exe_sha256": candidate_sha256,
                "license_review_complete": False}
     (work / "product-composition.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print("Verified combined payload:", receipt["file_count"], "files;", receipt["bytes"], "bytes")
@@ -142,4 +146,4 @@ if __name__ == "__main__":
     for name in ("app", "runtime", "work"):
         cli.add_argument(name, type=Path)
     a = cli.parse_args()
-    compose(a.app, a.runtime, runtime.ROOT, a.work, runtime.pinned_inventory(runtime.ROOT))
+    compose(a.app, a.runtime, runtime.ROOT, a.work, runtime.pinned_inventory(runtime.ROOT), SOURCE_EXE_SHA256)

@@ -49,6 +49,18 @@ class Composition(unittest.TestCase):
         self.assertEqual(result["room"]["byte_identical"], 51)
         self.assertEqual(result["files"], c.inventory(self.work / "payload"))
 
+    def test_pinned_exe_preserved(self):
+        sha = c.runtime.digest(self.app / c.APP)
+        result = c.compose(self.app, self.rt, self.root, self.work, self.expected, sha)
+        self.assertEqual(result["identity_exe_sha256"], sha)
+        self.assertEqual(result["files"][c.APP]["sha256"], sha)
+        self.assertEqual(c.runtime.digest(self.work / "payload" / c.APP), sha)
+
+    def test_wrong_exe_pin(self):
+        with self.assertRaisesRegex(ValueError, "approved main EXE digest mismatch"):
+            c.compose(self.app, self.rt, self.root, self.work, self.expected, "0" * 64)
+        self.assertFalse(self.work.exists())
+
     def test_crlf_only(self):
         (self.dest / "0.js").write_bytes(b"example\r\n")
         self.assertEqual(self.run_composition()["room"]["newline_only"], ["0.js"])

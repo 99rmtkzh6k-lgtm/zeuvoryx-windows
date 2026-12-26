@@ -1,0 +1,50 @@
+name: LAB327 AS01B isolated worker proof
+on:
+  push:
+    branches: [lab-327-as01b-voice-proof]
+    paths:
+      - 'lab/as01b_stt/worker_windows_amd64.go'
+      - 'lab/as01b_stt/worker_windows_amd64_test.go'
+      - 'lab/as01b_stt_worker/**'
+      - 'lab/as01b_stt_worker_proof.py'
+      - '.github/workflows/lab327-as01b-stt-worker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-stt:
+    if: github.ref == 'refs/heads/lab-327-as01b-voice-proof'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Produce short offline SAPI fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          try {
+            $v = @($s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -ceq 'en' })
+            if ($v.Count -eq 0) { throw 'English local voice unavailable' }
+            $s.SelectVoice($v[0].VoiceInfo.Name)
+            $s.SetOutputToWaveFile((Join-Path $env:RUNNER_TEMP 'as01b-native-fixture.wav'))
+            $s.Speak('Hello, how are you?')
+            $s.SetOutputToNull()
+          } finally { $s.Dispose() }
+      - name: Test actual isolated worker speech, silence, cancellation and process cleanup
+        shell: pwsh
+        run: |
+          python -B lab/as01b_stt_worker_proof.py "$env:RUNNER_TEMP/as01b-native-fixture.wav"
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated STT worker proof failed' }
+          if (@(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Orphan STT worker' }
+          Write-Host 'AS01B_ZERO_WORKER_ORPHANS'

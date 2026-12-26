@@ -1,0 +1,23 @@
+{
+  "scope":"isolated LAB evidence and single targeted correction, no changes to product",
+  "baseline_runs":[52026073867,52026112186],
+  "receipts":[17942721884,17942373368],
+  "duplicate_results_identical":true,
+  "positive": {
+    "base-q5_1":{"pt_exact":1,"pt_word_errors":12,"pt_reference_words":63,"en_exact":1,"en_word_errors":11,"en_reference_words":57},
+    "small-q5_1":{"pt_exact":2,"pt_word_errors":9,"pt_reference_words":63,"en_exact":2,"en_word_errors":10,"en_reference_words":57}
+  },
+  "negative": {
+    "base-q5_1":{"pt":"[música]","en":"you"},
+    "small-q5_1":{"pt":"[MÚSICA DE FUNDO]","en":"you"}
+  },
+  "verified_cause":"Both candidates met the predeclared positive rule but generated text on exact digital silence; no installation failure and no change to acceptance criterion.",
+  "decision":"Evaluate only Small with documented Silero VAD v5.1.2, official model SHA-256 and unchanged decoder parameters. No transcription postfilter.",
+  "source":"https://github.com/ggml-org/whisper.cpp/blob/v1.8.2/README.md#voice-activity-detection-vad",
+  "vad_source":"https://huggingface.co/ggml-org/whisper-vad/commit/e5614ed76a5dd4b03fad5068c89efcd2617a9d1e",
+  "budget":"single registered workflow, one Windows job; reuse verified PCM artifact 17941158737; no installer, no Vosk re-run, no Base re-run; stop before positive speech inference if any negative fails",
+  "gates":"2s and 6s silence and synthetic non-speech noise/tone on PT/EN, raw output empty; only if all negative checks pass, re-prove at least one exact full transcription in each language using the same six clips. Record all outcomes, timings, working sets and WER.",
+  "local_tests":8,
+  "product_changed":false,
+  "release_authorized":false
+}

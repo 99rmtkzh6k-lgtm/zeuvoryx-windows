@@ -77,8 +77,14 @@ def errors(reference, actual):
 class Counter(ctypes.Structure):
     _fields_=[("cb",wintypes.DWORD),("PageFaultCount",wintypes.DWORD)]+[(x,ctypes.c_size_t) for x in ("PeakWorkingSetSize","WorkingSetSize","QuotaPeakPagedPoolUsage","QuotaPagedPoolUsage","QuotaPeakNonPagedPoolUsage","QuotaNonPagedPoolUsage","PagefileUsage","PeakPagefileUsage")]
 
-def invoke(exe,model,lang,file,prefix):
+def make_command(exe,model,lang,file,prefix,vad=None):
     command=[str(exe),"-m",str(model),"-f",str(file),"-l",lang,"-t","2","-ng","-nf","-tp","0","-oj","-of",str(prefix),"-np","-nt"]
+    if vad is not None:
+        command.extend(["--vad","-vm",str(vad)])
+    return command
+
+def invoke(exe,model,lang,file,prefix,vad=None):
+    command=make_command(exe,model,lang,file,prefix,vad)
     args=(ctypes.WinDLL("psapi").GetProcessMemoryInfo)
     args.argtypes=[wintypes.HANDLE,ctypes.POINTER(Counter),wintypes.DWORD];args.restype=wintypes.BOOL
     t=time.monotonic();peak=0

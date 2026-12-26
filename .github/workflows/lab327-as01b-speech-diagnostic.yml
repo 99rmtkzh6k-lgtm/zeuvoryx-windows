@@ -5,13 +5,16 @@ on:
     paths:
       - 'lab/as01b_alt_stt/**'
       - '.github/workflows/lab327-as01b-speech-diagnostic.yml'
+concurrency:
+  group: lab327-as01b-speech-diagnostic
+  cancel-in-progress: false
 permissions:
   contents: read
   actions: read
 jobs:
-  compare:
+  vad-proof:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test fixture preservation, WER and safe archive rules
-        run: python -m unittest lab.as01b_alt_stt.test_benchmark -v
+      - name: Test original benchmark contracts and VAD-only change
+        run: python -m unittest lab.as01b_alt_stt.test_benchmark lab.as01b_alt_stt.test_vad_proof -v
       - name: Verify original unchanged fixture artifact
         shell: pwsh
         env:
@@ -35,15 +38,15 @@ jobs:
           run-id: 52025035458
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/natural-fixtures
-      - name: Compare CPU-only multilingual base and small models on identical PCM and silence
+      - name: Prove Small with the documented Silero VAD against non-speech and identical positive PCM
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -B -m lab.as01b_alt_stt.benchmark "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-alternative"
-          if ($LASTEXITCODE -ne 0) { throw 'No alternative accepted; do not change product' }
+          python -B -m lab.as01b_alt_stt.vad_proof "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-vad-proof"
+          if ($LASTEXITCODE -ne 0) { throw 'VAD proof failed; stop and retain actual results' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AS01B-alternative-stt-benchmark-receipts
-          path: ${{ runner.temp }}/stt-alternative/benchmark.json
+          name: AS01B-small-vad-proof-receipts
+          path: ${{ runner.temp }}/stt-vad-proof/vad-proof.json
           if-no-files-found: warn

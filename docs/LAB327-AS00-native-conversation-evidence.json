@@ -21,7 +21,7 @@
     }
   ],
   "verification": {
-    "all_job_steps_passed": 16,
+    "all_job_steps_passed": 17,
     "node_tests": {
       "total": 78,
       "pass": 78,

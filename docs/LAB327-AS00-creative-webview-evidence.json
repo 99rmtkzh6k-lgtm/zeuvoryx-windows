@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-26",
+  "scope": "AS-00 first functional slice: bounded creative conversation routed through real WebView2 control using actual companion/core scripts and production native bridge, protected runtime on Windows CI; not full shipped EXE or installed end-user package",
+  "study_commit": "7684bdba8a346694eee5a48cc6b75b115d1acca5",
+  "source_commit": "91c583007782a9e89a43ca13d0e2ce4302e838e7",
+  "run": 51892640162,
+  "job": 160437412331,
+  "conclusion": "success",
+  "previous_failures": [
+    {
+      "commit": "3be5b0726c421be4e30de8247c6b93225ca1d55d",
+      "run": 51892216474,
+      "cause": "invalid YAML; JS replacement string interpreted $' as trailing text",
+      "correction": "da1a6aff12470a7f0ddca4a66fd053e8b3a6589d",
+      "validation": "PyYAML local parse and single-line diff verified before push"
+    },
+    {
+      "commit": "da1a6aff12470a7f0ddca4a66fd053e8b3a6589d",
+      "run": 51892371817,
+      "job": 160436548558,
+      "cause": "test-only WebView2 import named webview2, undefined webview",
+      "correction": "91c583007782a9e89a43ca13d0e2ce4302e838e7",
+      "validation": "explicit import alias; Windows CI success"
+    }
+  ],
+  "proof": {
+    "local_companion_tests": 52,
+    "windows_js_tests": 78,
+    "windows_js_failures": 0,
+    "go_regressions": "PASS",
+    "windows_build": "PASS",
+    "real_webview": {
+      "test": "TestZeusRealWebViewCreationLAB",
+      "elapsed_seconds": 11.42,
+      "result": "PASS: real WebView2 fact + generated local answer; source label visible",
+      "scope": "actual WebView2, actual native bridge and Qwen; test-only profile; no production EXE lifecycle assertion"
+    },
+    "runtime": {
+      "desktop_provisioning": "PASS",
+      "locked_files": 24,
+      "peak_working_set_bytes": 772349952,
+      "shutdown_ms": 51.6682,
+      "job_member_shutdown": "PASS",
+      "port_rebind": "PASS",
+      "remaining_llama_server_processes": 0,
+      "actual_native_response": "Olá, seja bem-vindo!",
+      "source": "unverified-local-generation"
+    },
+    "artifact": {
+      "id": 17890362137,
+      "size_bytes": 86750053,
+      "digest": "sha256:253685777520bdddcbd26948b37ced2499c2251b72a3d9deb8518a3bae49c043",
+      "digest_source": "GitHub metadata; not independently recomputed",
+      "scope": "EXE + Classics preflight, no installer or model/runtime payload"
+    }
+  },
+  "policy": "Restricted creative grammar (greeting, poem/story with selected themes in PT/EN/ES), not unrestricted conversation or technical diagnosis; unknown/security/facts use existing routes. Native policy remains authoritative. No repair execution or authorization API.",
+  "main_unchanged": "0bc833b65cc6d28b436465f77c89ff37bbd32a60",
+  "patrimony": "No changes to original images, scanner, Classics, gallery, audio, runtime launcher, memory or security policy",
+  "AS00_status": "PARTIAL: this integration gate passed; complete AS-00 only after authenticated distributable runtime/installer provisioning, real standard-user install and lifecycle verification; physical and signing dependencies separately tracked",
+  "AS01_status": "NOT_STARTED",
+  "commercial_release_authorized": false
+}

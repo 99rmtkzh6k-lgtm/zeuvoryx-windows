@@ -197,9 +197,9 @@ function Confirm-AS01InstalledConversation([IntPtr]$Hwnd) {
         # Actual production UIA only: require the question and a nonempty answer after the label.
         if (!$creation.Contains($prompts[1]) -or $creation -notmatch ('(?s)' + [regex]::Escape($prompts[2]) + '[^\r\n]{0,140}\.\s+\S+')) { throw 'AS01 generated response not observed in accessibility text' }
         $excerpt = [regex]::Match($creation,('(?s)' + [regex]::Escape($prompts[2]) + '[^\r\n]{0,700}')).Value
-        Write-Host ('AS01A_INSTALLED_GENERATION_PASS response_accessibility=' + $excerpt)
-    } elseif ($creation.Contains($prompts[3]) -and $firstPolicy -ne 'balanced' -and $lastPolicy -ne 'balanced') {
-        # Complete is not silently downgraded; ECO/Complete cannot use the installed 0.5B model.
+        Write-Host ("AS01A_INSTALLED_GENERATION_PASS profiles=$firstPolicy,$lastPolicy response_accessibility=" + $excerpt)
+    } elseif ($creation.Contains($prompts[3]) -and $firstPolicy -eq 'eco' -and $lastPolicy -eq 'eco') {
+        # Both eligible models must be in this installer; ECO still fails closed.
         Write-Host "AS01A_INSTALLED_RESOURCE_FALLBACK_PASS profiles=$firstPolicy,$lastPolicy positive_installed_generation=NOT_PROVEN"
     } else { throw 'AS01 eligible or changing resources but generation not demonstrated; inspect actual runner' }
 }

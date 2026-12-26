@@ -21,6 +21,14 @@ import (
 // the test launcher at the boundary after the real child is ready, so a
 // cancellation cannot race a fast response. The supervisor owns cleanup.
 func TestZeusInstalledRuntimeCancelAS00LAB(t *testing.T) {
+ zeusInstalledRuntimeCancelAS00LAB(t,false)
+}
+func TestZeusInstalledCompleteRuntimeCancelAS00LAB(t *testing.T) {
+ if os.Getenv("ZEUS_LAB_COMPLETE_STATE")!="present"{t.Skip("dual-model installed standard-user proof only")}
+ zeusInstalledRuntimeCancelAS00LAB(t,true)
+}
+func zeusInstalledRuntimeCancelAS00LAB(t *testing.T,complete bool) {
+ t.Helper()
 	if os.Getenv("ZEUS_AS00_INSTALLED_PROOF") != "1" {
 		t.Skip("requires isolated standard-user installation proof")
 	}
@@ -29,14 +37,17 @@ func TestZeusInstalledRuntimeCancelAS00LAB(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := zeusRuntimeManifestAt(base)
-	const model = "Qwen2.5-0.5B-Instruct-Q4_K_M"
+	model:=zeusBalancedModel
+ if complete{model=zeusCompleteModel}
 	if os.Getenv("ZEUS_REAL_RUNTIME_DIR") != filepath.Dir(manifest.Models[model].Path) {
 		t.Fatal("fixed installation required")
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	resources := zeuscore.Resources{Known: true, Total: 8 * zeuscore.GiB, Available: 4 * zeuscore.GiB}
-	product, probe := newZeusDesktopBridge(ctx, nil)
+ if complete{resources=zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB}}
+ if zeuscore.Select(resources).Model!=model{t.Fatal("test policy selected wrong model")}
+ product, probe := newZeusDesktopBridge(ctx, nil)
 	defer product.Close()
 	product.UpdateResources(resources)
 	if err := probe(); err != nil || !product.Status().RuntimeAvailable {
@@ -45,7 +56,8 @@ func TestZeusInstalledRuntimeCancelAS00LAB(t *testing.T) {
 	launch := zeusRuntimeLauncherAt(manifest, base)
 	started := make(chan *zeusLABObservedProcess, 1)
 	b := newZeusBridgeWithRuntime(ctx, manifest, func(run context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
-		p, err := launch(run, selection, token)
+		if selection.Model!=model{return nil,zeuscore.ErrRuntimePolicy}
+  p, err := launch(run, selection, token)
 		if err != nil {
 			return p, err
 		}
@@ -71,7 +83,7 @@ func TestZeusInstalledRuntimeCancelAS00LAB(t *testing.T) {
 		if err := zeuscore.WaitRuntimeReady(run, real.endpoint, 20*time.Second); err != nil {
 			return observed, err
 		}
-		t.Logf("AS00_CANCEL_REAL_CHILD pid=%d port=%d ready=true", pid, real.endpoint.Port)
+		t.Logf("AS00_CANCEL_REAL_CHILD model=%s pid=%d port=%d ready=true", model,pid, real.endpoint.Port)
 		started <- observed
 		// Deliberate test-only synchronization: no mock process and no
 		// detached goroutine. The cancellation causes the production
@@ -143,7 +155,7 @@ func TestZeusInstalledRuntimeAbsentAS00LAB(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := zeusRuntimeManifestAt(base)
-	for _, path := range []string{m.Engine.Path, m.Models["Qwen2.5-0.5B-Instruct-Q4_K_M"].Path} {
+	for _, path := range []string{m.Engine.Path, m.Models[zeusBalancedModel].Path, m.Models[zeusCompleteModel].Path} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("expected absence, not another access error: %s: %v", path, err)
 		}

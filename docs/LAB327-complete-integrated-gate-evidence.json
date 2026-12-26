@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-26",
+  "scope": "integrated LAB candidate compile, PE identity, real two-profile native and isolated WebView2 controls; not installed product",
+  "branch": "lab-327-recovery-patrimonio",
+  "commit": "e6c4008a4e9f3cac22ce20d4e4de113088ec1280",
+  "run": 51991735834,
+  "job": 160751328093,
+  "conclusion": "success",
+  "steps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-go@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-python@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-node@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-dotnet@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test PE resource construction before building",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/download-artifact@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Preflight Classics host",
+      "conclusion": "success"
+    },
+    {
+      "name": "Restore original Zeus integration",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test and compile recovery source",
+      "conclusion": "success"
+    },
+    {
+      "name": "Restore original icon resources and verify actual EXE identity",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/upload-artifact@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Real Zeus native bridge inference and shutdown (LAB only)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Retain PE identity proof",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-dotnet@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-node@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-python@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-go@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ],
+  "exe": {
+    "sha256": "e9b2dedffc0888ae5e7da16e7ed8d5ae4b3f5b78f22d6b0e86094b6368dbd02c",
+    "fileVersion": "3.0.27.0",
+    "productVersion": "3.0.27.0",
+    "company": "Leonardo A Botelho",
+    "icon_parity": "exact resource bytes, IDs and language"
+  },
+  "artifacts": [
+    {
+      "id": 17929231433,
+      "name": "ZEUVORYX-327-integrated-preflight-LAB",
+      "bytes": 86930554,
+      "digest_github": "sha256:4448dae914ffeb0a57765a8ee36df1716a372d742053fa4e76ed43554022195f",
+      "independently_recomputed": false
+    },
+    {
+      "id": 17928258802,
+      "name": "AS00-product-identity-evidence",
+      "bytes": 1558,
+      "digest_github": "sha256:0fed397053c8b24758fa2e757e701d0b33845c2422c09830198385b8783ffae6",
+      "independently_recomputed": false
+    }
+  ],
+  "as01": {
+    "balanced": {
+      "result": "PASS",
+      "elapsed_seconds": 17.68,
+      "actual_model_launches": 3
+    },
+    "complete": {
+      "result": "PASS",
+      "elapsed_seconds": 27.14,
+      "actual_model_launches": 3
+    },
+    "actual_http_cancel": true,
+    "late_completion_discarded": true,
+    "verified_fact_recovery": true,
+    "owned_jobs_and_ports": true,
+    "remaining_llama_server": 0
+  },
+  "installed_ui_verified": false,
+  "release_authorized": false
+}

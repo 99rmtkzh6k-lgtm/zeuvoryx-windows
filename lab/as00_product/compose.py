@@ -7,10 +7,10 @@ import stat
 from pathlib import Path
 from lab.as00 import package_runtime as runtime
 
-SOURCE_COMMIT = "a4aa55a200e0b6523163149e70f885e98f299857"
-SOURCE_RUN = 51953641945
-SOURCE_ARTIFACT = 17914536019
-SOURCE_EXE_SHA256 = "0805b59d6931db641ba356b379e06332b1f6c98837a39cd07e46775f88d74222"
+SOURCE_COMMIT = "e6c4008a4e9f3cac22ce20d4e4de113088ec1280"
+SOURCE_RUN = 51991735834
+SOURCE_ARTIFACT = 17929231433
+SOURCE_EXE_SHA256 = "e9b2dedffc0888ae5e7da16e7ed8d5ae4b3f5b78f22d6b0e86094b6368dbd02c"
 APP = "ZEUVORYX-3.0.27-LAB.exe"
 RUNTIME = "ZeusRuntime/b13689"
 TEXT = {".js", ".cjs", ".css", ".html", ".json", ".txt", ".md", ".py"}
@@ -91,12 +91,15 @@ def verify_runtime(payload, expected):
     actual.pop("package-manifest.json")
     if actual != receipt["files"]:
         raise ValueError("runtime receipt and payload mismatch")
-    if expected.keys() != {n for n in actual if n.startswith("bin/") or n == "model.gguf"}:
+    if expected.keys() != {n for n in actual if n.startswith("bin/") or n in runtime.MODELS}:
         raise ValueError("runtime binary inventory mismatch")
     if any(actual[n]["sha256"] != sha for n, sha in expected.items()):
         raise ValueError("runtime pinned hash mismatch")
-    if not set("licenses/" + n for n in runtime.LICENSE_SOURCES) <= actual.keys():
+    required_licenses = runtime.license_sources("model-complete.gguf" in expected)
+    if not set("licenses/" + n for n in required_licenses) <= actual.keys():
         raise ValueError("missing runtime license documents")
+    if "model-complete.gguf" in expected and actual["licenses/" + runtime.COMPLETE_LICENSE]["sha256"] != runtime.COMPLETE_LICENSE_SHA256:
+        raise ValueError("Complete license digest mismatch")
     if any(n not in expected and not n.startswith("licenses/") for n in actual):
         raise ValueError("unexpected runtime package path")
     return inventory(payload)
@@ -146,4 +149,4 @@ if __name__ == "__main__":
     for name in ("app", "runtime", "work"):
         cli.add_argument(name, type=Path)
     a = cli.parse_args()
-    compose(a.app, a.runtime, runtime.ROOT, a.work, runtime.pinned_inventory(runtime.ROOT), SOURCE_EXE_SHA256)
+    compose(a.app, a.runtime, runtime.ROOT, a.work, runtime.pinned_inventory(runtime.ROOT, include_complete=True), SOURCE_EXE_SHA256)

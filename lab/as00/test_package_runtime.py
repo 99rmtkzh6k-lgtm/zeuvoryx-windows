@@ -25,6 +25,24 @@ class RuntimePackaging(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.validate_stage(root, expected)
 
+    def test_dual_model_inventory_requires_each_distinct_verified_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "bin").mkdir()
+            (root / "bin/a.dll").write_bytes(b"dll")
+            (root / "model.gguf").write_bytes(b"balanced")
+            (root / "model-complete.gguf").write_bytes(b"complete")
+            expected = {name: p.digest(root / name) for name in ("bin/a.dll", "model.gguf", "model-complete.gguf")}
+            p.validate_stage(root, expected)
+            with self.assertRaises(ValueError):
+                p.validate_stage(root, {n: v for n, v in expected.items() if n != "model-complete.gguf"})
+            (root / "model-complete.gguf").write_bytes(b"balanced")
+            with self.assertRaises(ValueError):
+                p.validate_stage(root, expected)
+            (root / "model-complete.gguf").unlink()
+            with self.assertRaises(ValueError):
+                p.validate_stage(root, expected)
+
     def test_exact_installer_entries_and_fixed_root(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)

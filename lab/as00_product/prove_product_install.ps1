@@ -102,11 +102,13 @@ try {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }
-    Invoke-StandardProof 'standard-user' $false 360000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB')
+    Invoke-StandardProof 'standard-user' $false 360000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_COMPLETE_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','--- PASS: TestZeusRealCompleteRuntimeBridgeLAB','--- PASS: TestZeusCompleteProvisioningLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB','--- PASS: TestZeusInstalledCompleteRuntimeCancelAS00LAB')
     $installedUI = Get-Content -LiteralPath (Join-Path $workPath 'standard-user.stdout.log') -Raw
     $generated = $installedUI.Contains('AS01A_INSTALLED_GENERATION_PASS')
     $fallback = $installedUI.Contains('AS01A_INSTALLED_RESOURCE_FALLBACK_PASS')
     if ($generated -eq $fallback) { throw 'AS01A expected exactly one actual installed generation or resource-fallback receipt' }
+    if (!$generated) { throw 'AS01A actual installed positive generation not proved; resource fallback is not acceptance' }
+    $proof.installed_dual_model_native_proof = $true
     $proof.as01a_installed_verified_fact = $true
     $proof.as01a_installed_generation = $generated
     $proof.as01a_installed_resource_fallback = $fallback

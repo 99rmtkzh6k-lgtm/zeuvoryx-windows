@@ -17,7 +17,18 @@ LICENSE_SOURCES = {
     "llama.cpp-LICENSE.txt": f"https://raw.githubusercontent.com/ggml-org/llama.cpp/{UPSTREAM}/LICENSE",
     "Qwen-LICENSE.txt": f"https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/{MODEL_REV}/LICENSE",
 }
+COMPLETE_MODEL_REV = "91cad51170dc346986eccefdc2dd33a9da36ead9"
+COMPLETE_LICENSE = "Qwen-Complete-LICENSE.txt"
+COMPLETE_LICENSE_SHA256 = "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e"
+MODELS = {"model.gguf", "model-complete.gguf"}
 CAP = 2 * 1024 * 1024
+
+
+def license_sources(include_complete=False):
+    sources = dict(LICENSE_SOURCES)
+    if include_complete:
+        sources[COMPLETE_LICENSE] = f"https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/{COMPLETE_MODEL_REV}/LICENSE"
+    return sources
 
 
 def digest(p):
@@ -25,24 +36,36 @@ def digest(p):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def pinned_inventory(root):
+def pinned_inventory(root, include_complete=False):
     engine = (root / "zeus_runtime_lease_windows_amd64.go").read_text(encoding="utf-8")
     launcher = (root / "zeus_runtime_launcher_windows_amd64.go").read_text(encoding="utf-8")
     def constant(text, key):
         return re.search(r'const ' + key + r' = "([0-9a-f]{64})"', text)[1]
     files = {"bin/llama-server.exe": constant(engine, "zeusEngineSHA256"),
              "model.gguf": constant(launcher, "zeusBalancedModelSHA256")}
+    if include_complete:
+        files["model-complete.gguf"] = constant(launcher, "zeusCompleteModelSHA256")
+        candidate = json.loads((root / "lab/complete_model_candidate.json").read_text(encoding="utf-8"))
+        if (candidate["model"] != "Qwen2.5-1.5B-Instruct-Q4_K_M"
+                or candidate["revision"] != COMPLETE_MODEL_REV
+                or candidate["sha256"] != files["model-complete.gguf"]
+                or candidate["bytes"] != 1117320736
+                or candidate["license"] != "Apache-2.0"
+                or candidate["license_url"] != license_sources(True)[COMPLETE_LICENSE]):
+            raise ValueError("Complete candidate provenance differs")
     for name, sha in re.findall(r'\{"([a-z0-9-]+\.dll)", "([0-9a-f]{64})"\}', launcher):
         files["bin/" + name] = sha
-    if len(files) != 24:
+    if len(files) != (25 if include_complete else 24):
         raise ValueError("production inventory count differs from the accepted AS-00 contract")
     return files
 
 
 def validate_stage(stage, expected):
     actual = {"bin/" + p.name for p in (stage / "bin").iterdir()}
-    if actual != set(expected) - {"model.gguf"}:
+    if actual != {p for p in expected if p.startswith("bin/")}:
         raise ValueError("unexpected runtime binary inventory")
+    if {p.name for p in stage.iterdir() if p.suffix.lower() == ".gguf"} != (set(expected) & MODELS):
+        raise ValueError("unexpected or missing runtime model inventory")
     for name, sha in expected.items():
         p = stage / name
         if p.is_symlink() or not p.is_file() or digest(p) != sha:
@@ -175,10 +198,10 @@ end;
 """
 
 
-def package(stage, work, root=ROOT):
+def package(stage, work, root=ROOT, include_complete=False):
     stage = stage.resolve(strict=True)
     work.mkdir(parents=True, exist_ok=False)
-    expected = pinned_inventory(root)
+    expected = pinned_inventory(root, include_complete)
     validate_stage(stage, expected)
     manifest = json.loads((root / "zeuscore/lab-runtime-manifest.json").read_text(encoding="utf-8"))
     archive = stage / "runtime.zip"
@@ -193,12 +216,18 @@ def package(stage, work, root=ROOT):
     validate_stage(payload, expected)
     licenses = payload / "licenses"
     licenses.mkdir()
-    for name, url in LICENSE_SOURCES.items():
+    sources = license_sources(include_complete)
+    for name, url in sources.items():
         metadata_download(url, licenses / name)
+    if include_complete:
+        if digest(licenses / COMPLETE_LICENSE) != COMPLETE_LICENSE_SHA256:
+            raise ValueError("Complete license differs from verified provenance")
+        manifest["complete"] = json.loads((root / "lab/complete_model_candidate.json").read_text(encoding="utf-8"))
     notices = archive_notices(archive, licenses)
-    receipt = {"scope": "runtime-only offline internal LAB; no release authorization",
+    receipt = {"scope": "offline internal LAB runtime payload; no release authorization",
                "version": "3.0.27", "runtime_commit": UPSTREAM, "model_revision": MODEL_REV,
-               "source_manifest": manifest, "license_sources": LICENSE_SOURCES,
+               "models": sorted(set(expected) & MODELS),
+               "source_manifest": manifest, "license_sources": sources,
                "archive_notices": notices,
                "files": {p.relative_to(payload).as_posix(): {"sha256": digest(p), "bytes": p.stat().st_size}
                          for p in sorted(payload.rglob("*")) if p.is_file()},
@@ -212,5 +241,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("stage", type=Path)
     ap.add_argument("work", type=Path)
+    ap.add_argument("--complete", action="store_true", help="require both pinned models and licenses")
     a = ap.parse_args()
-    package(a.stage, a.work)
+    package(a.stage, a.work, include_complete=a.complete)

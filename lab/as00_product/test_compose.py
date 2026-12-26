@@ -56,6 +56,29 @@ class Composition(unittest.TestCase):
         self.assertEqual(result["files"][c.APP]["sha256"], sha)
         self.assertEqual(c.runtime.digest(self.work / "payload" / c.APP), sha)
 
+    def test_dual_model_and_license_required(self):
+        from unittest.mock import patch
+        path = self.rt / "model-complete.gguf"
+        path.write_bytes(b"complete fixture")
+        self.expected["model-complete.gguf"] = c.runtime.digest(path)
+        license_path = self.rt / "licenses" / c.runtime.COMPLETE_LICENSE
+        license_path.write_bytes(b"Complete Apache fixture")
+        receipt = self.rt / "package-manifest.json"
+        receipt.unlink()
+        receipt.write_text(json.dumps({"files": c.inventory(self.rt)}))
+        with patch.object(c.runtime, "COMPLETE_LICENSE_SHA256", c.runtime.digest(license_path)):
+            self.assertEqual(self.run_composition()["runtime_pinned_files"], 3)
+
+    def test_dual_model_missing_license_rejected(self):
+        path = self.rt / "model-complete.gguf"
+        path.write_bytes(b"complete fixture")
+        self.expected["model-complete.gguf"] = c.runtime.digest(path)
+        receipt = self.rt / "package-manifest.json"
+        receipt.unlink()
+        receipt.write_text(json.dumps({"files": c.inventory(self.rt)}))
+        with self.assertRaisesRegex(ValueError, "missing runtime license"):
+            self.run_composition()
+
     def test_wrong_exe_pin(self):
         with self.assertRaisesRegex(ValueError, "approved main EXE digest mismatch"):
             c.compose(self.app, self.rt, self.root, self.work, self.expected, "0" * 64)

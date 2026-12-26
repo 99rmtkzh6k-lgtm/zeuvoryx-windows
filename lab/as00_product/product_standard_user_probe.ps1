@@ -240,6 +240,7 @@ public static class ZvxStandardWindowFixture {
 }
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'
 $model = Join-Path $runtime 'model.gguf'
+$completeModel = Join-Path $runtime 'model-complete.gguf'
 if ($MissingRuntime) {
     if (Test-Path -LiteralPath $runtime) { throw 'Expected runtime to be uninstalled' }
     $env:ZEUS_AS00_MISSING_RUNTIME = '1'
@@ -276,6 +277,14 @@ try {
 } catch [UnauthorizedAccessException] {
     Write-Host 'AS00_WRITE_DENIED'
 }
+if (!(Test-Path -LiteralPath $completeModel -PathType Leaf)) { throw 'Installed Complete model missing' }
+try {
+    $handle = [IO.File]::Open($completeModel, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    $handle.Dispose()
+    throw 'Standard user unexpectedly has write access to installed Complete model'
+} catch [UnauthorizedAccessException] {
+    Write-Host 'AS00_COMPLETE_WRITE_DENIED'
+}
 $sentinel = Join-Path $runtime ('as00-denial-' + [Guid]::NewGuid().ToString('N') + '.tmp')
 try {
     $h = [IO.File]::Open($sentinel, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
@@ -287,6 +296,7 @@ try {
 }
 $env:ZEUS_REAL_RUNTIME_DIR = $runtime
 $env:ZEUS_AS00_INSTALLED_PROOF = '1'
+$env:ZEUS_LAB_COMPLETE_STATE = 'present'
 Set-Location -LiteralPath $PSScriptRoot
-& (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^Test(ZeusRealRuntimeBridgeLAB|ZeusInstalledRuntimeCancelAS00LAB)$' '-test.timeout=120s'
+& (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^Test(ZeusReal(Runtime|CompleteRuntime)BridgeLAB|ZeusCompleteProvisioningLAB|ZeusInstalled(Complete)?RuntimeCancelAS00LAB)$' '-test.timeout=240s'
 exit $LASTEXITCODE

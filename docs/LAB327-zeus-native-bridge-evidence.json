@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "6bd3783f0b648a66e60274bfa26d7ac9292bc4db",
+  "run": 51888042030,
+  "job": 160422684527,
+  "ci_conclusion": "success",
+  "scope": "Native Go bridge bindings to verified LAB launcher; not desktop WebView2 end-to-end or installed application",
+  "bridge_supervisor_lifecycle": "PASS",
+  "regression_suite": "PASS",
+  "native_bridge_real_inference": {
+    "technical_result": "PASS",
+    "profile": "balanced",
+    "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+    "prompt": "Responda em português, em uma frase curta: qual é a capital do Brasil?",
+    "actual_answer": "Ceará.",
+    "factual_expected": "Brasília",
+    "factual_result": "FAIL",
+    "source": "unverified-local-generation",
+    "async_state": "completed",
+    "elapsed_seconds": 5.260109,
+    "peak_working_set_bytes": 566284288,
+    "shutdown_ms": 45.6411,
+    "processes_observed": [
+      "llama-server.exe",
+      "conhost.exe"
+    ],
+    "both_terminated": true,
+    "port_rebind": "PASS",
+    "remaining_llama_server_processes": 0
+  },
+  "production_desktop_runtime_enabled": false,
+  "complete_model_verified": false,
+  "release_authorized": false,
+  "limitations": [
+    "Generative answer is factually wrong despite a working bridge; do not present generation as verified facts.",
+    "Windows production installation path and dependency protection, WebView2 end-to-end integration and physical validation remain pending."
+  ],
+  "next": "Retain raw failure, define factual quality and deterministic verified knowledge routing gates without hardcoding test answers. Keep production activation fail-closed until protected runtime provisioning is proved."
+}

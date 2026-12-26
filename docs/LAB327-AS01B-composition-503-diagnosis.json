@@ -1,0 +1,20 @@
+{
+  "status": "FAIL_EXTERNAL_LICENSE_FETCH_ONLY",
+  "source_commit": "f619fab10a882e826ea0c2d77e25dadb4aaba487",
+  "failed_run": 52014669808,
+  "failed_job": 160824976913,
+  "failed_step": "Acquire pinned runtime and assemble offline payload",
+  "observed": "HTTP 503: Backend.max_conn reached at Vosk API license download",
+  "prior_checks": {
+    "base_composition_files": 491,
+    "pinned_vosk_files": 48,
+    "worker_sha256": "1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a",
+    "synthetic_fixture_job": "success",
+    "AS00_run": 52014669640,
+    "direct_run": 52014669654
+  },
+  "correction": "Use the exact immutable upstream API COPYING Git blob locally; SHA-256 and Git blob verified before copying; no relaxation of release or licensing gate",
+  "license_blob": "ab6497f4aa0723b6f3bf344a4dc1a1f186bcc310",
+  "license_sha256": "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6",
+  "release_authorized": false
+}

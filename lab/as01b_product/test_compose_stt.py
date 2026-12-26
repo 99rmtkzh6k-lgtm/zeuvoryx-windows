@@ -23,3 +23,16 @@ class STTComposition(unittest.TestCase):
     def test_tamper_model(self):
         (self.root/"engine/libstdc++-6.dll").write_bytes(b"modified")
         with self.assertRaises(ValueError):s.verify_stt(self.root,self.worker_sha,self.expected)
+
+    def test_vendored_license_exact_bytes_offline(self):
+        destination=self.root/"copying.txt"
+        s.copy_vosk_license(destination)
+        self.assertEqual(s.c.runtime.digest(destination),s.LICENSE_SHA256)
+        self.assertEqual(destination.stat().st_size,10173)
+    def test_modified_license_refused_before_write(self):
+        source=self.root/"bad-license.txt"
+        source.write_bytes(s.LICENSE_SOURCE.read_bytes()+b"changed")
+        destination=self.root/"copying.txt"
+        with self.assertRaisesRegex(ValueError,"license provenance"):
+            s.copy_vosk_license(destination,source)
+        self.assertFalse(destination.exists())

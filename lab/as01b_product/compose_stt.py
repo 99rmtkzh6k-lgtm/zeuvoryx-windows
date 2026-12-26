@@ -6,13 +6,28 @@ import shutil
 from pathlib import Path
 from lab.as00_product import compose as c, package_product as installer
 from lab.as01b_stage_protected import pinned
-from lab.as01b_verify_vosk import LICENSE_URL, LICENSE_BLOB, download
+from lab.as01b_verify_vosk import LICENSE_URL, LICENSE_BLOB
 
 SOURCE = ("99666623fdaaaee444c6e6eead52e385e8b78817", 52012854433, 17937079412)
 EXE_SHA = "1c436ad96a0b0522674a0c8a1023c6effe987fa97703123df57172a3f88dc854"
 WORKER_SHA = "1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a"
 WORKER_ARTIFACT = 17936898595
 STT = "ZeusSTT"
+LICENSE_SOURCE = Path(__file__).with_name("Vosk-API-COPYING.txt")
+LICENSE_SHA256 = "bb618af833c817ab01c1564bd3ec75ba4b4f9cf30910a4a2168e30a674ee8cc6"
+
+
+def copy_vosk_license(destination, source=LICENSE_SOURCE):
+    """Validate the exact upstream Git blob before writing; no network needed."""
+    c.ordinary(source)
+    data = source.read_bytes()
+    if (len(data) != 10173 or hashlib.sha256(data).hexdigest() != LICENSE_SHA256
+            or hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest() != LICENSE_BLOB):
+        raise ValueError("Vosk API license provenance differs")
+    with destination.open("xb") as f:
+        f.write(data)
+    if c.runtime.digest(destination) != LICENSE_SHA256:
+        raise ValueError("copied Vosk API license differs")
 
 def verify_stt(root, worker_sha=WORKER_SHA, expected=None):
     expected = dict(pinned() if expected is None else expected)
@@ -37,14 +52,12 @@ def compose(app, rt, stt, work, icon):
     notices = payload / "licenses" / "ZeusSTT"
     notices.mkdir(parents=True)
     license_file = notices / "Vosk-API-COPYING.txt"
-    download(LICENSE_URL, license_file, 64*1024, 10173)
-    data = license_file.read_bytes()
-    if hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest() != LICENSE_BLOB:
-        raise ValueError("Vosk API license provenance differs")
+    copy_vosk_license(license_file)
     provenance = {"scope":"internal LAB only; redistribution review incomplete",
                   "worker_artifact": WORKER_ARTIFACT,"worker_sha256":WORKER_SHA,
                   "source_run":SOURCE[1],"source_commit":SOURCE[0],
                   "pinned_files":len(stt_files),"api_license_git_blob":LICENSE_BLOB,
+                  "api_license_sha256":LICENSE_SHA256,"api_license_source":LICENSE_URL,
                   "release_authorized":False}
     (notices / "provenance.json").write_text(json.dumps(provenance,indent=2)+"\n", encoding="utf-8")
     combined = {**receipt["files"], **{STT+"/"+n:v for n,v in stt_files.items()}}

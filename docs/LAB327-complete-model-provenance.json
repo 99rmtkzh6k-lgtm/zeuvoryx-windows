@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "recovery_base": "cbbab7933de3e7931f7b38288f5e0e2fa2a092bb",
+  "diagnostic_branch": "lab-327-complete-model-proof",
+  "diagnostic_commit": "6235d4bf09d75b853d8beb829c2706a8a5a69bb1",
+  "run": 51984541696,
+  "job": 160728483803,
+  "conclusion": "success",
+  "steps": 8,
+  "report": {
+    "scope": "candidate provenance and bytes only",
+    "candidate": {
+      "profile": "complete",
+      "model": "Qwen2.5-1.5B-Instruct-Q4_K_M",
+      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+      "bytes": 1117320736,
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "pointer": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/raw/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE"
+    },
+    "model_bytes_verified": true,
+    "runtime_execution_verified": false,
+    "installed_ui_verified": false,
+    "release_authorized": false,
+    "license_text_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "license_text_bytes": 11343,
+    "pointer_verified": true,
+    "observed": {
+      "bytes": 1117320736,
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    },
+    "gguf_version": 3,
+    "tensors": 339,
+    "metadata_entries": 26,
+    "elapsed_seconds": 3.25,
+    "temporary_model_removed": true
+  },
+  "artifact": {
+    "id": 17926625698,
+    "bytes": 708,
+    "digest_github": "sha256:ab19c5c9aeb729a293c2a507a90b25a2e6fae0a7b67834b5955cdeb0f00fc9c9",
+    "independently_recomputed": false
+  },
+  "next": "Profile-specific immutable paths/hashes and per-model provisioning/lease; preserve Balanced and fail-closed; integrate only after isolated real runtime proof. No runtime or production changes."
+}

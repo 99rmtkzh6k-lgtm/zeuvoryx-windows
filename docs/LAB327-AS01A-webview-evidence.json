@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-26",
+  "branch": "lab-327-recovery-patrimonio",
+  "source_commit": "8ea73b1f7a5f0b153dbb827194b21e261a6a7891",
+  "run": 51973214332,
+  "job": 160692630864,
+  "ci_conclusion": "success",
+  "steps_passed": 21,
+  "scope": "Real isolated WebView2 control with production companion/core, native bindings, actual pinned Qwen 0.5B runtime. Not installed EXE integration or physical homologation.",
+  "checks": {
+    "missing_runtime_ui": {
+      "passed": true,
+      "seconds": 8.83
+    },
+    "real_webview": {
+      "passed": true,
+      "seconds": 17.17,
+      "prompt": "Escreva uma saudação curta e amigável em português.",
+      "rendered_response": "Olá, seja bem-vindo! Estou aqui para ajudar.",
+      "source": "unverified-local-generation",
+      "actual_http_request_written_and_cancelled": true,
+      "actual_delayed_result_discarded": true,
+      "verified_fact_recovered": true,
+      "owned_jobs_and_ports_released": 3,
+      "remaining_llama_server_processes": 0
+    }
+  },
+  "qualified_limits": [
+    "Explicit test resource snapshot 8/4 GiB",
+    "HTTP write observed; decoding of tokens at cancellation instant not individually proven",
+    "Delayed delivery of a real native completed result is test-controlled",
+    "Installed application actual UI and physical machine are separate gates"
+  ],
+  "artifacts": [
+    {
+      "id": 17922445551,
+      "sha256_zip_reported_by_github": "caecf896e7a26bc6ee93e43f6d1aad3d6a752baed1fb33fecd63b2a622962e25"
+    },
+    {
+      "id": 17922176810,
+      "sha256_zip_reported_by_github": "b8a37729cdb4308e4de8eb32ee9fa924cb5680e0291fb1ee7f6b6a973fb6b685"
+    }
+  ],
+  "artifact_digests_independently_recomputed": false,
+  "release_authorized": false
+}

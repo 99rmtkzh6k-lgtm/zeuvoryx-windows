@@ -75,7 +75,7 @@ function Invoke-NativeProfileProbe {
     # Encoded command is not needed: all inputs are generated fixture paths without double quotes.
     if ($body.Contains('"')) { throw 'Unexpected quote in fixture path' }
     $exe = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
-    $command = '"' + $exe + '" -NoProfile -NonInteractive -Command "' + $body + '"'
+    $command = '"' + $exe + '" -NoProfile -NonInteractive -MTA -Command "' + $body + '"'
     if ($command.Length -ge 1024) { throw 'Native command exceeds Win32 limit' }
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToGlobalAllocUnicode($Password)
     try {

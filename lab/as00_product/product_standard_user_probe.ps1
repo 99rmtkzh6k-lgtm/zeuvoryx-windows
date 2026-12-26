@@ -124,7 +124,8 @@ public static class ZvxWindowObservation {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 }
 '@
-function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$ExpectedExit=0,[string[]]$Arguments=@()) {
+ . (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1')
+function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$ExpectedExit=0,[string[]]$Arguments=@(),[scriptblock]$Interaction) {
     $base = Join-Path $env:TEMP ('as00-window-' + [Guid]::NewGuid().ToString('N'))
     $stdout = $base + '.stdout.log'
     $stderr = $base + '.stderr.log'
@@ -160,6 +161,16 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$Ex
         $visible = [ZvxWindowObservation]::IsWindowVisible($hwnd)
         Write-Host "AS00_WINDOW_BEFORE_CLOSE HWND=$hwnd PID=$owner THREAD=$thread ENABLED=$enabled VISIBLE=$visible TITLE=$($p.MainWindowTitle)"
         if ($hwnd -eq 0 -or $owner -ne $p.Id -or !$p.MainWindowTitle.StartsWith($Prefix,[StringComparison]::Ordinal)) { throw "AS00_WINDOW_CHANGED_BEFORE_CLOSE expected=$Prefix" }
+        if ($null -ne $Interaction) {
+            try { & $Interaction $hwnd }
+            catch {
+                try {
+                    $snapshot = Read-AS01Text ([System.Windows.Automation.AutomationElement]::FromHandle($hwnd))
+                    Write-Host ('AS01_UIA_DIAGNOSTIC ' + $snapshot.Substring(0,[Math]::Min($snapshot.Length,4000)))
+                } catch { Write-Host 'AS01_UIA_DIAGNOSTIC_UNAVAILABLE' }
+                throw
+            }
+        }
         $accepted = $p.CloseMainWindow()
         Write-Host "AS00_WINDOW_CLOSE_REQUEST_ACCEPTED=$accepted"
         if (!$accepted) { throw "AS00_WINDOW_CLOSE_REQUEST_REJECTED expected=$Prefix" }
@@ -204,12 +215,18 @@ using System.Windows.Forms;
 public static class ZvxStandardWindowFixture {
     [STAThread] public static int Main(string[] args) {
         int code = args.Length == 0 ? 0 : int.Parse(args[0]);
-        Application.Run(new Form { Text = "ZEUVORYX AS00 Standard Window Fixture", Width=360, Height=200 });
+        var form = new Form { Text = "ZEUVORYX AS00 Standard Window Fixture", Width=360, Height=200 };
+        var input = new TextBox { Name="ZvxUiaInput", AccessibleName="ZvxUiaInput", Top=10, Left=10, Width=250 };
+        var button = new Button { Name="ZvxUiaCommit", AccessibleName="ZvxUiaCommit", Text="ZvxUiaCommit", Top=45, Left=10, Width=110 };
+        var result = new Label { Text="Waiting", Top=80, Left=10, Width=320 };
+        button.Click += (sender,e) => result.Text = "AS01_FIXTURE_RENDERED:" + input.Text;
+        form.Controls.Add(input); form.Controls.Add(button); form.Controls.Add(result);
+        Application.Run(form);
         return code;
     }
 }
 '@ -ReferencedAssemblies 'System.Windows.Forms.dll','System.Drawing.dll' -OutputAssembly $fixtureExe -OutputType WindowsApplication
-        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS'
+        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS' -Interaction { param($hwnd) Confirm-AS01UiaFixture $hwnd }
         Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS' -ExpectedExit 23 -Arguments @('23')
     } finally { if (Test-Path -LiteralPath $fixtureExe) { Remove-Item -LiteralPath $fixtureExe -Force } }
     exit 0
@@ -242,7 +259,7 @@ try {
     $file.Dispose()
     throw 'Standard user unexpectedly can write installed product'
 } catch [UnauthorizedAccessException] { Write-Host 'AS00_PRODUCT_WRITE_DENIED' }
-Assert-Window $app 'ZEUVORYX | 3.0.27 LAB' 'AS00_MAIN_WINDOW_PASS'
+Assert-Window $app 'ZEUVORYX | 3.0.27 LAB' 'AS00_MAIN_WINDOW_PASS' -Interaction { param($hwnd) Confirm-AS01InstalledConversation $hwnd }
 Assert-Window (Join-Path $root 'ClassicsRoom\ClassicsRoom.exe') 'ZEUVORYX Classics' 'AS00_CLASSICS_WINDOW_PASS'
 if (!(Test-Path -LiteralPath $model -PathType Leaf)) { throw 'Installed model missing' }
 try {

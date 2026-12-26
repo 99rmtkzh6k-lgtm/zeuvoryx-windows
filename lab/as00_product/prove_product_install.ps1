@@ -85,6 +85,7 @@ try {
     New-Item -ItemType Directory -Path (Join-Path $probeRoot 'zeuscore') | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\zeuscore\lab-runtime-manifest.json') -Destination (Join-Path $probeRoot 'zeuscore\lab-runtime-manifest.json')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'product_standard_user_probe.ps1') -Destination (Join-Path $probeRoot 'product_standard_user_probe.ps1')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1') -Destination $probeRoot
     $secret = ConvertTo-SecureString ('Zvx!9a' + [Guid]::NewGuid().ToString('N')) -AsPlainText -Force
     $account = New-LocalUser -Name $name -Password $secret -Description 'Ephemeral ZEUVORYX CI standard-account proof'
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
@@ -101,7 +102,15 @@ try {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }
-    Invoke-StandardProof 'standard-user' $false 300000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB')
+    Invoke-StandardProof 'standard-user' $false 360000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB')
+    $installedUI = Get-Content -LiteralPath (Join-Path $workPath 'standard-user.stdout.log') -Raw
+    $generated = $installedUI.Contains('AS01A_INSTALLED_GENERATION_PASS')
+    $fallback = $installedUI.Contains('AS01A_INSTALLED_RESOURCE_FALLBACK_PASS')
+    if ($generated -eq $fallback) { throw 'AS01A expected exactly one actual installed generation or resource-fallback receipt' }
+    $proof.as01a_installed_verified_fact = $true
+    $proof.as01a_installed_generation = $generated
+    $proof.as01a_installed_resource_fallback = $fallback
+    $proof.as01a_resource_observation = @($installedUI -split "`n" | Where-Object { $_.Contains('AS01A_RESOURCE_OBSERVED') })
     $proof.standard_user = $true
     $proof.token_profile_isolated = $true
     $proof.installed_product_ui_smoke = $true

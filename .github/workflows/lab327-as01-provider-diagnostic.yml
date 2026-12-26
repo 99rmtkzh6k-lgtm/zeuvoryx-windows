@@ -1,4 +1,4 @@
-name: LAB327 AS01A UIA provider diagnostic only
+name: LAB327 AS01A standard-user WebView2 action proof
 on:
   push:
     branches: [lab-327-uia-provider-diagnostic]
@@ -21,15 +21,15 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
-      - name: Compare real WinForms, Win32 and WebView2 provider capability on both account contexts
+      - name: Prove actual standard-account DOM interaction through UIA or MSAA
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          & lab/as01_provider_diag/run.ps1
+          & lab/as01_provider_diag/action_run.ps1
       - name: Retain diagnostic logs and fixture hashes only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AS01-provider-diagnostic-evidence
-          path: ${{ runner.temp }}/zvx-provider-diag/*
+          name: AS01-provider-action-evidence
+          path: ${{ runner.temp }}/zvx-provider-action/*
           if-no-files-found: warn

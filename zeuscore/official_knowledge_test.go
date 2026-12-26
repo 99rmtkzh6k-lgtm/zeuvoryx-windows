@@ -8,7 +8,7 @@ import (
 
 func TestOfficialProductRouting(t *testing.T){
  for _,lang:=range []string{"pt","en","es"}{
-  for _,topic:=range []string{"identity","scanner","engines","classics","gallery","profiles","memory","release"}{
+  for _,topic:=range []string{"identity","scanner","engines","classics","gallery","profiles","memory","release","voice","robot","music","cleanup","family","microsoft","diagnostics","authenticity","research"}{
    want,ok:=OfficialProductAnswer(topic,lang)
    if !ok||want.Text==""{t.Fatalf("missing %s/%s",topic,lang)}
    got,err:=Dispatch(context.Background(),Request{Kind:"support",Topic:SupportTopic(topic),Language:lang},nil,nil)

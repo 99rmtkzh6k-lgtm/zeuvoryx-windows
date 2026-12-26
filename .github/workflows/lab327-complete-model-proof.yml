@@ -1,0 +1,32 @@
+name: LAB327 Complete candidate provenance proof only
+on:
+  push:
+    branches: [lab-327-complete-model-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/lab-327-complete-model-proof'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify official pinned model pointer, Apache license and exact GGUF bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B lab/verify_complete_model_candidate.py "$env:RUNNER_TEMP/complete-model-evidence.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Complete model candidate verification failed' }
+      - name: Retain receipt only, not model
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-complete-model-provenance
+          path: ${{ runner.temp }}/complete-model-evidence.json
+          if-no-files-found: error

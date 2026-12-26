@@ -165,7 +165,9 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$Ex
             try { & $Interaction $hwnd }
             catch {
                 try {
-                    $snapshot = Read-AS01Text ([System.Windows.Automation.AutomationElement]::FromHandle($hwnd))
+                    $diagnosticRoot = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+                    Write-AS01TreeDiagnostic $diagnosticRoot
+                    $snapshot = Read-AS01Text $diagnosticRoot
                     Write-Host ('AS01_UIA_DIAGNOSTIC ' + $snapshot.Substring(0,[Math]::Min($snapshot.Length,4000)))
                 } catch { Write-Host 'AS01_UIA_DIAGNOSTIC_UNAVAILABLE' }
                 throw
@@ -208,6 +210,7 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$Ex
 }
 if ($ProfileOnly) {
     $fixtureExe = Join-Path $env:TEMP ('as00-standard-window-' + [Guid]::NewGuid().ToString('N') + '.exe')
+    $fixtureHandles = Join-Path $env:TEMP ('as01-fixture-handles-' + [Guid]::NewGuid().ToString('N') + '.txt')
     try {
         Add-Type -TypeDefinition @'
 using System;
@@ -221,14 +224,28 @@ public static class ZvxStandardWindowFixture {
         var result = new Label { Text="Waiting", Top=80, Left=10, Width=320 };
         button.Click += (sender,e) => result.Text = "AS01_FIXTURE_RENDERED:" + input.Text;
         form.Controls.Add(input); form.Controls.Add(button); form.Controls.Add(result);
+        if (args.Length == 2) {
+            form.Shown += (sender,e) => {
+                using (var stream = new System.IO.FileStream(args[1], System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
+                using (var writer = new System.IO.StreamWriter(stream)) {
+                    writer.WriteLine("pid=" + System.Diagnostics.Process.GetCurrentProcess().Id);
+                    writer.WriteLine("root=" + form.Handle.ToInt64());
+                    writer.WriteLine("edit=" + input.Handle.ToInt64());
+                    writer.WriteLine("button=" + button.Handle.ToInt64());
+                }
+            };
+        }
         Application.Run(form);
         return code;
     }
 }
 '@ -ReferencedAssemblies 'System.Windows.Forms.dll','System.Drawing.dll' -OutputAssembly $fixtureExe -OutputType WindowsApplication
-        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS' -Interaction { param($hwnd) Confirm-AS01UiaFixture $hwnd }
+        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS' -Arguments @('0',('"' + $fixtureHandles + '"')) -Interaction { param($hwnd) Confirm-AS01UiaFixture $hwnd $fixtureHandles }
         Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS' -ExpectedExit 23 -Arguments @('23')
-    } finally { if (Test-Path -LiteralPath $fixtureExe) { Remove-Item -LiteralPath $fixtureExe -Force } }
+    } finally {
+        if (Test-Path -LiteralPath $fixtureExe) { Remove-Item -LiteralPath $fixtureExe -Force }
+        if (Test-Path -LiteralPath $fixtureHandles) { Remove-Item -LiteralPath $fixtureHandles -Force }
+    }
     exit 0
 }
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'

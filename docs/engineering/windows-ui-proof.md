@@ -12,3 +12,7 @@ Atualização: 2026-12-26. Escopo: apenas os testes Windows do ZEUVORYX; registr
 | Perfil RAM: somente o modelo verificado para o perfil real pode executar; não forçar Equilíbrio no EXE. | `zeuscore/resource.go`, `zeus_runtime_desktop_windows_amd64.go`. |
 
 Não extrapolar CI para PC físico, assinatura, audição ou eficácia de segurança. Consultar novamente as fontes somente se requisitos, versões, interfaces ou evidências mudarem.
+
+### Aprendizado do gate 51975424409
+
+O preflight WinForms de 26/12/2026 atingiu janela visível e conta padrão, mas o campo de edição não foi encontrado por Name/AutomationId/ControlType. Não presumir que o nome de campo de código é exposto pelo provider. Para fixture própria, determinar a identidade por HWND real declarado por seus controles e confirmar PID/parentesco antes de acessar o elemento; verificar padrões e resultado efetivo. Microsoft Learn, consultado 26/12/2026: https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.fromhandle . Correção ainda requer prova CI; nenhum fallback de identidade para o EXE real.

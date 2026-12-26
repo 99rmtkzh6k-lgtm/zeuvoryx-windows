@@ -153,6 +153,7 @@ jobs:
         with:
           name: AS00-product-full-lifecycle-evidence
           path: |
+            ${{ runner.temp }}/as00-profile-*.stdout.log
             ${{ runner.temp }}/product-artifact-origin.json
             ${{ runner.temp }}/product-exe-identity-observation.json
             ${{ runner.temp }}/product-runtime/payload/package-manifest.json

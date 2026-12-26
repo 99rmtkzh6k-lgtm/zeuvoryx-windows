@@ -3,6 +3,10 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+public static class ZvxAS01NativeControl {
+    [DllImport("user32.dll")]
+    public static extern bool IsChild(IntPtr parent, IntPtr child);
+}
 public static class ZvxAS01Memory {
     [StructLayout(LayoutKind.Sequential)]
     public struct Status {
@@ -72,10 +76,52 @@ function Read-AS01Text($Root) {
     }
     return ($values -join [Environment]::NewLine)
 }
-function Confirm-AS01UiaFixture([IntPtr]$Hwnd) {
+function Write-AS01ElementDiagnostic($Control,[string]$Label) {
+    try {
+        $c = $Control.Current
+        $patterns = @($Control.GetSupportedPatterns() | ForEach-Object { $_.ProgrammaticName })
+        $record = [ordered]@{ label=$Label; hwnd=$c.NativeWindowHandle; pid=$c.ProcessId; name=$c.Name; automation_id=$c.AutomationId; class=$c.ClassName; type=$c.ControlType.ProgrammaticName; enabled=$c.IsEnabled; patterns=$patterns }
+        Write-Host ('AS01_UIA_ELEMENT ' + ($record | ConvertTo-Json -Compress -Depth 4))
+    } catch { Write-Host "AS01_UIA_ELEMENT_UNAVAILABLE label=$Label error=$($_.Exception.Message)" }
+}
+function Write-AS01TreeDiagnostic($Root) {
+    try {
+        $nodes = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+        Write-Host "AS01_UIA_TREE_COUNT=$($nodes.Count)"
+        for ($i=0; $i -lt [Math]::Min(40,$nodes.Count); $i++) { Write-AS01ElementDiagnostic $nodes[$i] "descendant-$i" }
+    } catch { Write-Host "AS01_UIA_TREE_UNAVAILABLE error=$($_.Exception.Message)" }
+}
+function Get-AS01FixtureElement([IntPtr]$RootHwnd,[IntPtr]$ChildHwnd,[uint32]$ExpectedPid,[string]$Role) {
+    [uint32]$childPid = 0
+    $thread = [ZvxWindowObservation]::GetWindowThreadProcessId($ChildHwnd,[ref]$childPid)
+    if ($ChildHwnd -eq [IntPtr]::Zero -or $thread -eq 0 -or $childPid -ne $ExpectedPid -or ![ZvxAS01NativeControl]::IsChild($RootHwnd,$ChildHwnd)) {
+        throw "AS01 fixture child identity mismatch: role=$Role hwnd=$ChildHwnd pid=$childPid"
+    }
+    $control = [System.Windows.Automation.AutomationElement]::FromHandle($ChildHwnd)
+    if ($null -eq $control) { throw "AS01 UIA provider not found for exact fixture HWND: $Role" }
+    Write-AS01ElementDiagnostic $control $Role
+    if ($control.Current.ProcessId -ne $ExpectedPid -or [long]$control.Current.NativeWindowHandle -ne $ChildHwnd.ToInt64()) {
+        throw "AS01 UIA/native fixture identity mismatch: $Role"
+    }
+    return $control
+}
+function Confirm-AS01UiaFixture([IntPtr]$Hwnd,[string]$HandleReceipt) {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
-    $edit = Wait-AS01 { Find-AS01Control $root 'ZvxUiaInput' @('ZvxUiaInput') ([System.Windows.Automation.ControlType]::Edit) } 10 'fixture edit'
-    $button = Wait-AS01 { Find-AS01Control $root 'ZvxUiaCommit' @('ZvxUiaCommit') ([System.Windows.Automation.ControlType]::Button) } 10 'fixture button'
+    $null = Wait-AS01 { if (Test-Path -LiteralPath $HandleReceipt -PathType Leaf) { $true } } 5 'fixture handle receipt'
+    $record = Get-Content -LiteralPath $HandleReceipt -Raw | ConvertFrom-StringData
+    [uint32]$pidActual = 0
+    $thread = [ZvxWindowObservation]::GetWindowThreadProcessId($Hwnd,[ref]$pidActual)
+    if ($record.Count -ne 4 -or $thread -eq 0 -or [long]$record.root -ne $Hwnd.ToInt64() -or [uint32]$record.pid -ne $pidActual) {
+        throw 'AS01 fixture root receipt does not match actual window'
+    }
+    $editHwnd = [IntPtr]([long]$record.edit)
+    $buttonHwnd = [IntPtr]([long]$record.button)
+    if ($editHwnd -eq $buttonHwnd) { throw 'AS01 duplicate fixture child handles' }
+    # The fixture itself reports its known controls. Unlike WinForms Name /
+    # AutomationId matching, these identities are verified against live Win32.
+    # The product path never uses this receipt or this fixture-only method.
+    $edit = Get-AS01FixtureElement $Hwnd $editHwnd $pidActual 'fixture-edit'
+    $button = Get-AS01FixtureElement $Hwnd $buttonHwnd $pidActual 'fixture-button'
     Set-AS01Value $edit 'AS01_FIXTURE_VALUE'
     Invoke-AS01Control $button
     $null = Wait-AS01 { if ((Read-AS01Text $root).Contains('AS01_FIXTURE_RENDERED:AS01_FIXTURE_VALUE')) { $true } } 10 'fixture result'

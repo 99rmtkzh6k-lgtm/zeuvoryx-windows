@@ -1,0 +1,248 @@
+{
+  "scope": "observed SHA256 from exact pinned verified archive bytes; not release approval",
+  "source_run": 52009477910,
+  "source_job": 160808220327,
+  "source_commit": "38a72eb2c14387cf7aaec02ca965039e37a90a80",
+  "files": [
+    {
+      "path": "engine/vosk-win64-0.3.45/libgcc_s_seh-1.dll",
+      "bytes": 606425,
+      "sha256": "201bf8a54ebb490f93ea4beb20740a483bf67036b90b5720f32d0c746a72d1e9"
+    },
+    {
+      "path": "engine/vosk-win64-0.3.45/libstdc++-6.dll",
+      "bytes": 26619146,
+      "sha256": "a1d96a848a567d7657e152cfe92e2fd62da412968cc11ec8bdb04bf20ebc5747"
+    },
+    {
+      "path": "engine/vosk-win64-0.3.45/libvosk.dll",
+      "bytes": 26447872,
+      "sha256": "9331c2f6a32cf77141af27c9750e79532718f51bbc2e3cea3c60f14ca4251e4e"
+    },
+    {
+      "path": "engine/vosk-win64-0.3.45/libvosk.lib",
+      "bytes": 16230308,
+      "sha256": "0b6786736e2325206be536a1182bc83791b51902fa8c05f6eb43a891532c6ed5"
+    },
+    {
+      "path": "engine/vosk-win64-0.3.45/libwinpthread-1.dll",
+      "bytes": 366907,
+      "sha256": "92caeb8a4ea281c674003462a233f3b445b685b0a6f93eb11254feda2dda9cde"
+    },
+    {
+      "path": "engine/vosk-win64-0.3.45/vosk_api.h",
+      "bytes": 12445,
+      "sha256": "4c96a346cb233c0dd2f9e84aa0d1e54bad05d738e14545f0f0227a1ee94f4261"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/disambig_tid.int",
+      "bytes": 54,
+      "sha256": "ca8970bc50b8ae2452749f75f5a12049e511075f9fc3f63acc1526c280a33748"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/final.mdl",
+      "bytes": 13549849,
+      "sha256": "3e10e43ec01cf8d968bcc24c626a2eae2bfa77863bee82f36a554854afa1f147"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/Gr.fst",
+      "bytes": 16007119,
+      "sha256": "d81023936f5557c06930802b1db4880f56d6ac51b16ed4e5060ceba06895442c"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/HCLr.fst",
+      "bytes": 15510922,
+      "sha256": "8b45be1fa72913d61e37ac0b411177803848f4cda7728f74139b39acd1c0cf36"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/final.dubm",
+      "bytes": 168048,
+      "sha256": "28dcdc395b13a2085d20f7a2e850ef7e5216ba33ded76391b9690dd60f5143de"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/final.ie",
+      "bytes": 8288887,
+      "sha256": "9345786636c358c9539591da71fb685ae82d8a96ce5de533fb8ac5fdafa965f0"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/final.mat",
+      "bytes": 22575,
+      "sha256": "e310571390a3183718fce914bb022d297777c7ed860892a1812b576a698ec420"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/global_cmvn.stats",
+      "bytes": 547,
+      "sha256": "8848c2dcf9919fbb3db574cbce59f980c3b11107c29adfa1fc42a4faed27e1a8"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/online_cmvn.conf",
+      "bytes": 95,
+      "sha256": "a2f3571754b64297cb7efb2e7ca3df61995c5a45fcbb97188f90613552bb2dfe"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/ivector/splice.conf",
+      "bytes": 35,
+      "sha256": "9f0c5f7c82d18eaf25d8bce470efa9f7741f88411fe428774bc0a9bb69a24756"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/mfcc.conf",
+      "bytes": 153,
+      "sha256": "d3d4c517da7e6d02ed85803eebf77bca3f7f48c9ab6dc035013250b36187f274"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/phones.txt",
+      "bytes": 1923,
+      "sha256": "dc207b906747b59e9e3da0af30e8f8d6712c9897ad7df06929d4b2cae7ee13f1"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/README",
+      "bytes": 29,
+      "sha256": "85353085fa2096ef12cac654fa9534b186bef9b56a61f544da3ebfbd006b78bb"
+    },
+    {
+      "path": "pt/vosk-model-small-pt-0.3/word_boundary.int",
+      "bytes": 2481,
+      "sha256": "b8f981d84d8765fb15003ac54ec0f9599efa65a00d6d4d60086e5969ad45ff01"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/am/final.mdl",
+      "bytes": 15962575,
+      "sha256": "75370a0137f9daf8f469dedd7daa4513ae7a621f03240c6e512e2b50b656a7b6"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/conf/mfcc.conf",
+      "bytes": 131,
+      "sha256": "1e2228006d01d805ad1c267fee9f79709ca87ac51bd82b0e3f5c69ba543f0fc4"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/conf/model.conf",
+      "bytes": 290,
+      "sha256": "8f14cb1eeb07c762c371db648c6be688d347236155ca0f64fb13b6567a8ce81f"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/graph/disambig_tid.int",
+      "bytes": 102,
+      "sha256": "9ad87cc166d0998f08f758f47a6223a120dfffcbee805c4849c3aa5e6bb3c0fc"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/graph/Gr.fst",
+      "bytes": 24013795,
+      "sha256": "023c8b7e30704a9e37765c635c252e608a02f361235bf94abdcf2a5225d85b20"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/graph/HCLr.fst",
+      "bytes": 22416994,
+      "sha256": "5caafba3081e1646545ac6bff0dd7a318e53dcbdc86f237909ce1d2ac1293d34"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/graph/phones/word_boundary.int",
+      "bytes": 1761,
+      "sha256": "da199d9c991e0e84681ddbb34627b915b26302d50a8fdaa23c51e2bc3a50b5c3"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/final.dubm",
+      "bytes": 168048,
+      "sha256": "8c5d7dd69d2122313baaf19f61f35dd3fa18b70c62ac0687e311e1c46e6daca7"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/final.ie",
+      "bytes": 8288887,
+      "sha256": "3f37faf90c375b9e4740b569398b5829ed9cc07d19be6d441f72c3b71d7efcc6"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/final.mat",
+      "bytes": 44975,
+      "sha256": "ddd83586dc5f928cda8738b922c85ffe38fc789cb5f9151a712ca12f37265382"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/global_cmvn.stats",
+      "bytes": 1080,
+      "sha256": "33be09afcc80059847a275c3d043b51f1ab954c7c2438ddbbf4745e8ba144ff9"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/online_cmvn.conf",
+      "bytes": 95,
+      "sha256": "a2f3571754b64297cb7efb2e7ca3df61995c5a45fcbb97188f90613552bb2dfe"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/ivector/splice.conf",
+      "bytes": 35,
+      "sha256": "9f0c5f7c82d18eaf25d8bce470efa9f7741f88411fe428774bc0a9bb69a24756"
+    },
+    {
+      "path": "en/vosk-model-small-en-us-0.15/README",
+      "bytes": 199,
+      "sha256": "c0cf286e4f7783306c5f6469b37db69228fb16803b03cae661edb2d7bba64ebb"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/am/final.mdl",
+      "bytes": 16098256,
+      "sha256": "ff9508e4db01d2e2375da3887973f94ef8057ee85411f4cb10a5c174ce7a4425"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/conf/mfcc.conf",
+      "bytes": 155,
+      "sha256": "e3c6cae9faa5da8a5a952cede8729af15166f325bb512789ec1ad6c0fd99e97f"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/conf/model.conf",
+      "bytes": 289,
+      "sha256": "330c1b50575d0c1c0402276c9cdc7a589ebd04de5d3de17695dd7e6db701da54"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/graph/disambig_tid.int",
+      "bytes": 50,
+      "sha256": "de29a2e1ae927c7207d93e93687e25242f7dcdcc9d7246b092364427aca54c24"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/graph/Gr.fst",
+      "bytes": 21818215,
+      "sha256": "0ddc8aacbc80b2e8d470060a429eb26706b2ae1d32615a499befd60cc86a0304"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/graph/HCLr.fst",
+      "bytes": 12226498,
+      "sha256": "ce42fba42b99076f16bfe2892c3cab0936fb7409edba95c545be81c74f2f59e5"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/graph/phones/word_boundary.int",
+      "bytes": 1131,
+      "sha256": "581390c44961af08d79afc2b36ac41289b219810c85c049ddf5c6de0442ea92a"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/final.dubm",
+      "bytes": 168048,
+      "sha256": "71b6830ae8cbef8764ccc9a6c65943a0e80f28b32982ae4e32f2d1ff15fadf14"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/final.ie",
+      "bytes": 9927287,
+      "sha256": "601057024fc8292ed8c8bd82686f254c390868024b20c4978dfc37d82529ba05"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/final.mat",
+      "bytes": 44975,
+      "sha256": "81a445f1589de2251562879efd0ca55d2954d937d4ae5f653aa3f11e6fdea5ef"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/global_cmvn.stats",
+      "bytes": 1081,
+      "sha256": "489e52a6f34fdf3dac2293784e6e096803c5b5387fe8ad9fbdcd03a65be8917c"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/online_cmvn.conf",
+      "bytes": 95,
+      "sha256": "a2f3571754b64297cb7efb2e7ca3df61995c5a45fcbb97188f90613552bb2dfe"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/ivector/splice.conf",
+      "bytes": 35,
+      "sha256": "9f0c5f7c82d18eaf25d8bce470efa9f7741f88411fe428774bc0a9bb69a24756"
+    },
+    {
+      "path": "es/vosk-model-small-es-0.42/README",
+      "bytes": 483,
+      "sha256": "94132a6f5334701d8c0b4d25ef6890f74972909d8824c6c5974c41bca0542d88"
+    }
+  ]
+}

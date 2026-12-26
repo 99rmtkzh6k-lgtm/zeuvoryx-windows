@@ -1,0 +1,46 @@
+{
+  "status": "PARTIAL_AS01B_NOT_CLOSED",
+  "cumulative_voice": {
+    "run": 51997728407,
+    "job": 160770408205,
+    "status": "success",
+    "head": "4b62e3c15782061a91d5deb1ab9dea23caa48a4f"
+  },
+  "go_native": {
+    "commit": "b4460d7051a3b67edf883bc96d5da26d7a0d9308",
+    "run": 52000862617,
+    "job": 160780555912,
+    "status": "success",
+    "english": "hello how are you",
+    "silence": [
+      "pt",
+      "en",
+      "es"
+    ],
+    "physical_capture": "not tested"
+  },
+  "worker": {
+    "commit": "38a72eb2c14387cf7aaec02ca965039e37a90a80",
+    "run": 52009477910,
+    "job": 160808220327,
+    "status": "success",
+    "english": "hello how are you",
+    "cancel_ms": 109.0017,
+    "zero_orphans": true,
+    "temporary_bytes_removed": true,
+    "file_inventory": 48
+  },
+  "native_regression": {
+    "run": 52009477825,
+    "job": 160808219803,
+    "status": "success"
+  },
+  "pending": [
+    "protected installation and runtime file leases",
+    "product UI consent and lifecycle",
+    "positive Portuguese/Spanish speech",
+    "physical microphone and audible output",
+    "license/redistribution review"
+  ],
+  "release_authorized": false
+}

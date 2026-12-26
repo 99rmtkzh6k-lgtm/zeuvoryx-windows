@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "046c1ec3b2a4da53b62a2bb670fb914bf6f36b5d",
+  "run": 51890256404,
+  "job": 160429768886,
+  "ci_conclusion": "success",
+  "scope": "real Windows CI protected Program Files staging, desktop bridge factory readiness, actual launcher and async inference; not physical WebView2 interaction or a shipped installer",
+  "verification": {
+    "write_rename_delete_while_leased": "DENIED",
+    "tampered_file_and_hardlink": "DENIED",
+    "junction_and_unexpected_dll": "DENIED",
+    "restricted_child_environment": "PASS",
+    "unprotected_user_writable_acl": "DENIED",
+    "desktop_provisioning": "PASS",
+    "runtime_locked_files": 24,
+    "locked_files_released": true,
+    "regression_and_windows_build": "PASS"
+  },
+  "real_inference": {
+    "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+    "prompt": "Escreva uma saudação curta e amigável em português.",
+    "actual": "Olá, seja bem-vindo! Estou aqui para ajudar.",
+    "source": "unverified-local-generation",
+    "elapsed_seconds": 5.6002574,
+    "peak_working_set_bytes": 566194176,
+    "shutdown_ms": 45.7354,
+    "job_member_termination": "PASS",
+    "port_rebind": "PASS",
+    "remaining_llama_server_processes": 0
+  },
+  "desktop_runtime_conditional_binding_implemented": true,
+  "production_runtime_installation_shipped": false,
+  "complete_model_verified": false,
+  "release_authorized": false,
+  "limitations": [
+    "Security tests run in ephemeral Windows CI, not on physical end-user standard-user account. Administrative and SYSTEM writers are trusted; kernel/admin compromise is outside scope.",
+    "Installer does not yet ship runtime assets; existing companion exposes verified fact route but general generative chat is not yet connected to user interface. No claim of full WebView2 end-to-end validation.",
+    "Model factual quality is not certified; retain historical factual failure."
+  ],
+  "next": "Deliver secure LAB runtime packaging/installation with licenses and provenance and bind general conversation to existing native Submit/Poll/Cancel preserving verified facts and security routing; prove actual UI and installation lifecycle before release."
+}

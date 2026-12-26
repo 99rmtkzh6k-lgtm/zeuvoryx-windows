@@ -12,7 +12,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  vad-proof:
+  separate-vad-proof:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -22,8 +22,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test original benchmark contracts and VAD-only change
-        run: python -m unittest lab.as01b_alt_stt.test_benchmark lab.as01b_alt_stt.test_vad_proof -v
+      - name: Test unchanged decoder, independent detector and fail-closed routing
+        run: python -m unittest lab.as01b_alt_stt.test_benchmark lab.as01b_alt_stt.test_vad_proof lab.as01b_alt_stt.test_separate_vad -v
       - name: Verify original unchanged fixture artifact
         shell: pwsh
         env:
@@ -38,15 +38,15 @@ jobs:
           run-id: 52025035458
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/natural-fixtures
-      - name: Prove Small with the documented Silero VAD against non-speech and identical positive PCM
+      - name: Prove independent VAD and byte-identical unmodified speech decoder
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -B -m lab.as01b_alt_stt.vad_proof "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-vad-proof"
-          if ($LASTEXITCODE -ne 0) { throw 'VAD proof failed; stop and retain actual results' }
+          python -B -m lab.as01b_alt_stt.separate_vad "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-separate-vad-proof"
+          if ($LASTEXITCODE -ne 0) { throw 'Independent gate failed; stop and retain actual results' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AS01B-small-vad-proof-receipts
-          path: ${{ runner.temp }}/stt-vad-proof/vad-proof.json
+          name: AS01B-separate-vad-proof-receipts
+          path: ${{ runner.temp }}/stt-separate-vad-proof/separate-vad-proof.json
           if-no-files-found: warn

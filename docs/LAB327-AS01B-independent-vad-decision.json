@@ -1,0 +1,15 @@
+{
+  "scope":"isolated LAB design correction, no product code or installer change",
+  "integrated_vad_run":52026954765,
+  "job":160864056478,
+  "artifact":17942573609,
+  "confirmed":["8/8 non-speech controls empty, without output text filtering", "PT 3/6 exact", "EN 0/6 exact", "integrated VAD source extracts and concatenates speech segments, altering decoder input"],
+  "decision":"Use official standalone vad-speech-segments executable in same verified whisper.cpp v1.8.2 release. Detector may only gate decode; pass exact original complete PCM file to unchanged Whisper Small decoder; no parameter tuning and no clipping.",
+  "upstream_contract":"https://github.com/ggml-org/whisper.cpp/blob/v1.8.2/examples/vad-speech-segments/speech.cpp",
+  "release_packaging":"https://github.com/ggml-org/whisper.cpp/blob/v1.8.2/.github/workflows/build.yml",
+  "proof_reuse":["same verified artifact 17941158737", "unmodified Small full speech recognition results 52026073867/17942721884"],
+  "proof":"4 independent non-speech inputs never invoke ASR; all 12 existing clips are admitted byte-identical; 4 predeclared previously exact regression witnesses (PT2, PT5, EN2, EN3 zero-based) prove full detector-to-decoder composition. Preserve full prior baseline accuracy evidence, not a new random benchmark or physical microphone claim.",
+  "local_tests":13,
+  "product_changed":false,
+  "release_authorized":false
+}

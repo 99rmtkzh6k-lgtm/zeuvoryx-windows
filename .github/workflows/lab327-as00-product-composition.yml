@@ -39,6 +39,12 @@ jobs:
             $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count -ne 0) { throw ("PowerShell parse failure in " + $script.Name + ': ' + ($errors -join '; ')) }
           }
+      - name: Prove native UI cancellation mechanism on an isolated fixture before downloads
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/test_product_cancel.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { throw 'Win32 cancellation fixture failed' }
       - name: Confirm approved artifact origin and digest metadata
         shell: pwsh
         env:

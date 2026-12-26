@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-26",
+  "scope": "AS-00 full offline installer; one evidence-based cancellation observation correction; not a release",
+  "failed_run": 51944613996,
+  "failed_job": 160602672004,
+  "head": "213f74d1c11d73345add5a3a13de2b522c3241ab",
+  "regression": {
+    "run": 51944613797,
+    "result": "success"
+  },
+  "observed": {
+    "installer_compilation": "PASS",
+    "installer_size_bytes": 574146454,
+    "installer_sha256": "60c476848947b62e5a744924a0ff0b61ad7642c48feebfb7c2427c6418711ae1",
+    "windows_identity": "PASS",
+    "composition_files": 489,
+    "composition_bytes": 722536908,
+    "classics_files_byte_identical": 51,
+    "gallery_images": 12,
+    "catalog_entries": 100,
+    "runtime_pinned_files": 24,
+    "receipt_artifact": 17910858486,
+    "receipt_zip_sha256_locally_recomputed": "2fc8ef785e79dada6ad333aa19a3c393c89bfcf61f978bb495a9ba544a31d98f",
+    "failure": "Could not observe and invoke the actual setup negative-consent button",
+    "cancel_log_present": false,
+    "installation_started": false
+  },
+  "cause_limit": "UIA observation/invocation not successful. Evidence cannot establish whether the startup prompt was absent, not accessible, or a wizard presented instead.",
+  "correction": "Add independent ownership-filtered Win32 window/child observations and negative-button/cancel-wizard recognition, bounded snapshots, and real isolated native fixture before downloads. Keep UIA fallback; require exit 2 and zero product/registration/shortcut/child residue. No forced termination accepted as success. Do not change product, original icon or installation policy.",
+  "acceptance": "Pending actual Windows runner results; AS-00 not closed; AS-01 not started.",
+  "release_authorized": false
+}

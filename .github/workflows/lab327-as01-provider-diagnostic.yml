@@ -1,0 +1,35 @@
+name: LAB327 AS01A UIA provider diagnostic only
+on:
+  push:
+    branches: [lab-327-uia-provider-diagnostic]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/lab-327-uia-provider-diagnostic'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Compare real WinForms, Win32 and WebView2 provider capability on both account contexts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as01_provider_diag/run.ps1
+      - name: Retain diagnostic logs and fixture hashes only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS01-provider-diagnostic-evidence
+          path: ${{ runner.temp }}/zvx-provider-diag/*
+          if-no-files-found: warn

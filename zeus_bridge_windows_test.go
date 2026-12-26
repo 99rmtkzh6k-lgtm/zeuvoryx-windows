@@ -4,6 +4,10 @@ package main
 
 import (
  "context"
+ "crypto/sha256"
+ "fmt"
+ "os"
+ "path/filepath"
  "errors"
  "sync"
  "testing"
@@ -85,4 +89,63 @@ func TestZeusNativeConcurrentLifecycle(t *testing.T){
  wg.Wait()
  if s:=b.Status();!s.Closed||s.Async.Busy{t.Fatalf("%+v",s)}
  if _,err:=b.Submit(zeuscore.Request{Kind:"support",Language:"pt"});!errors.Is(err,zeuscore.ErrAsyncClosed){t.Fatal(err)}
+}
+
+func TestZeusNativeSupervisorLifecycle(t *testing.T) {
+ const model="Qwen2.5-0.5B-Instruct-Q4_K_M"
+ dir:=t.TempDir()
+ component:=func(name,license string) zeuscore.RuntimeComponent{
+  t.Helper()
+  data:=[]byte("test fixture "+name)
+  path:=filepath.Join(dir,name)
+  if err:=os.WriteFile(path,data,0600);err!=nil{t.Fatal(err)}
+  return zeuscore.RuntimeComponent{Path:path,SHA256:fmt.Sprintf("%x",sha256.Sum256(data)),License:license}
+ }
+ manifest:=zeuscore.RuntimeManifest{
+  Engine:component("engine.fixture","MIT"),
+  Models:map[string]zeuscore.RuntimeComponent{model:component("model.fixture","Apache-2.0")},
+ }
+ entered,exited:=make(chan struct{},2),make(chan struct{},2)
+ b:=newZeusBridgeWithRuntime(context.Background(),manifest,func(ctx context.Context, s zeuscore.RuntimeSelection,_ string)(zeuscore.RuntimeProcess,error){
+  if s.Model!=model{return nil,zeuscore.ErrRuntimePolicy}
+  entered<-struct{}{}
+  <-ctx.Done()
+  exited<-struct{}{}
+  return nil,ctx.Err()
+ },zeuscore.AsyncOptions{},nil)
+ defer b.Close()
+ req:=zeuscore.Request{Kind:"conversation",Language:"pt",Question:"oi"}
+ balanced:=zeuscore.Resources{Known:true,Total:8*zeuscore.GiB,Available:4*zeuscore.GiB}
+ b.UpdateResources(zeusBridgeTestResources())
+ if b.Status().RuntimeAvailable{t.Fatal("Complete advertised without its model")}
+ if _,err:=b.Submit(req);!errors.Is(err,zeuscore.ErrUnavailable){t.Fatal(err)}
+ b.UpdateResources(balanced)
+ if !b.Status().RuntimeAvailable{t.Fatal("Balanced missing")}
+ gate:=newZeusSecurityGate(b)
+ await:=func(ch <-chan struct{},msg string){
+  t.Helper()
+  select{case <-ch:case <-time.After(5*time.Second):t.Fatal(msg)}
+ }
+ id,err:=b.Submit(req)
+ if err!=nil{t.Fatal(err)}
+ await(entered,"supervisor selection did not reach launcher")
+ release,ok:=gate.Acquire()
+ if !ok{t.Fatal("security lease not acquired")}
+ defer release()
+ await(exited,"security did not cancel supervisor")
+ if got:=zeusBridgeTestAwait(t,b,id);got.State!=zeuscore.AsyncStateCancelled||got.Text!=""{t.Fatalf("%+v",got)}
+ if b.Status().RuntimeAvailable{t.Fatal("availability during security lease")}
+ if _,err:=b.Submit(req);!errors.Is(err,zeuscore.ErrUnavailable){t.Fatal(err)}
+ // Deterministic arithmetic remains available and never uses the model.
+ id,err=b.Submit(zeuscore.Request{Kind:"arithmetic",Language:"pt",Initial:"2",Steps:[]zeuscore.ArithmeticStep{{Operation:"add",Operand:"3"}}})
+ if err!=nil{t.Fatal(err)}
+ if got:=zeusBridgeTestAwait(t,b,id);got.State!=zeuscore.AsyncStateCompleted||got.Source!="exact-arithmetic"||got.Text!="5"{t.Fatalf("%+v",got)}
+ release()
+ id,err=b.Submit(req)
+ if err!=nil{t.Fatal(err)}
+ await(entered,"supervisor did not resume eligibility")
+ b.Close()
+ await(exited,"bridge closed before supervisor returned")
+ if got:=b.Poll(id);got.State!=zeuscore.AsyncStateCancelled||got.Text!=""{t.Fatalf("%+v",got)}
+ if s:=b.Status();!s.Closed||s.Async.Busy||s.RuntimeAvailable{t.Fatalf("%+v",s)}
 }

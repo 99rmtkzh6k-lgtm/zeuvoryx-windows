@@ -26,6 +26,8 @@ type zeusBridge struct {
  controller *zeuscore.Controller
  async *zeuscore.AsyncManager
  runtimePresent bool
+ runtime *zeuscore.RuntimeSupervisor
+ runtimeModels map[string]bool
  closed bool
  securityActive bool
  activeConvID string
@@ -52,6 +54,24 @@ func newZeusBridgeWithMemory(root context.Context,infer zeuscore.Infer,opts zeus
  return b
 }
 
+// newZeusBridgeWithRuntime wires the same supervisor used by the verified
+// launcher to the async native bridge. Only a trusted caller may supply
+// runtime paths and launch; this constructor does not discover or install files.
+func newZeusBridgeWithRuntime(root context.Context, manifest zeuscore.RuntimeManifest, launch zeuscore.RuntimeLaunch, opts zeuscore.AsyncOptions, store zeuscore.KnowledgeStore)*zeusBridge {
+ if launch==nil{return newZeusBridgeWithMemory(root,nil,opts,store)}
+ supervisor:=zeuscore.NewRuntimeSupervisor(manifest,launch)
+ b:=newZeusBridgeWithMemory(root,supervisor.Infer,opts,store)
+ b.runtime=supervisor
+ b.runtimeModels=make(map[string]bool,len(manifest.Models))
+ for model:=range manifest.Models{b.runtimeModels[model]=true}
+ return b
+}
+
+func(b *zeusBridge) runtimeEligible(r zeuscore.Resources)bool{
+ model:=zeuscore.Select(r).Model
+ return b.runtimePresent&&model!=""&&(b.runtime==nil||b.runtimeModels[model])
+}
+
 func(b *zeusBridge) memoryAllowed()bool{
  b.mu.Lock();defer b.mu.Unlock()
  r:=b.effectiveResources()
@@ -66,11 +86,12 @@ func(b *zeusBridge) effectiveResources()zeuscore.Resources {
 
 func(b *zeusBridge) applyResources(){
  r:=b.effectiveResources()
- if zeuscore.Select(r).Model=="" && b.activeConvID!="" {
+ if !b.runtimeEligible(r) && b.activeConvID!="" {
   b.async.Cancel(b.activeConvID)
  }
  if (!r.Known||r.Total==0||r.Available>r.Total||r.ScanActive)&&b.activeKnowledgeID!=""{b.async.Cancel(b.activeKnowledgeID)}
  b.controller.Update(r)
+ if b.runtime!=nil{b.runtime.Update(r)}
 }
 
 // UpdateResources receives an already sampled resource snapshot.
@@ -89,7 +110,7 @@ func(b *zeusBridge) Submit(r zeuscore.Request)(string,error){
  b.mu.Lock()
  defer b.mu.Unlock()
  if b.closed||b.async.Status().Closed{return "",zeuscore.ErrAsyncClosed}
- if r.Kind=="conversation" && (!b.runtimePresent||zeuscore.Select(b.effectiveResources()).Model==""){
+ if r.Kind=="conversation" && !b.runtimeEligible(b.effectiveResources()){
   return "",zeuscore.ErrUnavailable
  }
  resources:=b.effectiveResources()
@@ -113,7 +134,7 @@ func(b *zeusBridge) Status()zeusBridgeStatus{
  a:=b.async.Status()
  r:=b.effectiveResources()
  p:=zeuscore.Select(r)
- return zeusBridgeStatus{Async:a,Policy:p,SecurityActive:r.ScanActive,RuntimeAvailable:b.runtimePresent&&!a.Closed&&!b.closed,ResourcesKnown:r.Known,AvailableRAMBytes:r.Available,TotalRAMBytes:r.Total,Closed:b.closed||a.Closed}
+ return zeusBridgeStatus{Async:a,Policy:p,SecurityActive:r.ScanActive,RuntimeAvailable:b.runtimeEligible(r)&&!a.Closed&&!b.closed,ResourcesKnown:r.Known,AvailableRAMBytes:r.Available,TotalRAMBytes:r.Total,Closed:b.closed||a.Closed}
 }
 
 func(b *zeusBridge) SetSecurityActive(active bool){
@@ -128,6 +149,7 @@ func(b *zeusBridge) SetSecurityActive(active bool){
 func(b *zeusBridge) Close(){
  b.mu.Lock()
  b.closed=true
+ if b.runtime!=nil{b.runtime.Stop()}
  b.mu.Unlock()
  b.async.Close()
 }

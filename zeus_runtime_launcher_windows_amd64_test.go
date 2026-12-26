@@ -175,7 +175,7 @@ func (p *zeusLABObservedProcess) Close() error {
 	return closeErr
 }
 
-func TestZeusRealRuntimeLAB(t *testing.T) {
+func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	dir := os.Getenv("ZEUS_REAL_RUNTIME_DIR")
 	if dir == "" {
 		t.Skip("real runtime runs only in the separate LAB Windows CI step")
@@ -222,7 +222,7 @@ func TestZeusRealRuntimeLAB(t *testing.T) {
 	// Same production launch function; wrapper only captures OS evidence.
 	launch := zeusRuntimeLauncher(manifest)
 	var observed *zeusLABObservedProcess
-	supervisor := zeuscore.NewRuntimeSupervisor(manifest, func(ctx context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
+	bridge := newZeusBridgeWithRuntime(context.Background(), manifest, func(ctx context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
 		p, err := launch(ctx, selection, token)
 		if err != nil {
 			return p, fmt.Errorf("real launcher: %w", err)
@@ -246,22 +246,52 @@ func TestZeusRealRuntimeLAB(t *testing.T) {
 		observed = &zeusLABObservedProcess{zeusLaunchedRuntime: real, t: t, witness: witness, pid: uint32(id)}
 		t.Logf("real llama-server.exe started pid=%d port=%d", id, real.endpoint.Port)
 		return observed, nil
-	})
-	supervisor.Update(resources)
-	defer supervisor.Stop()
-
-	const prompt = "Responda em português, em uma frase curta: qual é a capital do Brasil?"
-	t.Logf("prompt=%q", prompt)
-	start := time.Now()
-	answer, inferErr := supervisor.Infer(context.Background(), model, prompt)
-	t.Logf("total_infer_including_preflight_launch_shutdown=%s", time.Since(start))
-	t.Logf("model_response=%q", answer)
-	supervisor.Stop()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if err := supervisor.Wait(ctx); err != nil {
-		t.Error(err)
+	}, zeuscore.AsyncOptions{}, nil)
+	defer bridge.Close()
+	bindings := map[string]any{}
+	if err := registerZeusCoreBindings(func(name string, fn any) bool {
+		bindings[name] = fn
+		return true
+	}, bridge); err != nil {
+		t.Fatal(err)
 	}
+	submit := bindings["zeusCoreSubmit"].(func(zeuscore.Request)(string,error))
+	poll := bindings["zeusCorePoll"].(func(string)zeuscore.AsyncResult)
+	status := bindings["zeusCoreStatus"].(func()zeusBridgeStatus)
+	const prompt = "Responda em português, em uma frase curta: qual é a capital do Brasil?"
+	request := zeuscore.Request{Kind:"conversation", Language:"pt", Question:prompt}
+	// Complete is not silently downgraded or advertised before verification.
+	bridge.UpdateResources(zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB})
+	if status().RuntimeAvailable {t.Fatal("unverified Complete profile advertised")}
+	if _,err:=submit(request); !errors.Is(err,zeuscore.ErrUnavailable){t.Fatalf("Complete admission: %v",err)}
+	bridge.UpdateResources(resources)
+	gate:=newZeusSecurityGate(bridge)
+	release,ok:=gate.Acquire()
+	if !ok {t.Fatal("security admission failed")}
+	if status().RuntimeAvailable {t.Fatal("runtime advertised during scan")}
+	if _,err:=submit(request); !errors.Is(err,zeuscore.ErrUnavailable){t.Fatalf("security admission: %v",err)}
+	release()
+	if !status().RuntimeAvailable {t.Fatal("balanced runtime not eligible")}
+	if observed!=nil {t.Fatal("runtime launched before conversation admission")}
+	t.Logf("bridge_security_and_profile_admission=PASS prompt=%q",prompt)
+	start := time.Now()
+	id,err:=submit(request)
+	if err!=nil{t.Fatal(err)}
+	deadline:=time.NewTimer(40*time.Second)
+	defer deadline.Stop()
+	ticker:=time.NewTicker(20*time.Millisecond)
+	defer ticker.Stop()
+	for status().Async.Busy {
+		select{case <-deadline.C:t.Fatal("native bridge inference did not finish");case <-ticker.C:}
+	}
+	result:=poll(id)
+	bridge.Close()
+	t.Logf("total_bridge_infer_including_preflight_launch_shutdown=%s", time.Since(start))
+	t.Logf("model_response=%q source=%q state=%q", result.Text,result.Source,result.State)
+	if result.State!=zeuscore.AsyncStateCompleted||result.Source!="unverified-local-generation"{
+		t.Errorf("native bridge result: %+v",result)
+	}
+	if !status().Closed||status().RuntimeAvailable||status().Async.Busy{t.Error("bridge shutdown incomplete")}
 	if observed == nil || !observed.closed {
 		t.Error("real process launch/close was not observed")
 	} else {
@@ -278,10 +308,7 @@ func TestZeusRealRuntimeLAB(t *testing.T) {
 			t.Logf("port_rebind=PASS port=%d", observed.endpoint.Port)
 		}
 	}
-	if inferErr != nil {
-		t.Fatal(inferErr)
-	}
-	if strings.TrimSpace(answer) == "" {
+	if strings.TrimSpace(result.Text) == "" {
 		t.Fatal("empty real model response")
 	}
 }

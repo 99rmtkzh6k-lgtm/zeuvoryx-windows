@@ -71,6 +71,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Regression test failed' }
           go test -count=1 -v -run '^TestLAB327' . ./engine
           if ($LASTEXITCODE -ne 0) { throw 'LAB327 core regression failed' }
+          go test -count=1 -v -run '^TestZeusNativeSupervisorLifecycle$' .
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus bridge supervisor lifecycle failed' }
           go test -count=1 ./...
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null
@@ -86,7 +88,7 @@ jobs:
             dist/ZEUVORYX-3.0.27-LAB.exe
             dist/ClassicsRoom/**
           if-no-files-found: error
-      - name: Real isolated Zeus inference and shutdown (LAB only)
+      - name: Real Zeus native bridge inference and shutdown (LAB only)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -103,7 +105,7 @@ jobs:
           $env:ZEUS_REAL_RUNTIME_DIR = $runtimeDir
           Get-ChildItem Env: | Where-Object { $_.Name -match '^(LLAMA_|GGML_)' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
           try {
-            go test -count=1 -v -run '^TestZeusRealRuntimeLAB$' .
+            go test -count=1 -v -run '^TestZeusRealRuntimeBridgeLAB$' .
             $testExit = $LASTEXITCODE
           } finally {
             $remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue)

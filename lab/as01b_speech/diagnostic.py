@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tarfile
@@ -18,27 +19,69 @@ BASE = "https://huggingface.co/datasets/google/fleurs/resolve/" + REV + "/data/"
 WORKER_SHA = "1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a"
 LANGS = {"pt": "pt_br", "en": "en_us"}
 COUNT = 6
+ARCHIVE_HARD_CAP = 2 * 1024**3  # absolute test-only ceiling, not a product limit
+API = "https://huggingface.co/api/datasets/google/fleurs/tree/" + REV + "/data/"
 MAX_SAMPLES = 91200  # 5.7s + 0.3s silence = existing 6s worker cap.
 
 def norm(s):
     s = unicodedata.normalize("NFKD", s.casefold())
     return " ".join("".join(c if c.isalnum() else "" if unicodedata.combining(c) else " " for c in s).split())
 
-def fetch(url, dest, cap):
+def archive_metadata(subset):
+    """Resolve the publisher's LFS payload identity at the existing pinned revision."""
+    if subset not in LANGS.values():
+        raise ValueError("unexpected dataset subset")
+    url = API + subset + "/audio"
+    with urllib.request.urlopen(url, timeout=30) as response:
+        if not response.geturl().startswith("https://huggingface.co/"):
+            raise ValueError("unexpected metadata source")
+        raw = response.read(1024*1024 + 1)
+    if len(raw) > 1024*1024:
+        raise ValueError("metadata exceeded byte limit")
+    items = json.loads(raw)
+    expected_path = f"data/{subset}/audio/test.tar.gz"
+    matches = [item for item in items if item.get("path") == expected_path and item.get("type") == "file"]
+    if len(matches) != 1:
+        raise ValueError("missing or ambiguous publisher archive metadata")
+    item = matches[0]
+    lfs = item.get("lfs") or {}
+    size, digest = lfs.get("size"), lfs.get("oid")
+    if type(size) is not int or not 0 < size <= ARCHIVE_HARD_CAP or item.get("size") != size:
+        raise ValueError(f"invalid or over-limit publisher archive size: {size}")
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("missing publisher SHA-256")
+    return {"metadata_url": url, "bytes": size, "sha256": digest}
+
+def fetch(url, dest, cap, expected=None):
+    if expected is not None and (expected["bytes"] != cap or cap > ARCHIVE_HARD_CAP):
+        raise ValueError("download cap must equal verified publisher size")
     sha = hashlib.sha256()
     total = 0
-    with urllib.request.urlopen(url, timeout=90) as response, dest.open("xb") as out:
-        if not response.geturl().startswith("https://"):
-            raise ValueError("insecure redirect")
-        while chunk := response.read(1024*1024):
-            total += len(chunk)
-            if total > cap:
-                raise ValueError("source exceeded byte limit")
-            sha.update(chunk)
-            out.write(chunk)
-    if not total:
-        raise ValueError("empty source")
-    return {"url": url, "bytes": total, "observed_sha256": sha.hexdigest()}
+    created = False
+    try:
+        with urllib.request.urlopen(url, timeout=90) as response, dest.open("xb") as out:
+            created = True
+            if not response.geturl().startswith("https://"):
+                raise ValueError("insecure redirect")
+            while chunk := response.read(1024*1024):
+                total += len(chunk)
+                if total > cap:
+                    raise ValueError(f"source exceeded byte limit: {total} > {cap}")
+                sha.update(chunk)
+                out.write(chunk)
+        if not total:
+            raise ValueError("empty source")
+        digest = sha.hexdigest()
+        if expected is not None and (total != expected["bytes"] or digest != expected["sha256"]):
+            raise ValueError("archive bytes or SHA-256 differ from publisher metadata")
+    except BaseException:
+        if created:
+            dest.unlink(missing_ok=True)
+        raise
+    receipt = {"url": url, "bytes": total, "observed_sha256": digest}
+    if expected is not None:
+        receipt["publisher_metadata"] = expected
+    return receipt
 
 def rows(tsv):
     result = {}
@@ -104,7 +147,10 @@ def acquire(out):
     report = {"source": "Google Research / FLEURS contributors", "revision": REV, "license": "CC BY 4.0 https://creativecommons.org/licenses/by/4.0/", "modifications": "deterministic selection, PCM16 mono 16kHz conversion, 0.3s silence padding; no transcript truncation", "languages": {}}
     for lang, subset in LANGS.items():
         tsv, archive = out / (lang+".tsv"), out / (lang+".tar.gz")
-        sources = [fetch(BASE+subset+"/test.tsv", tsv, 4*1024*1024), fetch(BASE+subset+"/audio/test.tar.gz", archive, 450*1024*1024)]
+        metadata = archive_metadata(subset)
+        print(f"AS01B_FLEURS archive {subset}: publisher size={metadata['bytes']} SHA256={metadata['sha256']}", flush=True)
+        sources = [fetch(BASE+subset+"/test.tsv", tsv, 4*1024*1024), fetch(BASE+subset+"/audio/test.tar.gz", archive, metadata["bytes"], metadata)]
+        print(f"AS01B_FLEURS verified {subset}: {sources[1]['bytes']} bytes", flush=True)
         selected = select(tsv.read_text(encoding="utf-8"), archive)
         clips = []
         for i, (name, ref, data) in enumerate(selected):

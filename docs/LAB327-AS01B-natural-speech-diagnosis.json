@@ -6,15 +6,37 @@
   "installed_run": 52022673329,
   "installed_job": 160850699308,
   "installed_result": "failure",
-  "confirmed": ["542-file composition", "approved app and worker digest preflight", "standard-user native worker speech execution", "Spanish positive: buenas tardes"],
-  "unresolved": ["Portuguese synthetic utterances all silence", "English synthetic utterances not matching targets"],
+  "confirmed": [
+    "542-file composition",
+    "approved app and worker digest preflight",
+    "standard-user native worker speech execution",
+    "Spanish positive: buenas tardes"
+  ],
+  "unresolved": [
+    "Portuguese synthetic utterances all silence",
+    "English synthetic utterances not matching targets"
+  ],
   "hypothesis": "synthetic speech quality versus model capability; not yet established",
   "diagnostic": {
     "dataset": "Google Research / FLEURS contributors, CC BY 4.0",
     "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
     "selection": "six distinct complete natural test utterances per language, selected independently of recognition; bounded to existing worker limit",
     "criterion": "silence remains silence; at least one full normalized transcription matches exactly in each PT and EN; retain every outcome",
-    "not_claimed": ["physical microphone", "installed acceptance", "product readiness", "new build approval"]
+    "not_claimed": [
+      "physical microphone",
+      "installed acceptance",
+      "product readiness",
+      "new build approval"
+    ]
   },
-  "release_authorized": false
+  "release_authorized": false,
+  "diagnostic_run_failure": {
+    "run": 52024540213,
+    "job": 160856367616,
+    "failed_step": "Acquire licensed natural utterances at fixed dataset revision",
+    "cause": "Portuguese archive exceeded previous 450 MiB cap; native recognition job skipped",
+    "fix": "resolve LFS size and SHA-256 at same revision from publisher metadata; exact bound with 2 GiB hard ceiling; verify full downloaded identity before extraction; delete failed partial downloads",
+    "local_contracts_passed": 7,
+    "recognition_criteria_changed": false
+  }
 }

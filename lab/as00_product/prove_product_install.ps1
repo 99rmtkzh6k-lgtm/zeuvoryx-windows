@@ -97,7 +97,7 @@ try {
     function Invoke-StandardProof([string]$Label, [bool]$Missing, [int]$Timeout, [string[]]$Markers) {
         $stdout = Join-Path $workPath ($Label + '.stdout.log')
         $stderr = Join-Path $workPath ($Label + '.stderr.log')
-        $arguments = @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"'))
+        $arguments = @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"'),'-ExpectedSid',$account.SID.Value)
         if ($Missing) { $arguments += '-MissingRuntime' }
         $p = Start-Process -FilePath $pwsh -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $probeRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
         if (!$p.WaitForExit($Timeout)) { throw "Standard user probe timed out: $Label" }
@@ -107,12 +107,13 @@ try {
         Get-Content -LiteralPath $stderr | Write-Host
         if ($p.ExitCode -ne 0) { throw "Standard user probe failed: $Label, $($p.ExitCode)" }
         $observed = Get-Content -LiteralPath $stdout -Raw
-        foreach ($marker in (@("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)") + $Markers)) {
+        foreach ($marker in (@("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value)") + $Markers)) {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }
     Invoke-StandardProof 'standard-user' $false 300000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB')
     $proof.standard_user = $true
+    $proof.token_profile_isolated = $true
     $proof.installed_product_ui_smoke = $true
     $proof.cancel_native = $true
     $proof.standard_user_sid = $account.SID.Value

@@ -1,9 +1,56 @@
-param([switch]$MissingRuntime)
+param(
+    [Parameter(Mandatory=$true)][string]$ExpectedSid,
+    [switch]$MissingRuntime,
+    [switch]$ProfileOnly
+)
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if ($identity.IsSystem -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Probe is privileged' }
+if ($identity.User.Value -cne $ExpectedSid) { throw 'Standard user SID does not match the isolated account' }
 Write-Host "AS00_STANDARD_TOKEN_PASS SID=$($identity.User.Value)"
+# Start-Process -Credential -LoadUserProfile can inherit the runner's
+# environment. Resolve the loaded profile from the actual Windows token SID,
+# never from the inherited TEMP, APPDATA or USERPROFILE.
+$profileKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' + $identity.User.Value
+$profileRaw = (Get-ItemProperty -LiteralPath $profileKey -Name ProfileImagePath).ProfileImagePath
+if ([string]::IsNullOrWhiteSpace($profileRaw)) { throw 'Token profile is not registered' }
+$profile = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($profileRaw)).TrimEnd('\')
+if (!(Test-Path -LiteralPath $profile -PathType Container)) { throw 'Token profile directory does not exist' }
+if ((Get-Item -LiteralPath $profile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point at isolated profile root' }
+$inheritedTemp = $env:TEMP
+$env:USERPROFILE = $profile
+$env:APPDATA = Join-Path $profile 'AppData\Roaming'
+$env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
+$env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+$env:TMP = $env:TEMP
+$tokenName = $identity.Name -split '\\',2
+if ($tokenName.Count -eq 2) { $env:USERDOMAIN = $tokenName[0]; $env:USERNAME = $tokenName[1] }
+$env:HOMEDRIVE = [IO.Path]::GetPathRoot($profile).TrimEnd('\')
+$env:HOMEPATH = $profile.Substring($env:HOMEDRIVE.Length)
+# Confirm Shell known folders agree with the token profile before launching
+# either executable; the Classics host uses these APIs directly.
+$knownRoaming = [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData,[Environment+SpecialFolderOption]::DoNotVerify)
+$knownLocal = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData,[Environment+SpecialFolderOption]::DoNotVerify)
+if ($knownRoaming -ine $env:APPDATA -or $knownLocal -ine $env:LOCALAPPDATA) {
+    throw "Isolated token known folders disagree with registry-rooted profile: roaming='$knownRoaming'; local='$knownLocal'"
+}
+foreach ($dir in @($env:APPDATA,$env:LOCALAPPDATA,$env:TEMP)) {
+    [void][IO.Directory]::CreateDirectory($dir)
+    $full = [IO.Path]::GetFullPath($dir)
+    if (!$full.StartsWith($profile + '\',[StringComparison]::OrdinalIgnoreCase) -or ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Isolated profile folder is outside the token profile or is a reparse point'
+    }
+    $marker = Join-Path $dir ('as00-profile-write-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $stream = [IO.File]::Open($marker,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try { $stream.WriteByte(1) } finally { $stream.Dispose() }
+        if ((Get-Item -LiteralPath $marker).Length -ne 1) { throw 'Profile write fixture differs' }
+    } finally { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker } }
+}
+if ([Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData) -ine $env:APPDATA -or [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) -ine $env:LOCALAPPDATA) { throw 'Shell known folders did not resolve to writable token profile' }
+Write-Host "AS00_PROFILE_PASS SID=$($identity.User.Value) TEMP_REBOUND=$($inheritedTemp -ine $env:TEMP)"
+if ($ProfileOnly) { exit 0 }
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'
 $model = Join-Path $runtime 'model.gguf'
 if ($MissingRuntime) {

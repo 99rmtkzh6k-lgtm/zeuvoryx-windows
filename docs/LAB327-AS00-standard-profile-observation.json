@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-26",
+  "scope": "AS-00 CI fixture isolation correction; not a release",
+  "failed_run": 51945835102,
+  "job": 160606482214,
+  "head": "75cdf95b44cc14d4711fe54fa4fe202822ee2901",
+  "regression": {
+    "run": 51945835075,
+    "result": "success"
+  },
+  "artifact": {
+    "id": 17910998990,
+    "zip_sha256_locally_recomputed": "9917e058af4f1bee060df88c8c170ee9d0296efa03fbb6eea5959fcd0dcfbd8f"
+  },
+  "proved": {
+    "installer_compilation": "PASS",
+    "installer_bytes": 574146447,
+    "installer_sha256": "719fe1b8fd66f6ef07fddd8dcc8b1c577624960314652aeeeb0a54f1a0dc7b3f",
+    "actual_cancel": {
+      "result": "PASS_CANCEL_BEFORE_INSTALL",
+      "method": "native",
+      "button": "&No",
+      "exit_code": 2,
+      "root": false,
+      "registration": false,
+      "shortcut": false,
+      "remaining_child_processes": 0
+    },
+    "existing_install_refused": true,
+    "installed_payload_files": 489,
+    "installed_inventory_including_receipt": 490,
+    "shortcut": true,
+    "uninstall_registration": true,
+    "standard_user_token": true,
+    "installed_cli": true
+  },
+  "failure": {
+    "stage": "standard user benign scan fixture creation",
+    "error": "UnauthorizedAccessException writing inherited runner TEMP from actual standard-user account",
+    "observed_path": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\zeuvoryx-benign-*.txt",
+    "scan_executed": false
+  },
+  "correction": "Bind child profile to expected account SID and registered Windows profile, rebind inherited user environment only within the standard-user process, verify Shell known folders and actual writes, early standard-account fixture before downloads. No ACL relaxation or product changes.",
+  "remaining": "Windows proof pending; installed CLI scan, UI smoke, inference, cancel, uninstall and fallback not yet demonstrated for full lifecycle.",
+  "release_authorized": false
+}

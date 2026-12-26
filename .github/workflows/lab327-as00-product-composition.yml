@@ -45,6 +45,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & lab/as00_product/test_product_cancel.ps1 -SelfTest
           if ($LASTEXITCODE -ne 0) { throw 'Win32 cancellation fixture failed' }
+      - name: Prove actual standard-user profile and writable app data before downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/test_standard_profile.ps1
       - name: Confirm approved artifact origin and digest metadata
         shell: pwsh
         env:

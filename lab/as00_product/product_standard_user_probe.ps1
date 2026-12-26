@@ -9,25 +9,43 @@ $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if ($identity.IsSystem -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Probe is privileged' }
 if ($identity.User.Value -cne $ExpectedSid) { throw 'Standard user SID does not match the isolated account' }
 Write-Host "AS00_STANDARD_TOKEN_PASS SID=$($identity.User.Value)"
-# Start-Process -Credential -LoadUserProfile can inherit the runner's
-# environment. Resolve the loaded profile from the actual Windows token SID,
-# never from the inherited TEMP, APPDATA or USERPROFILE.
+# Resolve the loaded profile from the actual Windows token SID, then independently
+# compare the environment supplied at process creation. Never repair it in the probe.
 $profileKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' + $identity.User.Value
 $profileRaw = (Get-ItemProperty -LiteralPath $profileKey -Name ProfileImagePath).ProfileImagePath
 if ([string]::IsNullOrWhiteSpace($profileRaw)) { throw 'Token profile is not registered' }
 $profile = [IO.Path]::GetFullPath([Environment]::ExpandEnvironmentVariables($profileRaw)).TrimEnd('\')
 if (!(Test-Path -LiteralPath $profile -PathType Container)) { throw 'Token profile directory does not exist' }
 if ((Get-Item -LiteralPath $profile -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected reparse point at isolated profile root' }
-$inheritedTemp = $env:TEMP
-$env:USERPROFILE = $profile
-$env:APPDATA = Join-Path $profile 'AppData\Roaming'
-$env:LOCALAPPDATA = Join-Path $profile 'AppData\Local'
-$env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
-$env:TMP = $env:TEMP
-$tokenName = $identity.Name -split '\\',2
-if ($tokenName.Count -eq 2) { $env:USERDOMAIN = $tokenName[0]; $env:USERNAME = $tokenName[1] }
-$env:HOMEDRIVE = [IO.Path]::GetPathRoot($profile).TrimEnd('\')
-$env:HOMEPATH = $profile.Substring($env:HOMEDRIVE.Length)
+# Reject inherited administrator state rather than rewriting the child's environment.
+$expectedRoaming = Join-Path $profile 'AppData\Roaming'
+$expectedLocal = Join-Path $profile 'AppData\Local'
+$expectedTemp = Join-Path $expectedLocal 'Temp'
+if ($env:USERPROFILE -ine $profile -or $env:APPDATA -ine $expectedRoaming -or $env:LOCALAPPDATA -ine $expectedLocal) {
+    throw "Initial native environment disagrees with token profile: USERPROFILE='$env:USERPROFILE'; APPDATA='$env:APPDATA'; LOCALAPPDATA='$env:LOCALAPPDATA'"
+}
+# TEMP can be represented by an 8.3 path; use the Win32 long-path API, not string expansion.
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ZvxProfilePath {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, ExactSpelling=true)]
+    static extern uint GetLongPathNameW(string input, StringBuilder output, uint size);
+    public static string Resolve(string path) {
+        StringBuilder result = new StringBuilder(32768);
+        uint n = GetLongPathNameW(path,result,(uint)result.Capacity);
+        if (n == 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (n >= result.Capacity) throw new InvalidOperationException("Long path exceeds capacity");
+        return result.ToString();
+    }
+}
+'@
+if (!(Test-Path -LiteralPath $env:TEMP -PathType Container) -or !(Test-Path -LiteralPath $env:TMP -PathType Container)) { throw 'Native TEMP/TMP do not exist' }
+foreach ($tempPath in @($env:TEMP,$env:TMP)) {
+    if ([ZvxProfilePath]::Resolve($tempPath) -ine $expectedTemp) { throw "Native TEMP/TMP disagree with token profile: '$tempPath'" }
+}
 # Confirm Shell known folders agree with the token profile before launching
 # either executable; the Classics host uses these APIs directly.
 $knownRoaming = [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData,[Environment+SpecialFolderOption]::DoNotVerify)
@@ -35,7 +53,7 @@ $knownLocal = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApp
 if ($knownRoaming -ine $env:APPDATA -or $knownLocal -ine $env:LOCALAPPDATA) {
     throw "Isolated token known folders disagree with registry-rooted profile: roaming='$knownRoaming'; local='$knownLocal'"
 }
-foreach ($dir in @($env:APPDATA,$env:LOCALAPPDATA,$env:TEMP)) {
+foreach ($dir in @($env:APPDATA,$env:LOCALAPPDATA,$expectedTemp)) {
     [void][IO.Directory]::CreateDirectory($dir)
     $full = [IO.Path]::GetFullPath($dir)
     if (!$full.StartsWith($profile + '\',[StringComparison]::OrdinalIgnoreCase) -or ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -49,7 +67,7 @@ foreach ($dir in @($env:APPDATA,$env:LOCALAPPDATA,$env:TEMP)) {
     } finally { if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker } }
 }
 if ([Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData) -ine $env:APPDATA -or [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData) -ine $env:LOCALAPPDATA) { throw 'Shell known folders did not resolve to writable token profile' }
-Write-Host "AS00_PROFILE_PASS SID=$($identity.User.Value) TEMP_REBOUND=$($inheritedTemp -ine $env:TEMP)"
+Write-Host "AS00_PROFILE_PASS SID=$($identity.User.Value) NATIVE_ENVIRONMENT=PASS"
 if ($ProfileOnly) { exit 0 }
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'
 $model = Join-Path $runtime 'model.gguf'

@@ -91,23 +91,13 @@ try {
     if (!(Get-LocalGroupMember -Group $users.Name | Where-Object { $_.SID -eq $account.SID })) {
         Add-LocalGroupMember -Group $users.Name -Member $account
     }
-    $credential = [PSCredential]::new((".\" + $name),$secret)
-    $pwsh = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+    . (Join-Path $PSScriptRoot 'native_profile_launch.ps1')
     $scriptPath = Join-Path $probeRoot 'product_standard_user_probe.ps1'
     function Invoke-StandardProof([string]$Label, [bool]$Missing, [int]$Timeout, [string[]]$Markers) {
         $stdout = Join-Path $workPath ($Label + '.stdout.log')
-        $stderr = Join-Path $workPath ($Label + '.stderr.log')
-        $arguments = @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"'),'-ExpectedSid',$account.SID.Value)
-        if ($Missing) { $arguments += '-MissingRuntime' }
-        $p = Start-Process -FilePath $pwsh -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $probeRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-        if (!$p.WaitForExit($Timeout)) { throw "Standard user probe timed out: $Label" }
-        $p.WaitForExit()
-        $p.Refresh()
-        Get-Content -LiteralPath $stdout | Write-Host
-        Get-Content -LiteralPath $stderr | Write-Host
-        if ($p.ExitCode -ne 0) { throw "Standard user probe failed: $Label, $($p.ExitCode)" }
+        Invoke-NativeProfileProbe -User $name -Password $secret -Sid $account.SID.Value -Probe $scriptPath -Log $stdout -Timeout $Timeout -MissingRuntime:$Missing
         $observed = Get-Content -LiteralPath $stdout -Raw
-        foreach ($marker in (@("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value)") + $Markers)) {
+        foreach ($marker in (@("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS") + $Markers)) {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }

@@ -16,29 +16,14 @@ try {
     if (!(Get-LocalGroupMember -Group $users.Name | Where-Object { $_.SID -eq $account.SID })) {
         Add-LocalGroupMember -Group $users.Name -Member $account
     }
-    $credential = [PSCredential]::new((".\" + $name),$secret)
-    $legacyPS = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+    . (Join-Path $PSScriptRoot 'native_profile_launch.ps1')
     $out = Join-Path $env:RUNNER_TEMP ('as00-profile-' + [Guid]::NewGuid().ToString('N') + '.stdout.log')
-    $err = $out + '.stderr.log'
-    # Deliberately retain the parent environment, just as in the failed run.
-    $args = @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"'),'-ExpectedSid',$account.SID.Value,'-ProfileOnly')
-    $p = Start-Process -FilePath $legacyPS -ArgumentList $args -Credential $credential -LoadUserProfile -WorkingDirectory $dir -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
-    try {
-        if (!$p.WaitForExit(60000)) { throw 'Isolated standard profile fixture timed out' }
-        $p.WaitForExit()
-        $p.Refresh()
-        Get-Content -LiteralPath $out | Write-Host
-        Get-Content -LiteralPath $err | Write-Host
-        if ($p.ExitCode -ne 0) { throw "Profile fixture failed: $($p.ExitCode)" }
-        $observed = Get-Content -LiteralPath $out -Raw
-        foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value)")) {
-            if (!$observed.Contains($marker)) { throw "Missing token-bound profile marker: $marker" }
-        }
-        Write-Host 'AS00_STANDARD_PROFILE_FIXTURE_PASS'
-    } finally {
-        if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
-        $p.Dispose()
+    Invoke-NativeProfileProbe -User $name -Password $secret -Sid $account.SID.Value -Probe $scriptPath -Log $out -Timeout 60000 -ProfileOnly
+    $observed = Get-Content -LiteralPath $out -Raw
+    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS")) {
+        if (!$observed.Contains($marker)) { throw "Missing token-bound profile marker: $marker" }
     }
+    Write-Host 'AS00_STANDARD_PROFILE_FIXTURE_PASS'
 } finally {
     if ($null -ne $account) { Remove-LocalUser -SID $account.SID }
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }

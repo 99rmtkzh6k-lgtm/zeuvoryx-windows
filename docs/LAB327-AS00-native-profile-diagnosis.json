@@ -1,0 +1,14 @@
+{
+  "scope": "LAB CI harness only; no executable, image, runtime or installer payload changes",
+  "previous_run": 51949145952,
+  "previous_job": 160616890690,
+  "observed": [
+    "Actual non-admin account SID matched.",
+    "Shell ApplicationData and LocalApplicationData resolved to C:\\Users\\runneradmin despite process environment rebinding.",
+    "Early gate failed before downloads."
+  ],
+  "reference": "https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-createprocesswithlogonw",
+  "candidate": "CreateProcessWithLogonW LOGON_WITH_PROFILE, null environment block, same native launcher for fixture and lifecycle; no child environment mutation; SID, known folders and writes remain mandatory",
+  "validation": "PENDING_REAL_WINDOWS_CI",
+  "anti_cycle": "If native fixture fails, stop installer pipeline and diagnose with observed Win32 results; do not patch product or lower test requirements."
+}

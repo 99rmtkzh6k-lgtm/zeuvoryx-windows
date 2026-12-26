@@ -1,3 +1,4 @@
+param([switch]$MissingRuntime)
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -5,6 +6,13 @@ if ($identity.IsSystem -or $principal.IsInRole([Security.Principal.WindowsBuiltI
 Write-Host "AS00_STANDARD_TOKEN_PASS SID=$($identity.User.Value)"
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'
 $model = Join-Path $runtime 'model.gguf'
+if ($MissingRuntime) {
+    if (Test-Path -LiteralPath $runtime) { throw 'Expected runtime to be uninstalled' }
+    $env:ZEUS_AS00_MISSING_RUNTIME = '1'
+    Set-Location -LiteralPath $PSScriptRoot
+    & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledRuntimeAbsentAS00LAB$' '-test.timeout=35s'
+    exit $LASTEXITCODE
+}
 if (!(Test-Path -LiteralPath $model -PathType Leaf)) { throw 'Installed model missing' }
 try {
     $handle = [IO.File]::Open($model, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read)
@@ -23,6 +31,7 @@ try {
     Write-Host 'AS00_DIRECTORY_WRITE_DENIED'
 }
 $env:ZEUS_REAL_RUNTIME_DIR = $runtime
+$env:ZEUS_AS00_INSTALLED_PROOF = '1'
 Set-Location -LiteralPath $PSScriptRoot
-& (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusRealRuntimeBridgeLAB$' '-test.timeout=90s'
+& (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^Test(ZeusRealRuntimeBridgeLAB|ZeusInstalledRuntimeCancelAS00LAB)$' '-test.timeout=120s'
 exit $LASTEXITCODE

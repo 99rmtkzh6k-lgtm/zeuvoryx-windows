@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "ce43326977b127a05d61615c14d70caf8333f735",
+  "scope": "installed runtime only, ephemeral Windows CI, real standard local user",
+  "run": 51893987701,
+  "job": 160441714787,
+  "conclusion": "success",
+  "steps_passed": 13,
+  "verification": {
+    "installer_compilation": "PASS",
+    "installed_payload_hash_and_inventory": "PASS",
+    "standard_token": "PASS",
+    "model_write_denied": "PASS",
+    "runtime_directory_write_denied": "PASS",
+    "runtime_locked_files": 24,
+    "actual_response": "Olá, tudo bem! Estou aqui para te ajudar.",
+    "source": "unverified-local-generation",
+    "peak_working_set_bytes": 566046720,
+    "shutdown_ms": 60.0684,
+    "job_member_shutdown": "PASS",
+    "port_rebind": "PASS",
+    "uninstall": "PASS"
+  },
+  "artifact": {
+    "id": 17890572512,
+    "size_bytes": 8339,
+    "github_zip_digest": "sha256:a00a346b15923fa6fc0bb412ba8c5fb2b4a09ef2a4e52f97a2512019487d327e",
+    "bytes_independently_verified": false
+  },
+  "regression": {
+    "run": 51893987604,
+    "job": 160441714646,
+    "conclusion": "success",
+    "steps_passed": 16
+  },
+  "limitations": [
+    "No proof of the complete installed EXE or real UI cancellation.",
+    "No claim of all global orphan processes; measured native job/process closed.",
+    "No commercial signing or physical homologation."
+  ],
+  "acceptance": {
+    "AS00": "OPEN",
+    "AS01": "NOT_STARTED",
+    "release_authorized": false,
+    "main_head": "0bc833b65cc6d28b436465f77c89ff37bbd32a60"
+  }
+}

@@ -9,7 +9,7 @@ $installer = Join-Path $workPath 'out\ZEUVORYX-327-ZeusRuntime-AS00-LAB.exe'
 $root = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
 $runtime = Join-Path $root 'ZeusRuntime\b13689'
 $manifest = Get-Content -LiteralPath (Join-Path $workPath 'payload\package-manifest.json') -Raw | ConvertFrom-Json
-$proof = [ordered]@{scope='isolated Windows CI runtime-only installer'; status='STARTED'; package_sha256=(Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant(); package_bytes=(Get-Item -LiteralPath $installer).Length; standard_user=$false; uninstall=$false}
+$proof = [ordered]@{scope='isolated Windows CI runtime-only installer'; status='STARTED'; package_sha256=(Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant(); package_bytes=(Get-Item -LiteralPath $installer).Length; standard_user=$false; cancel_native=$false; uninstall=$false; fallback_after_uninstall=$false}
 function Save-Proof { $proof | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $Evidence -Encoding utf8 }
 function Invoke-Setup([string]$Exe, [string]$Log) {
     $p = Start-Process -FilePath $Exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="' + $Log + '"')) -Wait -PassThru
@@ -25,6 +25,11 @@ try {
     # The installer is an offline payload. No runtime download or execution happens in setup.
     Invoke-Setup $installer (Join-Path $workPath 'install.log')
     $proof.installed = $true
+    $version = (Get-Item -LiteralPath $installer).VersionInfo
+    $observedVersion = '{0}.{1}.{2}.{3}' -f $version.FileMajorPart,$version.FileMinorPart,$version.FileBuildPart,$version.FilePrivatePart
+    if ($observedVersion -ne '3.0.27.0' -or $version.CompanyName -ne 'Leonardo A Botelho') { throw 'Runtime installer version/company mismatch' }
+    $proof.runtime_installer_identity = [ordered]@{file_version=$observedVersion; company=$version.CompanyName}
+
     $installedManifest = Join-Path $runtime 'package-manifest.json'
     if ((Get-FileHash -LiteralPath $installedManifest).Hash -ne (Get-FileHash -LiteralPath (Join-Path $workPath 'payload\package-manifest.json')).Hash) { throw 'Installed receipt mismatch' }
     $expectedPaths = @('package-manifest.json')
@@ -53,22 +58,28 @@ try {
         Add-LocalGroupMember -Group $users.Name -Member $account
     }
     $credential = [PSCredential]::new((".\" + $name),$secret)
-    $stdout = Join-Path $workPath 'standard-user.stdout.log'
-    $stderr = Join-Path $workPath 'standard-user.stderr.log'
     $pwsh = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
     $scriptPath = Join-Path $probeRoot 'standard_user_probe.ps1'
-    $p = Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"')) -Credential $credential -LoadUserProfile -WorkingDirectory $probeRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-    if (!$p.WaitForExit(130000)) { throw 'Standard user probe timed out' }
-    $p.WaitForExit()
-    $p.Refresh()
-    Get-Content -LiteralPath $stdout | Write-Host
-    Get-Content -LiteralPath $stderr | Write-Host
-    if ($p.ExitCode -ne 0) { throw "Standard user probe failed: $($p.ExitCode)" }
-    $observed = Get-Content -LiteralPath $stdout -Raw
-    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)",'AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown')) {
-        if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
+    function Invoke-StandardProof([string]$Label, [bool]$Missing, [int]$Timeout, [string[]]$Markers) {
+        $stdout = Join-Path $workPath ($Label + '.stdout.log')
+        $stderr = Join-Path $workPath ($Label + '.stderr.log')
+        $arguments = @('-NoProfile','-NonInteractive','-File',('"' + $scriptPath + '"'))
+        if ($Missing) { $arguments += '-MissingRuntime' }
+        $p = Start-Process -FilePath $pwsh -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $probeRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        if (!$p.WaitForExit($Timeout)) { throw "Standard user probe timed out: $Label" }
+        $p.WaitForExit()
+        $p.Refresh()
+        Get-Content -LiteralPath $stdout | Write-Host
+        Get-Content -LiteralPath $stderr | Write-Host
+        if ($p.ExitCode -ne 0) { throw "Standard user probe failed: $Label, $($p.ExitCode)" }
+        $observed = Get-Content -LiteralPath $stdout -Raw
+        foreach ($marker in (@("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)") + $Markers)) {
+            if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
+        }
     }
+    Invoke-StandardProof 'standard-user' $false 160000 @('AS00_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB')
     $proof.standard_user = $true
+    $proof.cancel_native = $true
     $proof.standard_user_sid = $account.SID.Value
     $proof.owned_runtime_remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count
     if ($proof.owned_runtime_remaining -ne 0) { throw 'Runtime process remains after standard-user test' }
@@ -79,7 +90,12 @@ try {
     Invoke-Setup $uninstallers[0].FullName (Join-Path $workPath 'uninstall.log')
     if (Test-Path -LiteralPath $runtime) { throw 'Runtime directory survives uninstall' }
     $proof.uninstall = $true
-    $proof.status = 'PASS_RUNTIME_ONLY_INSTALL_STANDARD_USER_UNINSTALL'
+    Save-Proof
+    Invoke-StandardProof 'standard-user-after-uninstall' $true 60000 @('AS00_ABSENT_RUNTIME_PASS','--- PASS: TestZeusInstalledRuntimeAbsentAS00LAB')
+    $proof.fallback_after_uninstall = $true
+    $proof.owned_runtime_after_uninstall = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count
+    if ($proof.owned_runtime_after_uninstall -ne 0) { throw 'Runtime process observed after uninstall fallback' }
+    $proof.status = 'PASS_RUNTIME_ONLY_INSTALL_STANDARD_USER_CANCEL_UNINSTALL_FALLBACK'
     Save-Proof
 }
 catch {

@@ -46,7 +46,13 @@ def main():
         if got != expected:
             raise ValueError("extracted files differ from prior pinned inventory")
         worker = source / "ZeusSTT.exe"
-        subprocess.run(["go", "build", "-trimpath", "-o", str(worker), "./lab/as01b_stt_worker"], check=True, timeout=120)
+        if len(sys.argv) == 3:
+            supplied = pathlib.Path(sys.argv[2]).resolve(strict=True)
+            if supplied.name != "ZeusSTT.exe" or not supplied.is_file():
+                raise ValueError("invalid build worker")
+            shutil.copyfile(supplied, worker)
+        else:
+            subprocess.run(["go", "build", "-trimpath", "-o", str(worker), "./lab/as01b_stt_worker"], check=True, timeout=120)
         with worker.open("rb") as stream:
             worker_sha = hashlib.file_digest(stream, "sha256").hexdigest()
         expected["ZeusSTT.exe"] = {"bytes": worker.stat().st_size, "sha256": worker_sha}

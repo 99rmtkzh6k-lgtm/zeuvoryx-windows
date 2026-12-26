@@ -103,8 +103,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item "$env:RUNNER_TEMP/ClassicsRoom" dist/ClassicsRoom -Recurse
-          go build -trimpath -o dist/ZEUVORYX-3.0.27-LAB.exe .
+          go build -trimpath -o "$env:RUNNER_TEMP/ZeusSTT.exe" ./lab/as01b_stt_worker
+          if ($LASTEXITCODE -ne 0) { throw 'STT worker build failed' }
+          $workerDigest = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/ZeusSTT.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          go build -trimpath -ldflags "-X main.zeusSTTWorkerSHA=$workerDigest" -o dist/ZEUVORYX-3.0.27-LAB.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          python -c "import pathlib,sys; assert sys.argv[1].encode() in pathlib.Path('dist/ZEUVORYX-3.0.27-LAB.exe').read_bytes(), 'worker digest absent from executable'" $workerDigest
+          if ($LASTEXITCODE -ne 0) { throw 'STT build digest missing from EXE' }
           git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go' ':!setup309.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
       - name: Prove protected native STT worker and pinned model leases (LAB only)
@@ -116,7 +121,7 @@ jobs:
           python -B -m unittest lab.test_as01b_stage_protected -v
           if ($LASTEXITCODE -ne 0) { throw 'STT staging fixture failed' }
           try {
-            $stageOutput = @(python -B lab/as01b_stage_protected.py $root)
+            $stageOutput = @(python -B lab/as01b_stage_protected.py $root "$env:RUNNER_TEMP/ZeusSTT.exe")
             if ($LASTEXITCODE -ne 0) { throw 'STT pinned staging failed' }
             $stageOutput | Write-Host
             $workerReceipt = @($stageOutput | Where-Object { $_ -cmatch '^AS01B_STAGE_PINNED_FILES=48; WORKER_SHA256=[0-9a-f]{64}$' })
@@ -135,6 +140,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'STT root ACL seal failed' }
             go test -count=1 -v -timeout 180s -run '^TestZeusSTTProtectedLAB$' .
             if ($LASTEXITCODE -ne 0) { throw 'STT real protected worker proof failed' }
+            go test -count=1 -v -timeout 180s -run '^TestZeusAS01BProtectedWebViewLAB$' .
+            if ($LASTEXITCODE -ne 0) { throw 'STT real WebView bridge proof failed' }
           } finally {
             Remove-Item Env:ZEUS_STT_PROTECTED_LAB -ErrorAction SilentlyContinue
             Remove-Item Env:ZEUS_STT_WORKER_DIGEST_LAB -ErrorAction SilentlyContinue
@@ -165,6 +172,11 @@ jobs:
           path: |
             dist/ZEUVORYX-3.0.27-LAB.exe
             dist/ClassicsRoom/**
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZEUVORYX-327-STT-worker-LAB
+          path: ${{ runner.temp }}/ZeusSTT.exe
           if-no-files-found: error
       - name: Real Zeus native bridge inference and shutdown (LAB only)
         shell: pwsh

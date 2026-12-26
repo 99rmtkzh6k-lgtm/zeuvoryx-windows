@@ -1,0 +1,21 @@
+{
+  "status": "PASS_PROTECTED_LAB_STAGING_ONLY",
+  "source_commit": "7ff1a71f97577580aa1a3be5f6d9410a539e686d",
+  "run": 52011559804,
+  "job": 160814907526,
+  "workflow": "LAB 327 Zeus recovery gate",
+  "scope": [
+    "48 pinned Vosk files and 1 worker",
+    "unprotected ACL rejection",
+    "incorrect worker digest rejection",
+    "write/rename denial while lease held",
+    "PT EN ES silence through actual protected worker",
+    "cumulative regression and build"
+  ],
+  "pending": [
+    "product installer inclusion and license/redistribution review",
+    "product microphone UI native capture and audible output physical proof",
+    "positive Portuguese/Spanish speech"
+  ],
+  "release_authorized": false
+}

@@ -12,6 +12,7 @@ type zeusSecurityGate struct {
 	bridge *zeusBridge
 	active uint64
 	closed bool
+	cancelSTT func()
 }
 
 func newZeusSecurityGate(bridge *zeusBridge) *zeusSecurityGate {
@@ -28,6 +29,7 @@ func (g *zeusSecurityGate) Acquire() (func(), bool) {
 	}
 	g.active++
 	g.bridge.SetSecurityActive(true)
+	if g.cancelSTT!=nil {g.cancelSTT()}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -47,6 +49,7 @@ func (g *zeusSecurityGate) Seal() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.closed = true
+	if g.cancelSTT!=nil {g.cancelSTT()}
 	if g.bridge != nil {
 		g.bridge.SetSecurityActive(true)
 	}

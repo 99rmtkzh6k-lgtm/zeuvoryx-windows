@@ -462,3 +462,36 @@ test('native unavailable voice uses only matching local browser voice or text',a
  assert.equal(requests,1);assert.equal(spoken,0);assert.equal(played,0);
  assert.match(f.el('VoiceState').textContent,/indisponível/);
 });
+
+test('microphone needs explicit click and fills an editable draft, never submits',async()=>{
+ const f=profileFixture();await f.ready();let starts=0,polls=0;
+ f.win.zvxAssistantSTTStart=async(id,lang,consent)=>{starts++;assert.equal(lang,'pt');assert.equal(consent,true);return true};
+ f.win.zvxAssistantSTTPoll=async()=>{polls++;return {status:'ready',text:'Bom dia Zeus'}};
+ f.win.zvxAssistantSTTCancel=async()=>true;
+ await f.el('Mic').onclick();assert.equal(starts,0);
+ f.el('Yes').onclick();assert.equal(starts,0);
+ await f.el('Mic').onclick();assert.equal(starts,1);assert.equal(polls,1);
+ assert.equal(f.el('Question').value,'Bom dia Zeus');assert.equal(f.el('Answer').textContent,'');
+ assert.match(f.el('MicState').textContent,/Revise/);
+});
+test('cancel and profile change discard late native STT results',async()=>{
+ for(const action of ['MicCancel','Change','Toggle']){
+  const f=profileFixture();await f.ready();f.el('Yes').onclick();let complete,cancels=0;
+  f.win.zvxAssistantSTTStart=async()=>true;
+  f.win.zvxAssistantSTTPoll=()=>new Promise(r=>{complete=r});
+  f.win.zvxAssistantSTTCancel=async()=>{cancels++;return true};
+  const request=f.el('Mic').onclick();await f.ready();
+  f.el(action).onclick();complete({status:'ready',text:'late private speech'});await request;
+  assert.equal(cancels,1);assert.equal(f.el('Question').value,'');
+  assert.equal(f.el('MicCancel').hidden,true);
+ }
+});
+test('unavailable and silence retain the typed draft without automatic submission',async()=>{
+ for(const status of ['unavailable','silence']){
+  const f=profileFixture();await f.ready();f.el('Yes').onclick();
+  f.win.zvxAssistantSTTStart=async()=>true;f.win.zvxAssistantSTTPoll=async()=>({status});
+  f.win.zvxAssistantSTTCancel=async()=>true;f.el('Question').value='texto existente';
+  await f.el('Mic').onclick();assert.equal(f.el('Question').value,'texto existente');assert.equal(f.el('Answer').textContent,'');
+  assert.match(f.el('MicState').textContent,/fala identificada|indisponível/);
+ }
+});

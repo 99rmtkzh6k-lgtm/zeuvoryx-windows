@@ -120,7 +120,7 @@ func TestZeusAS01AMissingWebViewLAB(t *testing.T){
  if s:=b.Status();s.Async.Busy||!s.Closed||s.RuntimeAvailable{t.Fatal("missing-runtime bridge not closed")}
 }
 
-func as01WebView(t *testing.T,b *zeusBridge,written func()bool,script string){
+func as01WebView(t *testing.T,b *zeusBridge,written func()bool,script string,extras ...func(func(string,any)bool)error){
  t.Helper()
  runtime.LockOSThread();defer runtime.UnlockOSThread()
  core,err:=os.ReadFile("assistant_lab/core.cjs");if err!=nil{t.Fatal(err)}
@@ -133,6 +133,7 @@ func as01WebView(t *testing.T,b *zeusBridge,written func()bool,script string){
  if w==nil{t.Fatal("WebView2 initialization failed")}
  defer w.Destroy()
  if err:=registerZeusCoreBindings(func(n string,f any)bool{return w.Bind(n,f)==nil},b);err!=nil{t.Fatal(err)}
+ for _,extra:=range extras{if err:=extra(func(n string,f any)bool{return w.Bind(n,f)==nil});err!=nil{t.Fatal(err)}}
  if err:=w.Bind("zvxAssistantProfileLoad",func()map[string]any{return map[string]any{"name":"LAB","voice":false,"reminders":true}});err!=nil{t.Fatal(err)}
  if err:=w.Bind("zLABWritten",written);err!=nil{t.Fatal(err)}
  if err:=w.Bind("zLABLog",func(s string)bool{t.Log(s);return true});err!=nil{t.Fatal(err)}

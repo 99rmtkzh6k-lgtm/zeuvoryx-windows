@@ -101,6 +101,9 @@ func runDesktop(s *State, _ bool) {
     zeusMemory := &zeusLazyMemory{}
     zeus, probeZeusRuntime := newZeusDesktopBridge(nativeCtx, zeusMemory)
     zeusSecurity := newZeusSecurityGate(zeus)
+    companionSTT := newZeusDesktopSTTService(nativeCtx,func()bool{status:=zeus.Status();return !status.Closed&&!status.SecurityActive})
+    zeusSecurity.cancelSTT=companionSTT.cancelActive
+    defer companionSTT.close()
     zeusDone := make(chan struct{})
     go func() {
         defer close(zeusDone)
@@ -157,6 +160,7 @@ func runDesktop(s *State, _ bool) {
 		return true
 	}
     if err := registerZeusCoreBindings(bind, zeus); err != nil { return }
+    if err := registerZeusSTTBindings(bind, companionSTT); err != nil { return }
     // Diagnostics is opt-in; recording stays in memory and never uses a network connection.
     var diag diagRecorder
     collectDiag := func() diagSample {

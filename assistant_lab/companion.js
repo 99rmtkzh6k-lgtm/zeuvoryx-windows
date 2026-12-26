@@ -231,6 +231,11 @@ async function queryAudio(win,timeoutMs=9000,language='pt'){
  finally{clearTimeout(timer)}
 }
 
+const STT_COPY={
+ pt:{start:'Usar microfone (até 6 s)',stop:'Cancelar microfone',wait:'Microfone solicitado. Aguarde a captura e o reconhecimento local.',ready:'Texto reconhecido. Revise antes de perguntar.',silence:'Nenhuma fala identificada. Tente novamente ou digite.',unavailable:'Microfone ou reconhecimento local indisponível. Continue pelo texto.',cancelled:'Microfone cancelado.',confirm:'Confirme seu perfil antes de usar o microfone.'},
+ en:{start:'Use microphone (up to 6 s)',stop:'Cancel microphone',wait:'Microphone requested. Wait for local capture and recognition.',ready:'Speech recognized. Review before submitting.',silence:'No speech recognized. Try again or type.',unavailable:'Microphone or local recognition unavailable. Continue by typing.',cancelled:'Microphone cancelled.',confirm:'Confirm your profile before using the microphone.'},
+ es:{start:'Usar micrófono (hasta 6 s)',stop:'Cancelar micrófono',wait:'Micrófono solicitado. Espera la captura y el reconocimiento local.',ready:'Texto reconocido. Revísalo antes de preguntar.',silence:'No se reconoció voz. Intenta otra vez o escribe.',unavailable:'Micrófono o reconocimiento local no disponible. Continúa por texto.',cancelled:'Micrófono cancelado.',confirm:'Confirma tu perfil antes de usar el micrófono.'}
+};
 function install(doc,win,core,articles){
  if(!core||doc.getElementById('zCompanion'))return null;
  const header=doc.querySelector('main header');if(!header)return null;
@@ -261,12 +266,52 @@ function install(doc,win,core,articles){
  const form=E('form','zCompanionForm'),q=E('input','zCompanionQuestion');q.type='search';q.maxLength=1000;q.autocomplete='off';
  const qLabel=E('label','zCompanionQuestionLabel');qLabel.htmlFor=q.id;
  const ask=B('zCompanionAsk');ask.type='submit';const guide=B('zCompanionGuide'),answer=E('p','zCompanionAnswer');answer.setAttribute('role','status');answer.style.whiteSpace='pre-wrap';
+ const mic=B('zCompanionMic'),micCancel=B('zCompanionMicCancel'),micState=E('p','zCompanionMicState');micCancel.hidden=true;micState.setAttribute('role','status');
  const creationStatus=E('p','zCompanionCreationStatus');creationStatus.setAttribute('role','status');const creationCancel=B('zCompanionCreationCancel');creationCancel.hidden=true;
  const creationHint=E('p','zCompanionCreationHint');
  const source=E('p','zCompanionSource'),eventTitle=E('h3','zCompanionEventTitle'),events=E('ul','zCompanionEvents');
  let prof=core.profile({}),confirmed=false,persisted=false,busy=false,chatBusy=false,conversationEpoch=0,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='',activeCreation=null,creationLanguage='';
  let nativeAudio=null,nativePending=false,queuedVoice='',voiceLanguage=lang();
- const voiceEnabled=()=>confirmed&&v.checked&&!details.hidden&&!doc.hidden;
+ let micID=0,micActive=null;
+ const micCopy=()=>STT_COPY[lang()]||STT_COPY.pt;
+ const voiceEnabled=()=>confirmed&&v.checked&&!details.hidden&&!doc.hidden&&!micActive;
+ function stopMic(show=true){
+  const current=micActive;if(!current)return;
+  micActive=null;clearTimeout(current.timer);micCancel.hidden=true;mic.disabled=false;
+  try{Promise.resolve(win.zvxAssistantSTTCancel(current.id)).catch(()=>{})}catch{}
+  if(show)micState.textContent=micCopy().cancelled;
+ }
+ async function startMic(){
+  if(micActive||busy||chatBusy||details.hidden||doc.hidden)return;
+  const t=micCopy();
+  if(!confirmed){micState.textContent=t.confirm;return}
+  if(typeof win.zvxAssistantSTTStart!=='function'||typeof win.zvxAssistantSTTPoll!=='function'||typeof win.zvxAssistantSTTCancel!=='function'){micState.textContent=t.unavailable;return}
+  stopVoice();
+  const current={id:++micID,language:lang(),epoch:conversationEpoch,draft:q.value};
+  micActive=current;mic.disabled=true;micCancel.hidden=false;micState.textContent=t.wait;
+  const valid=()=>micActive===current&&current.language===lang()&&current.epoch===conversationEpoch&&!details.hidden&&!doc.hidden&&confirmed;
+  const deadline=Date.now()+47000;
+  // A separate deadline works even if a renderer binding never resolves.
+  const timer=current.timer=setTimeout(()=>{if(micActive===current){stopMic(false);micState.textContent=micCopy().unavailable}},47000);
+  try{
+   const accepted=await win.zvxAssistantSTTStart(current.id,current.language,true);
+   if(!valid()){if(accepted){try{Promise.resolve(win.zvxAssistantSTTCancel(current.id)).catch(()=>{})}catch{}}return}
+   if(accepted!==true){micState.textContent=t.unavailable;return}
+   while(valid()&&Date.now()<deadline){
+    const reply=await win.zvxAssistantSTTPoll(current.id);
+    if(!valid())return;
+    if(reply?.status==='pending'){await new Promise(resolve=>setTimeout(resolve,200));continue}
+    if(reply?.status==='ready'&&typeof reply.text==='string'&&reply.text.trim()&&reply.text.length<=8192&&q.value===current.draft){
+     q.value=Array.from(reply.text.trim()).slice(0,1000).join('');micState.textContent=t.ready;
+    }else if(reply?.status==='silence'){micState.textContent=t.silence}
+    else if(reply?.status==='cancelled'){micState.textContent=t.cancelled}
+    else{micState.textContent=t.unavailable}
+    return;
+   }
+   if(valid()){stopMic(false);micState.textContent=t.unavailable}
+  }catch{if(valid()){stopMic(false);micState.textContent=t.unavailable}}
+  finally{clearTimeout(timer);if(micActive===current){micActive=null;micCancel.hidden=true;mic.disabled=false}}
+ }
  const voiceVolume=()=>Math.max(0,Math.min(1,Number(volume.value)/100||0));
  function voice(text){
   if(!voiceEnabled()||!text||voiceVolume()===0)return;
@@ -309,10 +354,10 @@ function install(doc,win,core,articles){
  }
  function stopVoice(){const prior=speakTicket++;queuedVoice='';nativePending=false;if(typeof win.zvxAssistantVoiceCancel==='function'&&prior>0){try{Promise.resolve(win.zvxAssistantVoiceCancel(prior)).catch(()=>{})}catch{}}if(nativeAudio){const a=nativeAudio;nativeAudio=null;a.onended=null;a.onerror=null;a.onplaying=null;try{a.pause();a.removeAttribute?.('src');a.load?.()}catch{}}if(ownUtterance){ownUtterance=null;try{win.speechSynthesis.cancel()}catch{}}face.classList.remove('speaking')}
  // Reset interactive identity state without cancelling or changing the scanner itself.
- function resetConversation(){if(activeCreation){activeCreation.cancel();activeCreation=null}creationStatus.textContent='';creationCancel.hidden=true;conversationEpoch++;chatBusy=false;lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
+ function resetConversation(){stopMic(false);micState.textContent='';if(activeCreation){activeCreation.cancel();activeCreation=null}creationStatus.textContent='';creationCancel.hidden=true;conversationEpoch++;chatBusy=false;lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
  function paintWelcome(say=false){const w=core.welcome(prof,lang(),new Date(),confirmed);greeting.textContent=w.text;identity.hidden=!!prof.name;confirm.hidden=!prof.name||confirmed;forget.hidden=!prof.name;change.hidden=!prof.name;save.hidden=!persisted||!confirmed||prof.name!==storedName;if(say)voice(w.text)}
- function translate(){if(voiceLanguage!==lang()){stopVoice();voiceLanguage=lang()}const t=tr();volumeText.textContent=({pt:'Volume',en:'Volume',es:'Volumen'})[lang()]||'Volume';const cc=CREATIVE_COPY[lang()]||CREATIVE_COPY.pt;if(activeCreation&&creationLanguage!==lang()){activeCreation.cancel();creationStatus.textContent=cc.cancelled}creationHint.textContent=cc.hint;creationCancel.textContent=cc.stop;title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
- function open(){details.hidden=!details.hidden;if(details.hidden)stopVoice();translate()}
+ function translate(){if(voiceLanguage!==lang()){stopMic(false);micState.textContent='';stopVoice();voiceLanguage=lang()}const t=tr();mic.textContent=micCopy().start;micCancel.textContent=micCopy().stop;volumeText.textContent=({pt:'Volume',en:'Volume',es:'Volumen'})[lang()]||'Volume';const cc=CREATIVE_COPY[lang()]||CREATIVE_COPY.pt;if(activeCreation&&creationLanguage!==lang()){activeCreation.cancel();creationStatus.textContent=cc.cancelled}creationHint.textContent=cc.hint;creationCancel.textContent=cc.stop;title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
+ function open(){details.hidden=!details.hidden;if(details.hidden){stopMic();stopVoice()}translate()}
  async function persist(){if(busy)return;busy=true;try{const saved=await win.zvxAssistantProfileSave({name:prof.name,voice:v.checked,reminders:prof.reminders});prof=core.profile(saved);persisted=true;storedName=prof.name;pState.textContent=tr().saved}catch{pState.textContent=tr().unsaved}finally{busy=false;paintWelcome()}}
  async function enter(){if(busy)return;const p=core.profile({name:name.value,voice:v.checked,reminders:true});if(!p.name){pState.textContent=tr().bad;return}resetConversation();prof=p;confirmed=true;name.value='';pState.textContent='';if(remember.checked)await persist();paintWelcome(true)}
  function renderEvents(){events.replaceChildren(...history.map(e=>E('li',null,e.text)))}
@@ -328,7 +373,7 @@ function install(doc,win,core,articles){
  win.zvxAssistantObserve=observe;
  top.append(face,title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
  const settings=row();settings.append(vLabel,volumeLabel,save,change,forget);
- const qr=row();qr.append(q,ask,guide);form.append(qLabel,qr,creationHint,creationStatus,creationCancel);
+ const qr=row();qr.append(q,ask,guide,mic,micCancel);form.append(qLabel,qr,micState,creationHint,creationStatus,creationCancel);
  details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);
  card.append(top,greeting,scanStatus,details);header.after(card);
  toggle.onclick=open;use.onclick=enter;name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});
@@ -337,10 +382,10 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else if(confirmed)voice(greeting.textContent)};
  volume.oninput=()=>{if(voiceVolume()===0){stopVoice();return}if(nativeAudio)nativeAudio.volume=voiceVolume();if(ownUtterance)ownUtterance.volume=voiceVolume()};
- doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden)stopVoice()});win.addEventListener?.('pagehide',stopVoice);win.addEventListener?.('blur',stopVoice);
+ mic.onclick=startMic;micCancel.onclick=()=>stopMic();doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){stopMic();stopVoice()}});win.addEventListener?.('pagehide',()=>{stopMic();stopVoice()});win.addEventListener?.('blur',()=>{stopMic();stopVoice()});
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
  creationCancel.onclick=()=>{if(activeCreation){activeCreation.userCancelled=true;activeCreation.cancel();creationStatus.textContent=(CREATIVE_COPY[lang()]||CREATIVE_COPY.pt).cancelled}};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;stopMic();const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;
  if(!fact&&creativeRequest(question,lang())){
   const language=lang(),cc=CREATIVE_COPY[language],c=creativeControl(win);activeCreation=c;creationLanguage=language;creationStatus.textContent=cc.wait;creationCancel.hidden=false;
   try{a=await queryLocalCreation(win,question,language,c);if(epoch!==conversationEpoch||language!==lang())return;

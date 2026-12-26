@@ -9,6 +9,7 @@
 - Causa comprovada no run 51939592324: 42 espaços ASCII à direita de CompanyName; versão correta. Correção estrita de preenchimento com 19 casos adversariais antes do build; confirmação Windows pendente.
 
 - Run 51940410481 SUCCESS 15/15; identidade e política 19/19, cancelamento nativo do runtime instalado e fallback pós-uninstall aprovados. Run 51940410455 SUCCESS 17/17 e 78/78 JS. AS-00 ainda aberta: instalador integral e prova UI instalada pendentes.
+- AS-00: prova de composição offline integral em CI (EXE, Classics, assinaturas locais e runtime); identidade PE observada separadamente, sem instalação ou publicação. Resultado Windows pendente.
 
 ## Histórico preservado
 

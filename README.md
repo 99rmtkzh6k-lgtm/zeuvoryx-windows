@@ -10,6 +10,7 @@ Criado e idealizado por Leonardo Alexandre Botelho. O scanner complementa o Micr
 - [Gate de identidade/cancelamento](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51938880681): falha de identidade, cenários posteriores ainda não executados; diagnóstico da versão binária e empresa em curso. [Regressão integrada verde](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51938880732).
 - [Diagnóstico concluído](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51939592324): versão 3.0.27.0 correta, fabricante correto com 42 espaços ASCII finais; correção do gate e testes adversariais aguardam prova Windows.
 - [Ciclo runtime aprovado](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51940410481): 15/15, identidade 19/19 fixtures, cancelamento nativo após processo pronto, fallback pós-desinstalação. [Regressão integrada 17/17](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51940410455). Instalação integral do produto ainda pendente.
+- AS-00: prova de composição offline integral em CI (EXE, Classics, assinaturas locais e runtime); identidade PE observada separadamente, sem instalação ou publicação. Resultado Windows pendente.
 - [Cronograma de autossuporte](docs/LAB327-ESTUDO-ROBO-AUTOSSUPORTE.md). AS-01 não iniciada; MAIN e patrimônio histórico preservados.
 
 ---

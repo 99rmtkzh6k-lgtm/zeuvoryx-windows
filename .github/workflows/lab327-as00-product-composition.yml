@@ -1,0 +1,103 @@
+name: LAB327 AS-00 integrated composition proof
+on:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths:
+      - 'lab/as00_product/**'
+      - '.github/workflows/lab327-as00-product-composition.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  composition:
+    if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Composition adversarial fixtures before acquiring large files
+        shell: pwsh
+        run: |
+          python -m unittest lab.as00_product.test_compose -v
+          if ($LASTEXITCODE -ne 0) { throw 'Composition fixtures failed' }
+      - name: Confirm approved artifact origin and digest metadata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/51940410455" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne 'd5a5eefab2557d5cf9a5abadf092fe78835dd995') { throw 'Approved source run mismatch' }
+          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17909775206" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne 51940410455 -or $artifact.name -cne 'ZEUVORYX-327-integrated-preflight-LAB' -or $artifact.digest -cne 'sha256:50b6fc61088592e30220d330bbabb6552635d525f7130e4090dbc4bc11c60300') { throw 'Approved artifact metadata mismatch' }
+          $artifact | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-artifact-origin.json"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZEUVORYX-327-integrated-preflight-LAB
+          run-id: 51940410455
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/product-source
+      - name: Observe actual main EXE identity before runtime acquisition
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item -LiteralPath "$env:RUNNER_TEMP/product-source/ZEUVORYX-3.0.27-LAB.exe"
+          $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe.FullName)
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class ProductIconProbe {
+            [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
+            public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);
+          }
+          '@
+          $icons = [ProductIconProbe]::ExtractIconEx($exe.FullName, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+          if ($icons -eq [uint32]::MaxValue) { throw 'Icon observation API error' }
+          $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
+          $identity = ($version -ceq '3.0.27.0') -and (([string]$v.CompanyName).TrimEnd([char]32) -ceq 'Leonardo A Botelho')
+          [ordered]@{
+            scope = 'observation only; no identity or installer approval'
+            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
+            bytes = $exe.Length
+            file_version = $version
+            company = $v.CompanyName
+            product_version = $v.ProductVersion
+            product_name = $v.ProductName
+            icon_count = $icons
+            version_company_matches = $identity
+            original_icon_parity_proven = $false
+            updater_version_source = (Select-String -Path updater/check.go -Pattern 'const Current =').Line
+            release_authorized = $false
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-exe-identity-observation.json"
+          Get-Content "$env:RUNNER_TEMP/product-exe-identity-observation.json"
+      - name: Acquire pinned runtime and assemble offline payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'product-runtime-stage'
+          $rt = Join-Path $env:RUNNER_TEMP 'product-runtime'
+          $work = Join-Path $env:RUNNER_TEMP 'product-composition'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          python -B lab/prepare_zeus_runtime_inference.py $stage
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned acquisition failed' }
+          python -B lab/as00/package_runtime.py $stage $rt
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime manifest verification failed' }
+          python -B -m lab.as00_product.compose "$env:RUNNER_TEMP/product-source" "$rt/payload" $work
+          if ($LASTEXITCODE -ne 0) { throw 'Combined payload verification failed' }
+      - name: Retain observations and composition receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS00-product-composition-evidence
+          path: |
+            ${{ runner.temp }}/product-artifact-origin.json
+            ${{ runner.temp }}/product-exe-identity-observation.json
+            ${{ runner.temp }}/product-runtime/payload/package-manifest.json
+            ${{ runner.temp }}/product-composition/product-composition.json
+          if-no-files-found: warn

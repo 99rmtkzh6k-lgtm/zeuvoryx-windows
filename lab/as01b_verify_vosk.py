@@ -60,7 +60,7 @@ def inspect(path,kind):
                 continue
             parts=pathlib.PurePosixPath(name).parts
             norm=name.casefold()
-            if not parts or name.startswith("/") or any(p in (".","..") or not re.fullmatch(r"[A-Za-z0-9_. -]+",p) or p.endswith((".", " ")) or p.split(".")[0].upper() in {"CON","PRN","AUX","NUL",*[f"COM{i}" for i in range(1,10)],*[f"LPT{i}" for i in range(1,10)]} for p in parts) or norm in names:
+            if not parts or name.startswith("/") or any(p in (".","..") or (not re.fullmatch(r"[A-Za-z0-9_. -]+",p) and not (kind=="engine" and p=="libstdc++-6.dll")) or p.endswith((".", " ")) or p.split(".")[0].upper() in {"CON","PRN","AUX","NUL",*[f"COM{i}" for i in range(1,10)],*[f"LPT{i}" for i in range(1,10)]} for p in parts) or norm in names:
                 raise ValueError("unsafe or duplicate archive path in "+kind+": "+repr(name[:240]))
             names.add(norm)
             if stat.S_IFMT(entry.external_attr>>16) not in (0,stat.S_IFREG,stat.S_IFDIR):

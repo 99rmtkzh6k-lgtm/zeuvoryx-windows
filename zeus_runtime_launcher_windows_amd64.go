@@ -25,6 +25,7 @@ type zeusLaunchedRuntime struct {
 	job      *zeusRuntimeJob
 	mu       sync.Mutex
 	process  syscall.Handle
+	lease    *zeusRuntimeLease
 	closed   bool
 	closeErr error
 }
@@ -86,6 +87,7 @@ func (p *zeusLaunchedRuntime) Close() error {
 	if err := syscall.CloseHandle(p.process); err != nil {
 		p.closeErr = errors.Join(p.closeErr, err)
 	}
+	if p.lease!=nil{p.closeErr=errors.Join(p.closeErr,p.lease.Close());p.lease=nil}
 	return p.closeErr
 }
 
@@ -100,10 +102,7 @@ func zeusFreeLoopbackPort() (uint16, error) {
 
 // DLLs from the verified b13689 inventory, including every
 // CPU-specific ggml variant the loader may select.
-// Revalidation immediately before launch narrows the TOCTOU
-// window; it does not eliminate it, since files are closed
-// before process creation. Full guarantee requires holding
-// locked handles through launch, tracked as a known limit.
+// The runtime lease verifies and holds every approved file until shutdown.
 var zeusRuntimeDLLs = []struct{ name, sha256 string }{
 	{"llama-server-impl.dll", "f3894e6f720062c487e3f3fef5013d8c5bea6b95c1b5b3a76f9e58e70e6ca771"},
 	{"llama-common.dll", "0a310a65602e404e04a2f09d2f83da598f5f63842e45b7e95fc1ee8379c56ee2"},
@@ -129,7 +128,8 @@ var zeusRuntimeDLLs = []struct{ name, sha256 string }{
 	{"ggml-cpu-zen4.dll", "7c605175fc24e5b4fa847c4f79360b2e9402abbe5926c27e9d385e69ae22336f"},
 }
 
-func zeusLaunchRuntime(ctx context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
+func zeusLaunchRuntime(ctx context.Context, selection zeuscore.RuntimeSelection, token string, lease *zeusRuntimeLease) (zeuscore.RuntimeProcess, error) {
+	if lease==nil{return nil,zeuscore.ErrRuntimePolicy}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -137,11 +137,8 @@ func zeusLaunchRuntime(ctx context.Context, selection zeuscore.RuntimeSelection,
 	if filepath.Base(selection.EnginePath) != "llama-server.exe" {
 		return nil, zeuscore.ErrRuntimePolicy
 	}
-	for _, dll := range zeusRuntimeDLLs {
-		if err := zeuscore.VerifyRuntimeFile(ctx, filepath.Join(dir, dll.name), dll.sha256, 256*1024*1024); err != nil {
-			return nil, err
-		}
-	}
+	env,err:=zeusRuntimeEnvironment()
+	if err!=nil{return nil,err}
 	port, err := zeusFreeLoopbackPort()
 	if err != nil {
 		return nil, err
@@ -162,32 +159,26 @@ func zeusLaunchRuntime(ctx context.Context, selection zeuscore.RuntimeSelection,
 	if err != nil {
 		return nil, err
 	}
-	process, err := startZeusSuspended(ctx, job, selection.EnginePath, commandLine, dir)
+	process, err := startZeusSuspendedWithEnv(ctx, job, selection.EnginePath, commandLine, dir, env)
 	if err != nil {
 		job.Close()
 		return nil, err
 	}
-	return &zeusLaunchedRuntime{endpoint: endpoint, job: job, process: process}, nil
+	return &zeusLaunchedRuntime{endpoint: endpoint, job: job, process: process, lease:lease}, nil
 }
 
-// zeusRuntimeLauncher binds the trusted manifest so engine and model
-// hashes are revalidated immediately before launch, not only in preflight.
-// This narrows the TOCTOU window; it does not eliminate it.
+// zeusRuntimeLauncher binds a pinned manifest and transfers its locked
+// file/directory lease to the actual child process. No unverified file is
+// executed or loaded from the candidate directory.
 func zeusRuntimeLauncher(manifest zeuscore.RuntimeManifest) zeuscore.RuntimeLaunch {
-	return func(ctx context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
-		model, ok := manifest.Models[selection.Model]
-		if !ok || manifest.Engine.Path != selection.EnginePath || model.Path != selection.ModelPath {
-			return nil, zeuscore.ErrRuntimePolicy
-		}
-		if model.SHA256 != zeusBalancedModelSHA256 {
-			return nil, zeuscore.ErrRuntimePolicy
-		}
-		if err := zeuscore.VerifyRuntimeFile(ctx, selection.EnginePath, manifest.Engine.SHA256, 256*1024*1024); err != nil {
-			return nil, err
-		}
-		if err := zeuscore.VerifyRuntimeFile(ctx, selection.ModelPath, model.SHA256, 2*1024*1024*1024); err != nil {
-			return nil, err
-		}
-		return zeusLaunchRuntime(ctx, selection, token)
-	}
+ return zeusRuntimeLauncherAt(manifest,"")
+}
+func zeusRuntimeLauncherAt(manifest zeuscore.RuntimeManifest,protectedBase string)zeuscore.RuntimeLaunch{
+ return func(ctx context.Context, selection zeuscore.RuntimeSelection, token string)(zeuscore.RuntimeProcess,error){
+  lease,err:=zeusAcquireRuntimeLease(ctx,selection,manifest,protectedBase)
+  if err!=nil{return nil,err}
+  process,err:=zeusLaunchRuntime(ctx,selection,token,lease)
+  if err!=nil{return nil,errors.Join(err,lease.Close())}
+  return process,nil
+ }
 }

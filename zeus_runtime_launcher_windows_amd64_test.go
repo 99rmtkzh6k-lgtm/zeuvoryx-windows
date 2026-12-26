@@ -209,18 +209,30 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 			model: {Path: filepath.Join(dir, "model.gguf"), SHA256: candidate.Balanced.SHA256, License: candidate.Balanced.License},
 		},
 	}
-	// Only the candidate directory and Windows system directories may supply DLLs in this LAB run.
-	systemRoot := os.Getenv("SystemRoot")
-	if !filepath.IsAbs(systemRoot) {
-		t.Fatal("missing Windows SystemRoot")
+	// Deliberately poison the parent environment; the launcher must ignore it.
+	base,err:=zeusProgramFiles()
+	if err!=nil{t.Fatal(err)}
+	installed:=zeusRuntimeManifestAt(base)
+	if installed.Engine.Path!=manifest.Engine.Path||installed.Models[model].Path!=manifest.Models[model].Path{
+		t.Fatal("LAB must exercise the fixed Program Files layout")
 	}
-	t.Setenv("PATH", filepath.Join(systemRoot, "System32")+";"+systemRoot)
+	t.Setenv("PATH","untrusted-parent-path")
+	t.Setenv("LLAMA_TEST_INHERITED","not-allowed")
+	t.Setenv("GGML_TEST_INHERITED","not-allowed")
 	resources := zeuscore.Resources{Known: true, Total: 8 * zeuscore.GiB, Available: 4 * zeuscore.GiB}
 	if zeuscore.Select(resources).Model != model {
 		t.Fatal("balanced profile did not select Qwen 0.5B")
 	}
 	// Same production launch function; wrapper only captures OS evidence.
-	launch := zeusRuntimeLauncher(manifest)
+	// Exercise the actual desktop factory's fail-closed provisioning check.
+	product,probe:=newZeusDesktopBridge(context.Background(),nil)
+	defer product.Close()
+	product.UpdateResources(resources)
+	if product.Status().RuntimeAvailable{t.Fatal("runtime advertised before provisioning proof")}
+	if err:=probe();err!=nil{t.Fatalf("desktop provisioning: %v",err)}
+	if !product.Status().RuntimeAvailable{t.Fatal("protected installation rejected by desktop factory")}
+	t.Log("desktop_provisioning=PASS")
+	launch := zeusRuntimeLauncherAt(manifest,base)
 	var observed *zeusLABObservedProcess
 	bridge := newZeusBridgeWithRuntime(context.Background(), manifest, func(ctx context.Context, selection zeuscore.RuntimeSelection, token string) (zeuscore.RuntimeProcess, error) {
 		p, err := launch(ctx, selection, token)
@@ -234,6 +246,10 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 			}
 			return nil, errors.New("launcher did not return the real Windows process")
 		}
+		if real.lease==nil||len(real.lease.files)!=len(zeusRuntimeDLLs)+2{
+			return nil,errors.Join(errors.New("runtime missing locked file inventory"),real.Close())
+		}
+		t.Logf("runtime_locked_files=%d",len(real.lease.files))
 		id, _, pidErr := zeusGetPID.Call(uintptr(real.process))
 		if id == 0 {
 			return nil, errors.Join(fmt.Errorf("GetProcessId: %v", pidErr), real.Close())
@@ -295,6 +311,7 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	if observed == nil || !observed.closed {
 		t.Error("real process launch/close was not observed")
 	} else {
+		if observed.lease!=nil{t.Error("runtime lease not released after shutdown")}
 		if observed.evidenceErr != nil {
 			t.Errorf("runtime evidence: %v", observed.evidenceErr)
 		}

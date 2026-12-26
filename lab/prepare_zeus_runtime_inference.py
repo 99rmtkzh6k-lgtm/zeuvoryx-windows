@@ -11,6 +11,32 @@ import zipfile
 from verify_zeus_runtime import MANIFEST, download_verified, inspect_archive
 
 ENGINE_SHA256 = "da6030048199e330adbf4201945d604986543ea35ecc3736f8be2d5fafd2455d"
+# Match the pinned production launcher inventory. Do not stage unused tools.
+REQUIRED_BINARIES = {
+    "llama-server.exe",
+    "llama-server-impl.dll",
+    "llama-common.dll",
+    "llama.dll",
+    "mtmd.dll",
+    "ggml.dll",
+    "ggml-base.dll",
+    "ggml-rpc.dll",
+    "libomp.dll",
+    "ggml-cpu-alderlake.dll",
+    "ggml-cpu-cannonlake.dll",
+    "ggml-cpu-cascadelake.dll",
+    "ggml-cpu-cooperlake.dll",
+    "ggml-cpu-haswell.dll",
+    "ggml-cpu-icelake.dll",
+    "ggml-cpu-ivybridge.dll",
+    "ggml-cpu-piledriver.dll",
+    "ggml-cpu-sandybridge.dll",
+    "ggml-cpu-sapphirerapids.dll",
+    "ggml-cpu-skylakex.dll",
+    "ggml-cpu-sse42.dll",
+    "ggml-cpu-x64.dll",
+    "ggml-cpu-zen4.dll",
+}
 
 
 def main():
@@ -46,7 +72,7 @@ def main():
                 continue
             name = item.filename.replace("\\", "/")
             leaf = pathlib.PurePosixPath(name).name
-            if leaf != "llama-server.exe" and not leaf.lower().endswith(".dll"):
+            if leaf not in REQUIRED_BINARIES:
                 continue
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", leaf) or leaf.casefold() in names:
                 raise ValueError("unexpected or duplicate binary basename: " + leaf)
@@ -62,8 +88,8 @@ def main():
                 raise ValueError("unexpected llama-server.exe SHA256")
             print(json.dumps({"extracted": leaf, "sha256": digest,
                               "bytes": dest.stat().st_size}), flush=True)
-    if "llama-server.exe" not in names:
-        raise ValueError("llama-server.exe not staged")
+    if names != REQUIRED_BINARIES:
+        raise ValueError("runtime inventory mismatch: " + str(sorted(REQUIRED_BINARIES - names)))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,6 @@ package main
 import (
  "github.com/zeuvoryx/zeuvoryx/audit"
  "github.com/zeuvoryx/zeuvoryx/labcheck"
- "github.com/zeuvoryx/zeuvoryx/zeuscore"
 	"context"
     "sync"
     "sync/atomic"
@@ -97,13 +96,15 @@ func runDesktop(s *State, _ bool) {
     var operationGate sync.Mutex
     var closing atomic.Bool
     zeusMemory := &zeusLazyMemory{}
-    zeus := newZeusBridgeWithMemory(nativeCtx, nil, zeuscore.AsyncOptions{}, zeusMemory)
+    zeus, probeZeusRuntime := newZeusDesktopBridge(nativeCtx, zeusMemory)
     zeusSecurity := newZeusSecurityGate(zeus)
     zeusDone := make(chan struct{})
     go func() {
         defer close(zeusDone)
         defer zeusMemory.Close()
         defer zeus.Close()
+        zeus.UpdateResources(sampleZeusResourcesWindows())
+        _ = probeZeusRuntime()
         ticker := time.NewTicker(time.Second)
         defer ticker.Stop()
         for {

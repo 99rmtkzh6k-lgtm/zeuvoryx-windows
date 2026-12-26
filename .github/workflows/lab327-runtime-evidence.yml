@@ -1,0 +1,33 @@
+name: LAB327 runtime candidate evidence
+on:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths:
+      - 'lab/verify_zeus_runtime.py'
+      - 'lab/test_verify_zeus_runtime.py'
+      - 'zeuscore/lab-runtime-manifest.json'
+      - '.github/workflows/lab327-runtime-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify evidence tooling
+        run: python -m unittest discover -s lab -p test_verify_zeus_runtime.py -v
+      - name: Acquire and verify candidate bytes without execution
+        run: python lab/verify_zeus_runtime.py runtime-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZEUS-runtime-candidate-evidence
+          path: runtime-evidence.json
+          if-no-files-found: error

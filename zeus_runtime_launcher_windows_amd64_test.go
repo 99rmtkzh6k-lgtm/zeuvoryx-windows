@@ -28,7 +28,7 @@ type zeusLABMemory struct {
 
 type zeusLABAccounting struct {
 	User, Kernel, PeriodUser, PeriodKernel int64
-	Faults, Total, Active, Terminated       uint32
+	Faults, Total, Active, TotalTerminatedProcesses uint32
 }
 
 type zeusLABObservedProcess struct {
@@ -37,12 +37,97 @@ type zeusLABObservedProcess struct {
 	witness syscall.Handle // independent process handle; does not keep the job alive
 	pid     uint32
 	closed  bool
+	evidenceErr error
+}
+
+// JobObjectBasicProcessIdList contains the IDs of current job members.
+// The process snapshot is used for names and parent IDs, not to infer membership.
+type zeusLABJobPIDList struct {
+	Assigned, Listed uint32
+	PIDs             [4096]uintptr
+}
+
+type zeusLABProcessEntry struct {
+	Size, Usage, PID uint32
+	HeapID           uintptr
+	ModuleID, Threads, ParentProcessID uint32
+	Priority         int32
+	Flags            uint32
+	ExeFile          [260]uint16
+}
+
+type zeusLABProcessWitness struct {
+	pid uint32
+	handle syscall.Handle
+}
+
+func (p *zeusLABObservedProcess) captureJobTree() ([]zeusLABProcessWitness, error) {
+	var members zeusLABJobPIDList
+	query := zeusJobKernel.NewProc("QueryInformationJobObject")
+	ok, _, err := query.Call(uintptr(p.job.handle), 3, uintptr(unsafe.Pointer(&members)), unsafe.Sizeof(members), 0)
+	if ok == 0 || members.Listed == 0 || members.Listed != members.Assigned || members.Listed > uint32(len(members.PIDs)) {
+		return nil, fmt.Errorf("job PID list: result=%d assigned=%d listed=%d error=%v", ok, members.Assigned, members.Listed, err)
+	}
+	ids := make(map[uint32]bool, int(members.Listed))
+	for _, value := range members.PIDs[:members.Listed] {
+		if value == 0 || value > uintptr(^uint32(0)) || ids[uint32(value)] {
+			return nil, fmt.Errorf("invalid job PID: %d", value)
+		}
+		ids[uint32(value)] = true
+	}
+	if !ids[p.pid] {
+		return nil, errors.New("principal process missing from job PID list")
+	}
+	snapshot, _, err := zeusJobKernel.NewProc("CreateToolhelp32Snapshot").Call(2, 0)
+	if snapshot == ^uintptr(0) || snapshot == 0 {
+		return nil, fmt.Errorf("CreateToolhelp32Snapshot: %v", err)
+	}
+	defer syscall.CloseHandle(syscall.Handle(snapshot))
+	first := zeusJobKernel.NewProc("Process32FirstW")
+	next := zeusJobKernel.NewProc("Process32NextW")
+	inJob := zeusJobKernel.NewProc("IsProcessInJob")
+	var entry zeusLABProcessEntry
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	var witnesses []zeusLABProcessWitness
+	var evidenceErr error
+	ok, _, err = first.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	for ok != 0 {
+		if ids[entry.PID] {
+			delete(ids, entry.PID)
+			p.t.Logf("job_process pid=%d name=%q ParentProcessId=%d", entry.PID, syscall.UTF16ToString(entry.ExeFile[:]), entry.ParentProcessID)
+			// The main process already has an independent witness. Hold a
+			// process handle (never a job handle) for every other member.
+			if entry.PID != p.pid {
+				h, openErr := syscall.OpenProcess(0x00101000, false, entry.PID)
+				if openErr != nil {
+					evidenceErr = errors.Join(evidenceErr, fmt.Errorf("OpenProcess job member %d: %w", entry.PID, openErr))
+				} else {
+					var belongs int32
+					check, _, checkErr := inJob.Call(uintptr(h), uintptr(p.job.handle), uintptr(unsafe.Pointer(&belongs)))
+					if check == 0 || belongs == 0 {
+						evidenceErr = errors.Join(evidenceErr, fmt.Errorf("job membership check pid=%d result=%d belongs=%d error=%v", entry.PID, check, belongs, checkErr), syscall.CloseHandle(h))
+					} else {
+						witnesses = append(witnesses, zeusLABProcessWitness{pid: entry.PID, handle: h})
+					}
+				}
+			}
+		}
+		if len(ids) == 0 {
+			break
+		}
+		ok, _, err = next.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	}
+	if len(ids) != 0 {
+		evidenceErr = errors.Join(evidenceErr, fmt.Errorf("job members missing from process snapshot: %v; snapshot result=%v", ids, err))
+	}
+	return witnesses, evidenceErr
 }
 
 func (p *zeusLABObservedProcess) Close() error {
 	p.t.Helper()
 	if p.closed {
-		return errors.New("supervisor called Close twice")
+		p.evidenceErr = errors.Join(p.evidenceErr, errors.New("supervisor called Close twice"))
+		return p.zeusLaunchedRuntime.Close()
 	}
 	p.closed = true
 	var evidenceErr error
@@ -57,11 +142,12 @@ func (p *zeusLABObservedProcess) Close() error {
 	var accounting zeusLABAccounting
 	query := zeusJobKernel.NewProc("QueryInformationJobObject")
 	ok, _, jobErr := query.Call(uintptr(p.job.handle), 1, uintptr(unsafe.Pointer(&accounting)), unsafe.Sizeof(accounting), 0)
-	if ok == 0 || accounting.Active != 1 || accounting.Total != 1 {
-		evidenceErr = errors.Join(evidenceErr, fmt.Errorf("job accounting: result=%d active=%d total=%d error=%v", ok, accounting.Active, accounting.Total, jobErr))
-	} else {
-		p.t.Logf("job_before_close active=%d total=%d", accounting.Active, accounting.Total)
+	p.t.Logf("job_before_close Active=%d Total=%d TotalTerminatedProcesses=%d", accounting.Active, accounting.Total, accounting.TotalTerminatedProcesses)
+	if ok == 0 || accounting.Total < 1 {
+		evidenceErr = errors.Join(evidenceErr, fmt.Errorf("job accounting: result=%d active=%d total=%d terminated=%d error=%v", ok, accounting.Active, accounting.Total, accounting.TotalTerminatedProcesses, jobErr))
 	}
+	witnesses, treeErr := p.captureJobTree()
+	evidenceErr = errors.Join(evidenceErr, treeErr)
 	closeStart := time.Now()
 	closeErr := p.zeusLaunchedRuntime.Close()
 	state, waitErr := syscall.WaitForSingleObject(p.witness, 5000)
@@ -73,10 +159,20 @@ func (p *zeusLABObservedProcess) Close() error {
 	if p.job.handle != 0 {
 		evidenceErr = errors.Join(evidenceErr, errors.New("job handle not closed"))
 	}
+	for _, witness := range witnesses {
+		memberState, memberErr := syscall.WaitForSingleObject(witness.handle, 5000)
+		memberCloseErr := syscall.CloseHandle(witness.handle)
+		p.t.Logf("job_member_shutdown pid=%d wait_state=%d wait_error=%v witness_close_error=%v", witness.pid, memberState, memberErr, memberCloseErr)
+		if memberErr != nil || memberState != syscall.WAIT_OBJECT_0 {
+			evidenceErr = errors.Join(evidenceErr, fmt.Errorf("job member termination not proved: pid=%d state=%d error=%v", witness.pid, memberState, memberErr))
+		}
+		evidenceErr = errors.Join(evidenceErr, memberCloseErr)
+	}
 	if err := p.zeusLaunchedRuntime.Close(); err != nil {
 		evidenceErr = errors.Join(evidenceErr, fmt.Errorf("idempotent Close: %w", err))
 	}
-	return errors.Join(evidenceErr, closeErr, handleErr)
+	p.evidenceErr = errors.Join(p.evidenceErr, evidenceErr, handleErr)
+	return closeErr
 }
 
 func TestZeusRealRuntimeLAB(t *testing.T) {
@@ -169,6 +265,9 @@ func TestZeusRealRuntimeLAB(t *testing.T) {
 	if observed == nil || !observed.closed {
 		t.Error("real process launch/close was not observed")
 	} else {
+		if observed.evidenceErr != nil {
+			t.Errorf("runtime evidence: %v", observed.evidenceErr)
+		}
 		address := fmt.Sprintf("127.0.0.1:%d", observed.endpoint.Port)
 		listener, err := net.Listen("tcp4", address)
 		if err != nil {

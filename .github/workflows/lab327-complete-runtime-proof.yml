@@ -13,6 +13,8 @@ jobs:
     env:
       CGO_ENABLED: '0'
       GOARCH: amd64
+      # Resolve missing checksums inside the ephemeral checkout only.
+      GOFLAGS: '-mod=mod'
     steps:
       - uses: actions/checkout@v4
         with:

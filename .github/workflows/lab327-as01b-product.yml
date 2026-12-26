@@ -181,8 +181,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-          go test -c -ldflags "-X main.zeusSTTWorkerSHA=1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a" -o "$env:RUNNER_TEMP/as00-product-bridge.test.exe" .
+          go test -c -o "$env:RUNNER_TEMP/as00-product-bridge.test.exe" .
           if ($LASTEXITCODE -ne 0) { throw 'Windows proof compilation failed' }
+          $env:ZEUS_STT_PROOF_APP = "$env:RUNNER_TEMP/product-source/ZEUVORYX-3.0.27-LAB.exe"
+          try {
+            & "$env:RUNNER_TEMP/as00-product-bridge.test.exe" '-test.v' '-test.run=^TestZeusInstalledSTTProofPins$'
+            if ($LASTEXITCODE -ne 0) { throw 'Compiled STT proof pin preflight failed' }
+          } finally { Remove-Item Env:ZEUS_STT_PROOF_APP }
       - name: Prove actual installed product cancellation, standard user, UI smoke, inference and uninstall
         shell: pwsh
         run: |

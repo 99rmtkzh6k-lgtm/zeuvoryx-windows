@@ -3,7 +3,11 @@
 package main
 
 import (
+ "bytes"
  "context"
+ "crypto/sha256"
+ "encoding/hex"
+ "fmt"
  "os"
  "path/filepath"
  "strings"
@@ -12,6 +16,31 @@ import (
 
  "github.com/zeuvoryx/zeuvoryx/lab/as01b_stt"
 )
+// The acceptance probe pins the exact two artifacts from run 52012854433.
+// go test -c has a different linker package identity from the desktop EXE;
+// the probe therefore does not rely on a main-package -X linker argument.
+const zeusSTTProofWorkerSHA="1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a"
+const zeusSTTProofAppSHA="1c436ad96a0b0522674a0c8a1023c6effe987fa97703123df57172a3f88dc854"
+
+func verifyZeusSTTProofApp(path string)error{
+ data,e:=os.ReadFile(path);if e!=nil{return e}
+ if fmt.Sprintf("%x",sha256.Sum256(data))!=zeusSTTProofAppSHA{return fmt.Errorf("approved desktop digest differs")}
+ if !bytes.Contains(data,[]byte(zeusSTTProofWorkerSHA)){return fmt.Errorf("approved desktop does not contain worker digest")}
+ return nil
+}
+
+// The workflow runs this compiled probe against the approved source artifact
+// before attempting Windows installation. It checks the same pins used later.
+func TestZeusInstalledSTTProofPins(t *testing.T){
+ for _,digest:=range []string{zeusSTTProofWorkerSHA,zeusSTTProofAppSHA}{
+  decoded,e:=hex.DecodeString(digest);if e!=nil||len(decoded)!=sha256.Size{t.Fatal("invalid trusted proof pin")}
+ }
+ if path:=os.Getenv("ZEUS_STT_PROOF_APP");path!=""{
+  if e:=verifyZeusSTTProofApp(path);e!=nil{t.Fatal(e)}
+  t.Log("AS01B_APPROVED_APP_AND_WORKER_PIN_PREFLIGHT_PASS")
+ }
+}
+
 func TestZeusInstalledSTTAS01BLAB(t *testing.T){
  fixtures:=os.Getenv("ZEUS_AS01B_FIXTURES")
  if fixtures==""{t.Skip("explicit standard-account LAB proof")}
@@ -19,8 +48,8 @@ func TestZeusInstalledSTTAS01BLAB(t *testing.T){
  product:=filepath.Join(base,"ZEUVORYX")
  root:=filepath.Join(product,"ZeusSTT")
  ctx,cancel:=context.WithTimeout(context.Background(),240*time.Second);defer cancel()
- if len(zeusSTTWorkerSHA)!=64{t.Fatal("missing trusted worker build digest")}
- lease,e:=zeusAcquireSTTLeaseLAB(ctx,root,zeusSTTWorkerSHA);if e!=nil{t.Fatal(e)}
+ if e:=verifyZeusSTTProofApp(filepath.Join(product,"ZEUVORYX-3.0.27-LAB.exe"));e!=nil{t.Fatal(e)}
+ lease,e:=zeusAcquireSTTLeaseLAB(ctx,root,zeusSTTProofWorkerSHA);if e!=nil{t.Fatal(e)}
  defer lease.Close()
  parentChecked:=false
  for i,d:=range lease.dirPaths{if strings.EqualFold(d,product){if e:=zeusCheckProtectedACL(lease.dirs[i]);e!=nil{t.Fatal(e)};parentChecked=true}}
@@ -51,6 +80,8 @@ func TestZeusInstalledSTTAbsentAS01BLAB(t *testing.T){
  if os.Getenv("ZEUS_AS01B_FIXTURES")==""{t.Skip("explicit post-uninstall proof")}
  base,e:=zeusProgramFiles();if e!=nil{t.Fatal(e)}
  if _,e:=os.Stat(filepath.Join(base,"ZEUVORYX","ZeusSTT"));!os.IsNotExist(e){t.Fatal("STT path remains or absence unknown",e)}
+ // Only this test process receives the known build pin, never a UI or environment value.
+ old:=zeusSTTWorkerSHA;zeusSTTWorkerSHA=zeusSTTProofWorkerSHA;defer func(){zeusSTTWorkerSHA=old}()
  s:=newZeusDesktopSTTService(context.Background(),func()bool{return true});defer s.close()
  if !s.start(1,"pt",true){t.Fatal("fallback request rejected")}
  deadline:=time.Now().Add(5*time.Second)

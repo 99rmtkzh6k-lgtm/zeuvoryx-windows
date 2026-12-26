@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-26",
+  "commit": "2b848c81d69d1f1977b3568f4adfde4cedfc213d",
+  "regression": {
+    "run": 51983256931,
+    "steps": 21,
+    "conclusion": "success"
+  },
+  "installed_lifecycle": {
+    "run": 51983256932,
+    "job": 160724393733,
+    "steps": 19,
+    "conclusion": "success",
+    "artifact": {
+      "id": 17925912239,
+      "bytes": 59997,
+      "digest_github": "sha256:1ff17f1abcfc240d530040febe55874c81986d87774b3a386914a9889076831e",
+      "independently_recomputed": false
+    },
+    "exe_sha256": "0805b59d6931db641ba356b379e06332b1f6c98837a39cd07e46775f88d74222",
+    "installer_sha256": "4524342970daefe5fede9b45b538521e940688f4b233170e61fc7ad97aee7aa1",
+    "preflight": {
+      "expand_collapse": true,
+      "readback_ms": 36,
+      "dom_receipt": true,
+      "normal_exit": true
+    },
+    "actual_exe": {
+      "pid": 3148,
+      "window": 197146,
+      "token_standard": true,
+      "profile": true,
+      "cli": true,
+      "benign_scan": true,
+      "acl": true,
+      "expand_collapse": true,
+      "name_edit_ms": 76,
+      "fact_question_edit_ms": 77,
+      "fact": "Brasilia",
+      "source": "IBGE",
+      "language": "en",
+      "creative_question_edit_ms": 83,
+      "resource_fallback": true,
+      "positive_installed_generation": false,
+      "ram_total": 17174360064,
+      "ram_available_before": 13269848064,
+      "ram_available_after": 13281128448,
+      "profile_before": "complete",
+      "profile_after": "complete",
+      "classics_window": true,
+      "normal_close": true
+    },
+    "native_installed_runtime": {
+      "cancel_seconds": 2.37,
+      "real_child_terminated": true,
+      "lease_released": true,
+      "port_reusable": true,
+      "no_cancelled_text": true,
+      "bridge_inference_seconds": 5.35,
+      "peak_working_set_bytes": 565473280,
+      "shutdown_ms": 69.6904,
+      "job_released": true,
+      "port_rebind": true
+    },
+    "uninstall_and_missing_runtime": true
+  },
+  "limits": [
+    "Actual installed fact/fallback, not positive creative inference in GUI",
+    "Native runtime cancel/inference separately, not installed GUI cancellation",
+    "Physical and release not authorized"
+  ],
+  "next": "Complete profile provisioning manifest currently PENDING; review pinned 1.5B model, license, hashes, package/runtime contracts, then positive installed GUI conversation. Do not force/downgrade actual policy.",
+  "release_authorized": false
+}

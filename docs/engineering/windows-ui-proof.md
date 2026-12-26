@@ -32,3 +32,7 @@ Primeira ação (51980216992): UIA disponibilizou Edit/Button na primeira consul
 ### Prova instalada 51982499800
 
 Preflight oficial WebView2 PASS, leitura fresca 34 ms; EXE instalado realmente expõe UIA (82 descendentes). zCompanionToggle (Talk) enabled ControlType.Button oferece ExpandCollapse e ScrollItem, não Invoke. Usar Expand uma vez com estado inicial Collapsed e leitura fresca Expanded, antes de editar; validar fixture aria-expanded equivalente no preflight. Microsoft Learn: https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingexpandcollapse . Não extrapolar para controles seguintes ainda não observados.
+
+### Gate instalado 51983256932 — aprendizagem
+
+ExpandCollapse exato no zCompanionToggle, escrita fresca nome/perguntas (76/77/83 ms), fato Brasília/IBGE e fallback real na janela instalada. Perfil completo observado com 16 GiB físicos; manifesto disponibiliza somente balanced 0.5B. Não inferir geração positiva no EXE a partir de teste nativo verde. Provisionar modelo correspondente à política real sem alterar limiares ou forçar perfil. Ver docs/LAB327-AS01A-installed-lifecycle-evidence.json.

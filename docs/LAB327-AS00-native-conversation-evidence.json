@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-26",
+  "source_commit": "91c583007782a9e89a43ca13d0e2ce4302e838e7",
+  "branch": "lab-327-recovery-patrimonio",
+  "run": 51892640162,
+  "job": 160437412331,
+  "ci_conclusion": "success",
+  "scope": "AS-00 bounded native local conversation slice; real Windows CI WebView2 control with actual companion/core and native bindings, not final installed EXE or physical homologation",
+  "previous_failures": [
+    {
+      "run": 51892216474,
+      "commit": "3be5b072",
+      "issue": "malformed workflow test selector",
+      "correction": "da1a6aff12470a7f0ddca4a66fd053e8b3a6589d"
+    },
+    {
+      "run": 51892371817,
+      "commit": "da1a6aff12470a7f0ddca4a66fd053e8b3a6589d",
+      "issue": "test WebView2 import alias",
+      "correction": "91c583007782a9e89a43ca13d0e2ce4302e838e7"
+    }
+  ],
+  "verification": {
+    "all_job_steps_passed": 16,
+    "node_tests": {
+      "total": 78,
+      "pass": 78,
+      "fail": 0,
+      "skipped": 0
+    },
+    "go_regression_and_windows_build": "PASS",
+    "native_bridge": {
+      "test": "TestZeusRealRuntimeBridgeLAB",
+      "elapsed_seconds": 4.85,
+      "protected_runtime_files_locked": 24,
+      "actual_prompt": "Escreva uma saudação curta e amigável em português.",
+      "actual_response": "Olá, seja bem-vindo!",
+      "source": "unverified-local-generation",
+      "bridge_including_preflight_launch_shutdown_seconds": 4.4006142,
+      "peak_working_set_bytes": 772349952,
+      "shutdown_ms": 51.6682,
+      "observed_job_members": [
+        {
+          "pid": 7156,
+          "name": "llama-server.exe",
+          "termination": "PASS"
+        },
+        {
+          "pid": 9980,
+          "name": "conhost.exe",
+          "termination": "PASS"
+        }
+      ],
+      "port_rebind": "PASS"
+    },
+    "native_webview2": {
+      "test": "TestZeusRealWebViewCreationLAB",
+      "elapsed_seconds": 11.42,
+      "observed_log": "PASS: real WebView2 fact + generated local answer; source label visible",
+      "actual_ui_text_not_logged": true
+    },
+    "remaining_llama_server_processes": 0,
+    "runner_cleanup_unattributed": [
+      {
+        "pid": 1416,
+        "name": "MSBuild"
+      },
+      {
+        "pid": 2788,
+        "name": "conhost"
+      },
+      {
+        "pid": 7032,
+        "name": "VBCSCompiler"
+      },
+      {
+        "pid": 7104,
+        "name": "conhost"
+      }
+    ]
+  },
+  "artifact": {
+    "id": 17890362137,
+    "name": "ZEUVORYX-327-integrated-preflight-LAB",
+    "bytes": 86750053,
+    "github_zip_digest": "sha256:253685777520bdddcbd26948b37ced2499c2251b72a3d9deb8518a3bae49c043",
+    "scope": "uploaded preflight executable and Classics payload; not a complete installer or runtime distribution",
+    "local_zip_bytes_not_verified": true
+  },
+  "acceptance": {
+    "conversation_native_slice": "PASS",
+    "AS00": "OPEN",
+    "AS01": "NOT_STARTED",
+    "main_head_observed": "0bc833b65cc6d28b436465f77c89ff37bbd32a60",
+    "release_authorized": false
+  },
+  "limitations": [
+    "No assertion of zero global orphans: runner cleanup included two console hosts with PIDs different from the observed bridge job; origin was not established. No llama-server remained and the measured bridge job members terminated; attribute the WebView2 test child lifecycle directly before accepting the full AS-00 zero-orphan gate.",
+    "WebView2 test uses isolated real control and a test profile, not the installed complete executable; UI test covers verified fact and bounded generation, not general conversational understanding or real UI cancellation.",
+    "AS-00 full protected installation/distribution, standard-user execution, cancellation/absence fallback within installed product, final version/identity and licenses, receipt, uninstall and physical/signature exceptions remain to be proven according to the approved study."
+  ],
+  "next": "Close remaining AS-00 installation and lifecycle proofs without changing accepted unrelated components or starting AS-01. Preserve MAIN and original assets."
+}

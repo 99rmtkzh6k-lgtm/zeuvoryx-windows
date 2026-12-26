@@ -1,0 +1,28 @@
+{
+  "status": "PARTIAL_AS01B_NOT_CLOSED",
+  "isolated_commit": "69d75ab39ae812da37442edb68b68324d2243c5d",
+  "run": 51997094790,
+  "voice_job": 160768391365,
+  "provenance_job": 160768390843,
+  "voice": {
+    "english": "native SAPI Microsoft Zira, 172434 WAV bytes, 5.097s",
+    "portuguese": "local voice unavailable, text fallback",
+    "spanish": "local voice unavailable, text fallback",
+    "node_tests": 81
+  },
+  "vosk": {
+    "artifact": 17931287616,
+    "artifact_sha256": "1848c1d431b2d6c9f45115b12ce14610c2d950bb623adb92f502178c568b3167",
+    "manifest": "lab/as01b_vosk_manifest.json",
+    "status": "official archived bytes observed and inventoried; hashes not publisher supplied"
+  },
+  "pending": [
+    "full candidate regression",
+    "native Vosk runtime and speech recognition",
+    "native microphone integration and consent proof",
+    "Portuguese/Spanish audible playback",
+    "physical device homologation",
+    "license/redistribution review"
+  ],
+  "release_authorized": false
+}

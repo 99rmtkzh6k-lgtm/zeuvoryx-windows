@@ -420,3 +420,45 @@ test('form single flight prevents duplicate submission during generation',async(
  resolvePoll({id:generationID,state:'completed',text:'Olá!',source:'unverified-local-generation'});await p;
  assert.equal(calls.filter(x=>x[0]==='submit').length,1);
 });
+
+test('native voice is consented, bound to language, and volume applies to local playback',async()=>{
+ const f=profileFixture({name:'Maria',voice:true,reminders:true});await f.ready();
+ const requests=[],cancelled=[],played=[];
+ f.win.zvxAssistantVoiceRender=async(...a)=>{requests.push(a);return {status:'ready',language:'pt-BR',voice:'Local',wav:'UklGRg=='}};
+ f.win.zvxAssistantVoiceCancel=async id=>{cancelled.push(id);return true};
+ f.win.Audio=class {constructor(src){this.src=src;played.push(this)}play(){return Promise.resolve()}pause(){this.paused=true}};
+ assert.equal(requests.length,0);
+ f.el('Yes').onclick();await f.ready();
+ assert.equal(requests.length,1);
+ assert.equal(requests[0][1],'pt');
+ assert.equal(played.length,1);
+ assert.equal(played[0].volume,.75);
+ f.el('Volume').value='25';f.el('Volume').oninput();
+ assert.equal(played[0].volume,.25);
+ f.el('Toggle').onclick();
+ assert.equal(played[0].paused,true);
+ assert.ok(cancelled.includes(requests[0][0]));
+});
+test('native voice late result is discarded after mute or profile switch',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ let resolve,started=0,played=0,cancelled=0;
+ f.win.zvxAssistantVoiceRender=()=>{started++;return new Promise(r=>{resolve=r})};
+ f.win.zvxAssistantVoiceCancel=async()=>{cancelled++;return true};
+ f.win.Audio=class {constructor(){played++}play(){return Promise.resolve()}pause(){}};
+ f.el('Voice').checked=true;f.el('Voice').onchange();await f.ready();
+ assert.equal(started,1);
+ f.el('Change').onclick();
+ resolve({status:'ready',language:'pt-BR',voice:'Local',wav:'UklGRg=='});await f.ready();
+ assert.equal(played,0);assert.ok(cancelled>0);
+});
+test('native unavailable voice uses only matching local browser voice or text',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ let requests=0,spoken=0,played=0;
+ f.win.zvxAssistantVoiceRender=async()=>{requests++;return {status:'unavailable'}};
+ f.win.Audio=class {constructor(){played++}};
+ f.win.speechSynthesis.getVoices=()=>[{localService:false,lang:'pt-BR',name:'Cloud'}];
+ f.win.speechSynthesis.speak=()=>spoken++;
+ f.el('Voice').checked=true;f.el('Voice').onchange();await f.ready();
+ assert.equal(requests,1);assert.equal(spoken,0);assert.equal(played,0);
+ assert.match(f.el('VoiceState').textContent,/indisponível/);
+});

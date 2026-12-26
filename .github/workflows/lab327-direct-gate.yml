@@ -94,6 +94,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Verified facts native bridge gate failed' }
           go test -count=1 -v -run '^TestZeusRuntime(FileLease|DirectoryAndInventory|Environment)Windows$' .
           if ($LASTEXITCODE -ne 0) { throw 'Runtime protection fixtures failed' }
+          $env:ZEUS_AS01B_REAL_VOICE = '1'
+          try {
+            go test -count=1 -v -run '^TestZeusNativeVoice' .
+            if ($LASTEXITCODE -ne 0) { throw 'AS01B native voice proof failed' }
+          } finally { Remove-Item Env:ZEUS_AS01B_REAL_VOICE }
           go test -count=1 ./...
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null

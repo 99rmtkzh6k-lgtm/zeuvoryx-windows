@@ -1,0 +1,207 @@
+name: LAB327 AS01B full offline STT installer and standard-account proof
+on:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths:
+      - 'lab/as01b_product/**'
+      - '.github/workflows/lab327-as01b-product.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate original synthetic speech in PT EN ES
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y espeak-ng
+          espeak-ng --version
+          python -B lab/as01b_product/generate_fixtures.py "$RUNNER_TEMP/stt-fixtures"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AS01B-synthetic-speech-fixtures
+          path: ${{ runner.temp }}/stt-fixtures/*.pcm
+          if-no-files-found: error
+  composition:
+    needs: fixtures
+    if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Composition and product installer adversarial fixtures before acquiring large files
+        shell: pwsh
+        run: |
+          python -m unittest lab.as00_product.test_compose lab.as00_product.test_package_product lab.as01b_product.test_compose_stt -v
+          if ($LASTEXITCODE -ne 0) { throw 'Composition or product installer fixtures failed' }
+          & lab/as00/test_installer_identity_policy.ps1
+          foreach ($script in Get-ChildItem lab/as00_product -Filter '*.ps1' -File) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) { throw ("PowerShell parse failure in " + $script.Name + ': ' + ($errors -join '; ')) }
+          }
+      - name: Prove native UI cancellation mechanism on an isolated fixture before downloads
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/test_product_cancel.ps1 -SelfTest
+          if ($LASTEXITCODE -ne 0) { throw 'Win32 cancellation fixture failed' }
+      - name: Prove actual standard-user profile and writable app data before downloads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/test_standard_profile.ps1
+      - name: Confirm approved artifact origin and digest metadata
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/52012854433" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne '99666623fdaaaee444c6e6eead52e385e8b78817') { throw 'Approved source run mismatch' }
+          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17937079412" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne 52012854433 -or $artifact.name -cne 'ZEUVORYX-327-integrated-preflight-LAB' -or $artifact.digest -cne 'sha256:cd6b67ab7db819948395572fa444a698b5c4f31c8f7eb770055009029f0af339') { throw 'Approved artifact metadata mismatch' }
+          $artifact | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-artifact-origin.json"
+          $worker = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17936898595" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $worker.expired -or $worker.workflow_run.id -ne 52012854433 -or $worker.name -cne 'ZEUVORYX-327-STT-worker-LAB' -or $worker.digest -cne 'sha256:08832be37a48e84ad5fc8f19ba6c740f6041da6d01e952d0064261cce9b02fd8') { throw 'Approved STT artifact metadata mismatch' }
+          $worker | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/stt-artifact-origin.json"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZEUVORYX-327-integrated-preflight-LAB
+          run-id: 52012854433
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/product-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZEUVORYX-327-STT-worker-LAB
+          run-id: 52012854433
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stt-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: AS01B-synthetic-speech-fixtures
+          path: ${{ runner.temp }}/stt-fixtures
+      - name: Verify exact identity-approved EXE before runtime acquisition
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = Get-Item -LiteralPath "$env:RUNNER_TEMP/product-source/ZEUVORYX-3.0.27-LAB.exe"
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
+          if ($sha -cne '1c436ad96a0b0522674a0c8a1023c6effe987fa97703123df57172a3f88dc854') { throw 'Identity-approved executable digest mismatch' }
+          $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe.FullName)
+          $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
+          $product = "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)"
+          if ($version -cne '3.0.27.0' -or $product -cne '3.0.27.0' -or $v.CompanyName -cne 'Leonardo A Botelho' -or $v.ProductName -cne 'ZEUVORYX SHIELD LAB' -or $v.OriginalFilename -cne 'ZEUVORYX-3.0.27-LAB.exe') { throw 'Approved PE metadata mismatch' }
+          $cli = & $exe.FullName -version
+          if ($LASTEXITCODE -ne 0 -or $cli -cne '3.0.27-lab') { throw 'Approved CLI identity mismatch' }
+          [ordered]@{
+            scope = 'exact bytes from approved identity gate; no installer approval'
+            sha256 = $sha
+            bytes = $exe.Length
+            file_version = $version
+            company = $v.CompanyName
+            product_version = $product
+            product_name = $v.ProductName
+            cli = $cli
+            original_icon_parity_proven_by_run = 52012854433
+            release_authorized = $false
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-exe-identity-observation.json"
+          Get-Content "$env:RUNNER_TEMP/product-exe-identity-observation.json"
+      - name: Acquire pinned runtime and assemble offline payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'product-runtime-stage'
+          $rt = Join-Path $env:RUNNER_TEMP 'product-runtime'
+          $work = Join-Path $env:RUNNER_TEMP 'product-composition'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          python -B lab/prepare_zeus_runtime_inference.py $stage
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned acquisition failed' }
+          python -B lab/stage_complete_runtime_model.py $stage
+          if ($LASTEXITCODE -ne 0) { throw 'Complete pinned acquisition failed' }
+          python -B lab/as00/package_runtime.py $stage $rt --complete
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime manifest verification failed' }
+          $stt = Join-Path $env:RUNNER_TEMP 'stt-stage'
+          $worker = "$env:RUNNER_TEMP/stt-source/ZeusSTT.exe"
+          if ((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a') { throw 'Approved worker byte hash mismatch' }
+          python -B lab/as01b_stage_protected.py $stt $worker
+          if ($LASTEXITCODE -ne 0) { throw 'STT staging failed' }
+          python -B -m lab.as01b_product.compose_stt "$env:RUNNER_TEMP/product-source" "$rt/payload" $stt $work 'lab/as00_identity/ZEUVORYX-original-exe.ico'
+          if ($LASTEXITCODE -ne 0) { throw 'Combined STT payload verification failed' }
+      - name: Build complete offline installer from verified payload and original icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'product-composition'
+          if (!(Test-Path -LiteralPath (Join-Path $work 'product.iss'))) { throw 'Verified combined installer script missing' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler absent' }
+          & $iscc (Join-Path $work 'product.iss')
+          if ($LASTEXITCODE -ne 0) { throw 'Complete installer compilation failed' }
+          & lab/as00_product/verify_product_identity.ps1 -Installer (Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB.exe') -Evidence (Join-Path $work 'installer-identity-preflight.json')
+      - name: Build existing native proof binary without changing product sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'as00-product-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          go test -c -ldflags "-X main.zeusSTTWorkerSHA=1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a" -o "$env:RUNNER_TEMP/as00-product-bridge.test.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Windows proof compilation failed' }
+      - name: Prove actual installed product cancellation, standard user, UI smoke, inference and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/prove_product_install.ps1 -Work "$env:RUNNER_TEMP/product-composition" -ProbeExe "$env:RUNNER_TEMP/as00-product-bridge.test.exe" -Evidence "$env:RUNNER_TEMP/product-composition/lifecycle-evidence.json" -STTFixtures "$env:RUNNER_TEMP/stt-fixtures"
+      - name: Retain only receipts and logs, never the unsigned installer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS01B-product-full-lifecycle-evidence
+          path: |
+            ${{ runner.temp }}/as00-profile-*.stdout.log
+            ${{ runner.temp }}/product-artifact-origin.json
+            ${{ runner.temp }}/stt-artifact-origin.json
+            ${{ runner.temp }}/product-exe-identity-observation.json
+            ${{ runner.temp }}/product-runtime/payload/package-manifest.json
+            ${{ runner.temp }}/product-composition/product-composition.json
+            ${{ runner.temp }}/product-composition/product.iss
+            ${{ runner.temp }}/product-composition/*.log
+            ${{ runner.temp }}/product-composition/*evidence.json
+            ${{ runner.temp }}/product-composition/installer-identity-*.json
+          if-no-files-found: warn

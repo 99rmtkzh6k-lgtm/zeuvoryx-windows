@@ -9,15 +9,16 @@ PRODUCT = "ZEUVORYX-327-Product-AS00-LAB"
 ICON_SHA = "4e0d5bb1cbcfdbeb058d361e440b4f3122579aaa3f87f33bb1f93b3afebd9d5f"
 
 
-def build(work, icon, exe_sha=c.SOURCE_EXE_SHA256, icon_sha=ICON_SHA):
+def build(work, icon, exe_sha=c.SOURCE_EXE_SHA256, icon_sha=ICON_SHA, source=None):
+    source = source or (c.SOURCE_COMMIT, c.SOURCE_RUN, c.SOURCE_ARTIFACT)
     work = work.resolve(strict=True)
     payload = work / "payload"
     receipt = work / "product-composition.json"
     c.ordinary(receipt)
     r = json.loads(receipt.read_text(encoding="utf-8"))
     files = c.inventory(payload)
-    if (r["result"] != "PASS_COMPOSITION_ONLY" or r["source_run"] != c.SOURCE_RUN
-        or r["source_artifact"] != c.SOURCE_ARTIFACT or r["source_commit"] != c.SOURCE_COMMIT
+    if (r["result"] != "PASS_COMPOSITION_ONLY" or r["source_run"] != source[1]
+        or r["source_artifact"] != source[2] or r["source_commit"] != source[0]
         or r["identity_exe_sha256"] != exe_sha or r["release_authorized"] is not False
         or r["installer_created"] is not False or r["files"] != files
         or files[c.APP]["sha256"] != exe_sha or r["file_count"] != len(files)

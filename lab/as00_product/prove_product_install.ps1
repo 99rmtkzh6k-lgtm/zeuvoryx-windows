@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Work,
     [Parameter(Mandatory=$true)][string]$ProbeExe,
-    [Parameter(Mandatory=$true)][string]$Evidence
+    [Parameter(Mandatory=$true)][string]$Evidence,
+    [string]$STTFixtures
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows') { throw 'This proof is restricted to the ephemeral Windows CI runner' }
@@ -86,6 +87,10 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\zeuscore\lab-runtime-manifest.json') -Destination (Join-Path $probeRoot 'zeuscore\lab-runtime-manifest.json')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'product_standard_user_probe.ps1') -Destination (Join-Path $probeRoot 'product_standard_user_probe.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1') -Destination $probeRoot
+    if ($STTFixtures) {
+        if (!(Test-Path -LiteralPath $STTFixtures -PathType Container)) { throw 'STT fixtures missing' }
+        Copy-Item -LiteralPath $STTFixtures -Destination (Join-Path $probeRoot 'stt-fixtures') -Recurse
+    }
     $secret = ConvertTo-SecureString ('Zvx!9a' + [Guid]::NewGuid().ToString('N')) -AsPlainText -Force
     $account = New-LocalUser -Name $name -Password $secret -Description 'Ephemeral ZEUVORYX CI standard-account proof'
     $users = Get-LocalGroup -SID 'S-1-5-32-545'
@@ -102,8 +107,19 @@ try {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }
-    Invoke-StandardProof 'standard-user' $false 360000 @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_COMPLETE_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','--- PASS: TestZeusRealCompleteRuntimeBridgeLAB','--- PASS: TestZeusCompleteProvisioningLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB','--- PASS: TestZeusInstalledCompleteRuntimeCancelAS00LAB')
+    $standardTimeout = if ($STTFixtures) { 660000 } else { 360000 }
+    Invoke-StandardProof 'standard-user' $false $standardTimeout @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_COMPLETE_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','--- PASS: TestZeusRealCompleteRuntimeBridgeLAB','--- PASS: TestZeusCompleteProvisioningLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB','--- PASS: TestZeusInstalledCompleteRuntimeCancelAS00LAB')
     $installedUI = Get-Content -LiteralPath (Join-Path $workPath 'standard-user.stdout.log') -Raw
+    if ($STTFixtures) {
+        foreach ($marker in @('AS01B_STT_WRITE_DENIED','AS01B_INSTALLED_STT_PT_EN_ES_POSITIVE_PASS','--- PASS: TestZeusInstalledSTTAS01BLAB')) {
+            if (!$installedUI.Contains($marker)) { throw "Missing STT standard-user marker: $marker" }
+        }
+        if (@(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count -ne 0) { throw 'STT worker remains' }
+        $proof.stt_installed_standard_user = $true
+        $proof.stt_synthetic_speech_pt_en_es = $true
+        $proof.physical_microphone_verified = $false
+        $proof.release_authorized = $false
+    }
     $generated = $installedUI.Contains('AS01A_INSTALLED_GENERATION_PASS')
     $fallback = $installedUI.Contains('AS01A_INSTALLED_RESOURCE_FALLBACK_PASS')
     if ($generated -eq $fallback) { throw 'AS01A expected exactly one actual installed generation or resource-fallback receipt' }
@@ -131,6 +147,13 @@ try {
     $proof.uninstall = $true
     Save-Proof
     Invoke-StandardProof 'standard-user-after-uninstall' $true 60000 @('AS00_ABSENT_RUNTIME_PASS','--- PASS: TestZeusInstalledRuntimeAbsentAS00LAB')
+    if ($STTFixtures) {
+        $after = Get-Content -LiteralPath (Join-Path $workPath 'standard-user-after-uninstall.stdout.log') -Raw
+        if (!$after.Contains('AS01B_ABSENT_STT_FALLBACK_PASS') -or !$after.Contains('--- PASS: TestZeusInstalledSTTAbsentAS01BLAB')) { throw 'STT uninstall fallback marker missing' }
+        $proof.stt_absent_fallback = $true
+        $proof.stt_orphans_after_uninstall = @(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count
+        if ($proof.stt_orphans_after_uninstall -ne 0) { throw 'STT orphan after uninstall' }
+    }
     $proof.fallback_after_uninstall = $true
     $proof.owned_runtime_after_uninstall = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count
     if ($proof.owned_runtime_after_uninstall -ne 0) { throw 'Runtime process observed after uninstall fallback' }

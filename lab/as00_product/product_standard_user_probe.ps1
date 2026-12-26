@@ -241,12 +241,20 @@ public static class ZvxStandardWindowFixture {
 $runtime = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX\ZeusRuntime\b13689'
 $model = Join-Path $runtime 'model.gguf'
 $completeModel = Join-Path $runtime 'model-complete.gguf'
+$sttFixtures = Join-Path $PSScriptRoot 'stt-fixtures'
+$proveSTT = Test-Path -LiteralPath $sttFixtures -PathType Container
+if ($proveSTT) { $env:ZEUS_AS01B_FIXTURES = $sttFixtures }
 if ($MissingRuntime) {
     if (Test-Path -LiteralPath $runtime) { throw 'Expected runtime to be uninstalled' }
     $env:ZEUS_AS00_MISSING_RUNTIME = '1'
     Set-Location -LiteralPath $PSScriptRoot
     & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledRuntimeAbsentAS00LAB$' '-test.timeout=35s'
-    exit $LASTEXITCODE
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($proveSTT) {
+        & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledSTTAbsentAS01BLAB$' '-test.timeout=25s'
+        exit $LASTEXITCODE
+    }
+    exit 0
 }
 $root = Split-Path (Split-Path $runtime -Parent) -Parent
 $app = Join-Path $root 'ZEUVORYX-3.0.27-LAB.exe'
@@ -293,6 +301,18 @@ try {
     throw 'Standard user unexpectedly has create access in the installed runtime directory'
 } catch [UnauthorizedAccessException] {
     Write-Host 'AS00_DIRECTORY_WRITE_DENIED'
+}
+if ($proveSTT) {
+    $sttRoot = Join-Path $root 'ZeusSTT'
+    $worker = Join-Path $sttRoot 'ZeusSTT.exe'
+    try {
+        $h = [IO.File]::Open($worker,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+        $h.Dispose()
+        throw 'Standard user can write installed STT worker'
+    } catch [UnauthorizedAccessException] { Write-Host 'AS01B_STT_WRITE_DENIED' }
+    Set-Location -LiteralPath $PSScriptRoot
+    & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledSTTAS01BLAB$' '-test.timeout=260s'
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 $env:ZEUS_REAL_RUNTIME_DIR = $runtime
 $env:ZEUS_AS00_INSTALLED_PROOF = '1'

@@ -18,6 +18,8 @@ RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"{p}{n}" for p in ("COM", "LPT") for
 
 
 def safe(name):
+    if name == "libstdc++-6.dll":
+        return  # Exact pinned Vosk dependency; no general punctuation exception.
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name.endswith(".") or name.split(".")[0].upper() in RESERVED:
         raise ValueError("unsafe Windows name: " + name)
 
@@ -105,7 +107,8 @@ def verify_runtime(payload, expected):
     return inventory(payload)
 
 
-def compose(app, rt, root, work, expected, candidate_sha256=None):
+def compose(app, rt, root, work, expected, candidate_sha256=None, source=None):
+    source = source or (SOURCE_COMMIT, SOURCE_RUN, SOURCE_ARTIFACT)
     if {p.name for p in app.iterdir()} != {APP, "ClassicsRoom"}:
         raise ValueError("unexpected source artifact root")
     app_files = inventory(app)
@@ -130,8 +133,8 @@ def compose(app, rt, root, work, expected, candidate_sha256=None):
     if inventory(payload) != combined:
         raise ValueError("composed payload differs from verified inputs")
     receipt = {"scope": "composition only; not installer or installed product",
-               "result": "PASS_COMPOSITION_ONLY", "source_commit": SOURCE_COMMIT,
-               "source_run": SOURCE_RUN, "source_artifact": SOURCE_ARTIFACT,
+               "result": "PASS_COMPOSITION_ONLY", "source_commit": source[0],
+               "source_run": source[1], "source_artifact": source[2],
                "room": room, "runtime_pinned_files": len(expected),
                "files": combined, "file_count": len(combined),
                "bytes": sum(v["bytes"] for v in combined.values()),

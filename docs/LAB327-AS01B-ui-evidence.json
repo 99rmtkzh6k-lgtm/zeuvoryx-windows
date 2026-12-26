@@ -1,0 +1,12 @@
+{
+  "status": "PASS_NATIVE_WEBVIEW_DIGITAL_SILENCE_ONLY",
+  "commit": "99666623fdaaaee444c6e6eead52e385e8b78817",
+  "run": 52012854433,
+  "job": 160819039703,
+  "app_artifact": 17937079412,
+  "app_sha256": "1c436ad96a0b0522674a0c8a1023c6effe987fa97703123df57172a3f88dc854",
+  "worker_artifact": 17936898595,
+  "worker_sha256": "1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a",
+  "physical_microphone_verified": false,
+  "release_authorized": false
+}

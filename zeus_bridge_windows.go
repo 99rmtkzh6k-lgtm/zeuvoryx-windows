@@ -29,6 +29,8 @@ type zeusBridge struct {
  closed bool
  securityActive bool
  activeConvID string
+ activeKnowledgeID string
+ memoryPresent bool
  resources zeuscore.Resources
 }
 
@@ -39,8 +41,21 @@ func newZeusBridge(root context.Context, infer zeuscore.Infer)*zeusBridge {
 }
 
 func newZeusBridgeWithOptions(root context.Context,infer zeuscore.Infer,opts zeuscore.AsyncOptions)*zeusBridge {
+ return newZeusBridgeWithMemory(root,infer,opts,nil)
+}
+
+func newZeusBridgeWithMemory(root context.Context,infer zeuscore.Infer,opts zeuscore.AsyncOptions,store zeuscore.KnowledgeStore)*zeusBridge {
  c:=&zeuscore.Controller{}
- return &zeusBridge{controller:c,async:zeuscore.NewAsyncManager(root,c,infer,opts),runtimePresent:infer!=nil}
+ b:=&zeusBridge{controller:c,runtimePresent:infer!=nil,memoryPresent:store!=nil}
+ if store!=nil {opts.Dispatch=zeuscore.OfflineMemoryDispatch(store,b.memoryAllowed)}
+ b.async=zeuscore.NewAsyncManager(root,c,infer,opts)
+ return b
+}
+
+func(b *zeusBridge) memoryAllowed()bool{
+ b.mu.Lock();defer b.mu.Unlock()
+ r:=b.effectiveResources()
+ return b.memoryPresent&&!b.closed&&r.Known&&r.Total>0&&r.Available<=r.Total&&!r.ScanActive
 }
 
 func(b *zeusBridge) effectiveResources()zeuscore.Resources {
@@ -54,6 +69,7 @@ func(b *zeusBridge) applyResources(){
  if zeuscore.Select(r).Model=="" && b.activeConvID!="" {
   b.async.Cancel(b.activeConvID)
  }
+ if (!r.Known||r.Total==0||r.Available>r.Total||r.ScanActive)&&b.activeKnowledgeID!=""{b.async.Cancel(b.activeKnowledgeID)}
  b.controller.Update(r)
 }
 
@@ -76,9 +92,13 @@ func(b *zeusBridge) Submit(r zeuscore.Request)(string,error){
  if r.Kind=="conversation" && (!b.runtimePresent||zeuscore.Select(b.effectiveResources()).Model==""){
   return "",zeuscore.ErrUnavailable
  }
+ resources:=b.effectiveResources()
+ if r.Kind=="knowledge"&&(!b.memoryPresent||!resources.Known||resources.Total==0||resources.Available>resources.Total||resources.ScanActive){return "",zeuscore.ErrKnowledgeUnavailable}
  id,err:=b.async.Submit(r)
  if err==nil{
   b.activeConvID=""
+  b.activeKnowledgeID=""
+  if r.Kind=="knowledge"{b.activeKnowledgeID=id}
   if r.Kind=="conversation"{b.activeConvID=id}
  }
  return id,err

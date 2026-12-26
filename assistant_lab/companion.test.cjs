@@ -315,3 +315,38 @@ test('local voice prefers recognized female voice and falls back only within lan
   if(!expected)assert.match(f.el('VoiceState').textContent,/indisponível/);
  }
 });
+
+test('verified native factual answer is shown with source and no guide or model',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ const calls=[];
+ f.win.zeusCoreVerifiedFact=async(q,l)=>{calls.push([q,l]);return {handled:true,text:'Brasília',source:'https://www.ibge.gov.br/source'}};
+ await f.submit('Qual é a capital do Brasil?');
+ assert.deepEqual(calls,[['Qual é a capital do Brasil?','pt']]);
+ assert.match(f.el('Answer').textContent,/Zeus: Brasília/);
+ assert.match(f.el('Source').textContent,/https:\/\/www.ibge.gov.br\/source/);
+ assert.deepEqual(f.guideCalls,[]);
+});
+test('unknown verified fact displays abstention without fabricating an answer',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ f.win.zeusCoreVerifiedFact=async()=>({handled:true,text:'Não tenho uma resposta offline verificada.',source:'offline-knowledge-unavailable'});
+ await f.submit('Qual é a capital da França?');
+ assert.match(f.el('Answer').textContent,/Não tenho uma resposta offline verificada/);
+ assert.match(f.el('Source').textContent,/offline-knowledge-unavailable/);
+});
+test('security warnings bypass factual lookup and remain conservative',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();let calls=0;
+ f.win.zeusCoreVerifiedFact=async()=>{calls++;return {handled:true,text:'wrong',source:'https://example.org'}};
+ await f.submit('Defender detectou malware');
+ assert.equal(calls,0);assert.match(f.el('Answer').textContent,/não abra/i);
+});
+test('profile change drops a pending verified native answer',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();
+ let resolve;
+ f.win.zeusCoreVerifiedFact=()=>new Promise(r=>{resolve=r});
+ const pending=f.submit('Qual é a capital do Brasil?');
+ f.el('Change').onclick();
+ resolve({handled:true,text:'Brasília',source:'https://www.ibge.gov.br/source'});
+ await pending;
+ assert.equal(f.el('Answer').textContent,'');
+ assert.equal(f.el('Source').textContent,'');
+});

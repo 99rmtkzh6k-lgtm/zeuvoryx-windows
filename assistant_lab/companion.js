@@ -104,6 +104,21 @@ function supportRoute(question,language,core,items){
  const text=[...new Set(results.map(r=>r.text))].join(' ')+(guides.length>1?' Escolha uma ferramenta por vez para eu destacar.':'');
  return {text,guide:guides.length===1?guides[0]:null,source:sources.join(' · ')||null};
 }
+// The native core owns the facts and source labels. This adapter never
+// invents facts, consults the model, or runs a guide for a verified answer.
+async function queryVerifiedFact(win,question,language){
+ if(typeof win.zeusCoreVerifiedFact!=='function')return null;
+ let timer;
+ try{
+  const x=await Promise.race([
+   Promise.resolve(win.zeusCoreVerifiedFact(question,language)),
+   new Promise(resolve=>{timer=setTimeout(()=>resolve(null),1000)})
+  ]);
+  if(x?.handled!==true||typeof x.text!=='string'||!x.text.trim()||x.text.length>32768||
+     typeof x.source!=='string'||!(x.source==='offline-knowledge-unavailable'||x.source.startsWith('https://')))return null;
+  return {text:x.text,source:x.source,guide:null};
+ }catch{return null}finally{clearTimeout(timer)}
+}
 function answerWithGuide(question,language,core,items,request,live=false){
  const a=supportRoute(question,language,core,items);
  // The form appends the successful native observation or a qualified error.
@@ -229,13 +244,13 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];const a=answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;const a=fact||answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(!fact&&lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(!fact&&audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.
  Promise.resolve().then(()=>win.zvxAssistantProfileLoad()).then(raw=>{if(confirmed||prof.name)return;prof=core.profile(raw);persisted=!!prof.name;storedName=prof.name;remember.checked=persisted;if(prof.name){details.hidden=false;translate()}paintWelcome()}).catch(()=>{pState.textContent=tr().unsaved});
  return {observe};
 }
-if(typeof module==='object'&&module.exports){module.exports={describeAudio,queryAudio,scanSnapshot,install,supportRoute,answerWithGuide};return}
+if(typeof module==='object'&&module.exports){module.exports={describeAudio,queryAudio,scanSnapshot,install,supportRoute,answerWithGuide,queryVerifiedFact};return}
 install(root.document,root,root.ZvxCompanionCore,root.ZvxCompanionHelp||{});
 })(typeof window==='object'?window:globalThis);

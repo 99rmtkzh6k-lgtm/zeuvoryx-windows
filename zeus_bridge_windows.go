@@ -110,6 +110,7 @@ func(b *zeusBridge) Submit(r zeuscore.Request)(string,error){
  b.mu.Lock()
  defer b.mu.Unlock()
  if b.closed||b.async.Status().Closed{return "",zeuscore.ErrAsyncClosed}
+ r=zeuscore.RouteVerifiedRequest(r)
  if r.Kind=="conversation" && !b.runtimeEligible(b.effectiveResources()){
   return "",zeuscore.ErrUnavailable
  }
@@ -154,10 +155,26 @@ func(b *zeusBridge) Close(){
  b.async.Close()
 }
 
+// The desktop companion may query the bounded, immutable catalog without
+// starting the model or touching the memory store. No scanner state is read.
+type zeusFactReply struct {
+ Handled bool `json:"handled"`
+ Text string `json:"text"`
+ Source string `json:"source"`
+}
+
+func(b *zeusBridge) VerifiedFact(question,language string)(zeusFactReply,error){
+ b.mu.Lock()
+ defer b.mu.Unlock()
+ if b.closed||b.async.Status().Closed{return zeusFactReply{},zeuscore.ErrAsyncClosed}
+ fact,ok:=zeuscore.VerifiedFactAnswer(question,language)
+ return zeusFactReply{Handled:ok,Text:fact.Text,Source:fact.Source},nil
+}
+
 func registerZeusCoreBindings(bind func(string,any)bool,b *zeusBridge)error{
  if bind==nil||b==nil{return fmt.Errorf("zeus bridge: missing binding dependency")}
  for _,item:=range []struct{name string;fn any}{
- {"zeusCoreSubmit",b.Submit},{"zeusCorePoll",b.Poll},{"zeusCoreCancel",b.Cancel},{"zeusCoreStatus",b.Status},
+ {"zeusCoreSubmit",b.Submit},{"zeusCorePoll",b.Poll},{"zeusCoreCancel",b.Cancel},{"zeusCoreStatus",b.Status},{"zeusCoreVerifiedFact",b.VerifiedFact},
  }{
   if !bind(item.name,item.fn){return fmt.Errorf("zeus bridge: binding failed: %s",item.name)}
  }

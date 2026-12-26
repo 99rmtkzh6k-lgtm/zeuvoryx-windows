@@ -73,6 +73,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'LAB327 core regression failed' }
           go test -count=1 -v -run '^TestZeusNativeSupervisorLifecycle$' .
           if ($LASTEXITCODE -ne 0) { throw 'Zeus bridge supervisor lifecycle failed' }
+          go test -count=1 -v -run '^TestVerifiedCapitalCatalog$|^TestVerifiedFactRegressionAndAbstention$' ./zeuscore
+          if ($LASTEXITCODE -ne 0) { throw 'Verified facts core gate failed' }
+          go test -count=1 -v -run '^TestZeusNativeVerifiedFacts$' .
+          if ($LASTEXITCODE -ne 0) { throw 'Verified facts native bridge gate failed' }
           go test -count=1 ./...
           if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
           New-Item -ItemType Directory -Force dist | Out-Null

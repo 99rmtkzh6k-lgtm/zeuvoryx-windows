@@ -32,7 +32,7 @@ func TestZeusNativeBindings(t *testing.T){
  b:=newZeusBridge(context.Background(),nil);defer b.Close()
  var names []string
  if err:=registerZeusCoreBindings(func(n string,f any)bool{names=append(names,n);return f!=nil},b);err!=nil{t.Fatal(err)}
- want:=[]string{"zeusCoreSubmit","zeusCorePoll","zeusCoreCancel","zeusCoreStatus"}
+ want:=[]string{"zeusCoreSubmit","zeusCorePoll","zeusCoreCancel","zeusCoreStatus","zeusCoreVerifiedFact"}
  if len(names)!=len(want){t.Fatal(names)}
  for i,n:=range want{if names[i]!=n{t.Fatal(names)}}
  if registerZeusCoreBindings(func(string,any)bool{return false},b)==nil{t.Fatal("binding failure ignored")}
@@ -148,4 +148,31 @@ func TestZeusNativeSupervisorLifecycle(t *testing.T) {
  await(exited,"bridge closed before supervisor returned")
  if got:=b.Poll(id);got.State!=zeuscore.AsyncStateCancelled||got.Text!=""{t.Fatalf("%+v",got)}
  if s:=b.Status();!s.Closed||s.Async.Busy||s.RuntimeAvailable{t.Fatalf("%+v",s)}
+}
+
+func TestZeusNativeVerifiedFacts(t *testing.T){
+ b:=newZeusBridge(context.Background(),nil)
+ defer b.Close()
+ b.SetSecurityActive(true)
+ bindings:=map[string]any{}
+ if err:=registerZeusCoreBindings(func(n string,f any)bool{bindings[n]=f;return true},b);err!=nil{t.Fatal(err)}
+ query:=bindings["zeusCoreVerifiedFact"].(func(string,string)(zeusFactReply,error))
+ for _,c:=range []struct{question,lang,want string}{
+  {"Qual é a capital do Brasil?","pt","Brasília"},
+  {"What is the capital of Pernambuco?","en","Recife"},
+  {"¿Cuál es la capital de Ceará?","es","Fortaleza"},
+ }{
+  fact,err:=query(c.question,c.lang)
+  if err!=nil||!fact.Handled||fact.Text!=c.want||fact.Source==""{t.Fatalf("%+v %v",fact,err)}
+  id,err:=b.Submit(zeuscore.Request{Kind:"conversation",Language:c.lang,Question:c.question})
+  if err!=nil{t.Fatal(err)}
+  got:=zeusBridgeTestAwait(t,b,id)
+  if got.State!=zeuscore.AsyncStateCompleted||got.Text!=fact.Text||got.Source!=fact.Source{t.Fatalf("%+v",got)}
+  t.Logf("verified_native_fact language=%s question=%q answer=%q source=%q",c.lang,c.question,got.Text,got.Source)
+ }
+ fact,err:=query("Qual é a capital da França?","pt")
+ if err!=nil||!fact.Handled||fact.Source!="offline-knowledge-unavailable"{t.Fatalf("%+v %v",fact,err)}
+ if _,err=b.Submit(zeuscore.Request{Kind:"conversation",Language:"pt",Question:"oi"});!errors.Is(err,zeuscore.ErrUnavailable){t.Fatal(err)}
+ b.Close()
+ if _,err=query("Qual é a capital do Brasil?","pt");!errors.Is(err,zeuscore.ErrAsyncClosed){t.Fatal(err)}
 }

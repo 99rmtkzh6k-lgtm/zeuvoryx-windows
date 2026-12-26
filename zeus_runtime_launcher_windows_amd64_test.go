@@ -258,7 +258,7 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	submit := bindings["zeusCoreSubmit"].(func(zeuscore.Request)(string,error))
 	poll := bindings["zeusCorePoll"].(func(string)zeuscore.AsyncResult)
 	status := bindings["zeusCoreStatus"].(func()zeusBridgeStatus)
-	const prompt = "Responda em português, em uma frase curta: qual é a capital do Brasil?"
+	const prompt = "Escreva uma saudação curta e amigável em português."
 	request := zeuscore.Request{Kind:"conversation", Language:"pt", Question:prompt}
 	// Complete is not silently downgraded or advertised before verification.
 	bridge.UpdateResources(zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB})

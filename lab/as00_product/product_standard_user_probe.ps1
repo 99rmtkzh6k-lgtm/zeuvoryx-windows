@@ -73,26 +73,75 @@ Write-Host "AS00_PROFILE_PASS SID=$($identity.User.Value) NATIVE_ENVIRONMENT=PAS
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.ComponentModel;
+public sealed class ZvxOwnedProcess : IDisposable {
+    // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE.
+    // The handle is kept open across process exit; never infer a code from PowerShell null.
+    const uint Access = 0x00101001;
+    IntPtr handle;
+    [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern uint GetProcessId(IntPtr process);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern uint WaitForSingleObject(IntPtr process,uint milliseconds);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr process,out uint code);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool TerminateProcess(IntPtr process,uint code);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr process);
+    public ZvxOwnedProcess(uint pid) {
+        handle=OpenProcess(Access,false,pid);
+        if (handle==IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        if (GetProcessId(handle)!=pid) {
+            Dispose();
+            throw new InvalidOperationException("Native process identity mismatch");
+        }
+    }
+    public bool Wait(uint milliseconds) {
+        if (handle==IntPtr.Zero) throw new ObjectDisposedException("ZvxOwnedProcess");
+        uint result=WaitForSingleObject(handle,milliseconds);
+        if (result==0) return true;
+        if (result==258) return false;
+        throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+    public uint ExitCode() {
+        if (!Wait(0)) throw new InvalidOperationException("Process is still running");
+        uint code;
+        if (!GetExitCodeProcess(handle,out code)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        return code;
+    }
+    public void Cleanup() {
+        if (Wait(0)) return;
+        if (!TerminateProcess(handle,124)) {
+            int error=Marshal.GetLastWin32Error();
+            if (!Wait(0)) throw new Win32Exception(error);
+        }
+        if (!Wait(10000)) throw new TimeoutException("Fixture cleanup not observed");
+    }
+    public void Dispose() {
+        if (handle!=IntPtr.Zero) { CloseHandle(handle); handle=IntPtr.Zero; }
+    }
+}
 public static class ZvxWindowObservation {
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 }
 '@
-function Assert-Window([string]$File,[string]$Prefix,[string]$Marker) {
+function Assert-Window([string]$File,[string]$Prefix,[string]$Marker,[uint32]$ExpectedExit=0,[string[]]$Arguments=@()) {
     $base = Join-Path $env:TEMP ('as00-window-' + [Guid]::NewGuid().ToString('N'))
     $stdout = $base + '.stdout.log'
     $stderr = $base + '.stderr.log'
     $p = $null
+    $native = $null
     $started = [DateTime]::Now
     try {
-        $p = Start-Process -FilePath $File -WorkingDirectory (Split-Path $File -Parent) -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+        $launch = @{FilePath=$File;WorkingDirectory=(Split-Path $File -Parent);RedirectStandardOutput=$stdout;RedirectStandardError=$stderr;PassThru=$true}
+        if ($Arguments.Count -gt 0) { $launch.ArgumentList = $Arguments }
+        $p = Start-Process @launch
+        $native = [ZvxOwnedProcess]::new([uint32]$p.Id)
         Write-Host "AS00_WINDOW_START PID=$($p.Id) FILE=$([IO.Path]::GetFileName($File))"
         $end = [DateTime]::UtcNow.AddSeconds(30)
         $ready = $false
         while ([DateTime]::UtcNow -lt $end) {
             $p.Refresh()
-            if ($p.HasExited) { throw ("AS00_WINDOW_EARLY_EXIT code=0x{0:X8} expected={1}" -f $p.ExitCode,$Prefix) }
+            if ($native.Wait(0)) { throw ("AS00_WINDOW_EARLY_EXIT code=0x{0:X8} expected={1}" -f $native.ExitCode(),$Prefix) }
             if ($p.MainWindowHandle -ne 0 -and $p.MainWindowTitle.StartsWith($Prefix,[StringComparison]::Ordinal)) {
                 $ready = $true
                 Write-Host "AS00_WINDOW_OBSERVED PID=$($p.Id) HWND=$($p.MainWindowHandle) TITLE=$($p.MainWindowTitle)"
@@ -103,7 +152,7 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker) {
         if (!$ready) { throw "AS00_WINDOW_NOT_OBSERVED expected=$Prefix" }
         Start-Sleep -Seconds 2
         $p.Refresh()
-        if ($p.HasExited) { throw ("AS00_WINDOW_EXIT_BEFORE_CLOSE code=0x{0:X8} expected={1}" -f $p.ExitCode,$Prefix) }
+        if ($native.Wait(0)) { throw ("AS00_WINDOW_EXIT_BEFORE_CLOSE code=0x{0:X8} expected={1}" -f $native.ExitCode(),$Prefix) }
         $hwnd = $p.MainWindowHandle
         [uint32]$owner = 0
         $thread = [ZvxWindowObservation]::GetWindowThreadProcessId($hwnd,[ref]$owner)
@@ -114,11 +163,10 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker) {
         $accepted = $p.CloseMainWindow()
         Write-Host "AS00_WINDOW_CLOSE_REQUEST_ACCEPTED=$accepted"
         if (!$accepted) { throw "AS00_WINDOW_CLOSE_REQUEST_REJECTED expected=$Prefix" }
-        if (!$p.WaitForExit(20000)) { throw "AS00_WINDOW_CLOSE_TIMEOUT expected=$Prefix" }
-        $p.WaitForExit()
-        $p.Refresh()
-        Write-Host ("AS00_WINDOW_EXIT code=0x{0:X8}" -f $p.ExitCode)
-        if ($p.ExitCode -ne 0) { throw ("AS00_WINDOW_CLOSE_NONZERO code=0x{0:X8} expected={1}" -f $p.ExitCode,$Prefix) }
+        if (!$native.Wait(20000)) { throw "AS00_WINDOW_CLOSE_TIMEOUT expected=$Prefix" }
+        [uint32]$exitCode = $native.ExitCode()
+        Write-Host ("AS00_WINDOW_NATIVE_EXIT code=0x{0:X8} expected=0x{1:X8}" -f $exitCode,$ExpectedExit)
+        if ($exitCode -ne $ExpectedExit) { throw ("AS00_WINDOW_CLOSE_EXIT_MISMATCH code=0x{0:X8} expected=0x{1:X8} window={2}" -f $exitCode,$ExpectedExit,$Prefix) }
         Write-Host $Marker
     } catch {
         # Windows application events are supplemental evidence, never the pass gate.
@@ -130,10 +178,14 @@ function Assert-Window([string]$File,[string]$Prefix,[string]$Marker) {
         } catch { Write-Host 'AS00_WINDOW_EVENT_QUERY_UNAVAILABLE' }
         throw
     } finally {
-        if ($null -ne $p) {
-            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
-            $p.Dispose()
-        }
+        try {
+            if ($null -ne $native) {
+                try { $native.Cleanup() } finally { $native.Dispose() }
+            } elseif ($null -ne $p -and !$p.HasExited) {
+                $p.Kill()
+                if (!$p.WaitForExit(10000)) { throw 'Process cleanup not observed after native handle acquisition failure' }
+            }
+        } finally { if ($null -ne $p) { $p.Dispose() } }
         foreach ($log in @($stdout,$stderr)) {
             if (Test-Path -LiteralPath $log) {
                 Write-Host "AS00_WINDOW_CAPTURE $([IO.Path]::GetFileName($log))"
@@ -150,12 +202,15 @@ if ($ProfileOnly) {
 using System;
 using System.Windows.Forms;
 public static class ZvxStandardWindowFixture {
-    [STAThread] public static void Main() {
+    [STAThread] public static int Main(string[] args) {
+        int code = args.Length == 0 ? 0 : int.Parse(args[0]);
         Application.Run(new Form { Text = "ZEUVORYX AS00 Standard Window Fixture", Width=360, Height=200 });
+        return code;
     }
 }
 '@ -ReferencedAssemblies 'System.Windows.Forms.dll','System.Drawing.dll' -OutputAssembly $fixtureExe -OutputType WindowsApplication
         Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS'
+        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS' -ExpectedExit 23 -Arguments @('23')
     } finally { if (Test-Path -LiteralPath $fixtureExe) { Remove-Item -LiteralPath $fixtureExe -Force } }
     exit 0
 }

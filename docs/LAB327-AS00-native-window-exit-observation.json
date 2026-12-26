@@ -1,0 +1,16 @@
+{
+  "scope": "CI harness only; approved EXE, runtime, images and installer composition unchanged",
+  "run": 51950465345,
+  "job": 160620996235,
+  "observed": [
+    "standard SID and native profile passed",
+    "WinForms control observed as visible, enabled and owned by child PID",
+    "CloseMainWindow returned True",
+    "WaitForExit completed; output code=0x (empty), incorrectly classified as nonzero"
+  ],
+  "conclusion": "The test harness failed to retrieve an exit value even for a controlled GUI. The actual installed application's exit behavior remains unconfirmed.",
+  "measurement": "OpenProcess retained owned process handle; WaitForSingleObject signal mandatory; GetExitCodeProcess explicit success; compare DWORD with expected; actual product and Classics require zero",
+  "negative_control": "Same WinForms fixture returns 23; exact expected value required before packaging, in addition to zero case.",
+  "reference": "https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getexitcodeprocess",
+  "validation": "PENDING_REAL_WINDOWS_CI"
+}

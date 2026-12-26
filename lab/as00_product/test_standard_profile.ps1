@@ -20,7 +20,7 @@ try {
     $out = Join-Path $env:RUNNER_TEMP ('as00-profile-' + [Guid]::NewGuid().ToString('N') + '.stdout.log')
     Invoke-NativeProfileProbe -User $name -Password $secret -Sid $account.SID.Value -Probe $scriptPath -Log $out -Timeout 90000 -ProfileOnly
     $observed = Get-Content -LiteralPath $out -Raw
-    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS",'AS00_STANDARD_WINDOW_FIXTURE_PASS')) {
+    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS",'AS00_STANDARD_WINDOW_FIXTURE_PASS','AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS','AS00_WINDOW_NATIVE_EXIT code=0x00000000 expected=0x00000000','AS00_WINDOW_NATIVE_EXIT code=0x00000017 expected=0x00000017')) {
         if (!$observed.Contains($marker)) { throw "Missing token-bound profile marker: $marker" }
     }
     Write-Host 'AS00_STANDARD_PROFILE_FIXTURE_PASS'

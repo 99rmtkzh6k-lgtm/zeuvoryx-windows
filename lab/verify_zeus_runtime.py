@@ -28,7 +28,10 @@ def allowed_url(url):
 class Redirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not allowed_url(newurl):
-            raise ValueError("unapproved redirect destination")
+            from urllib.parse import urlsplit
+            host = urlsplit(newurl).hostname or "missing"
+            safe_host = host if re.fullmatch(r"[a-zA-Z0-9.:-]{1,253}", host) else "invalid"
+            raise ValueError("unapproved redirect hostname: " + safe_host)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 def download_verified(component, dest, cap):
@@ -95,11 +98,15 @@ def main():
         model = root / "model.gguf"
         report["runtime"] = download_verified(manifest["runtime"], runtime, 512 * 1024**2)
         report["runtime_files"] = inspect_archive(runtime)
+        # Preserve independently verified runtime evidence even if the model fails.
+        report["status"] = "RUNTIME_BYTES_VERIFIED_MODEL_PENDING"
+        pathlib.Path(sys.argv[1]).write_text(json.dumps(report, indent=2), encoding="utf-8")
         report["balanced"] = download_verified(manifest["balanced"], model, 2 * 1024**3)
         with model.open("rb") as stream:
             if stream.read(4) != b"GGUF":
                 raise ValueError("invalid GGUF magic")
         report["complete"] = "PENDING"
+        report["status"] = "CANDIDATE_BYTES_VERIFIED_ONLY"
     pathlib.Path(sys.argv[1]).write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 if __name__ == "__main__":

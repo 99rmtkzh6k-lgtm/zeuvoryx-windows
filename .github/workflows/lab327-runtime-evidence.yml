@@ -27,6 +27,7 @@ jobs:
       - name: Acquire and verify candidate bytes without execution
         run: python lab/verify_zeus_runtime.py runtime-evidence.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ZEUS-runtime-candidate-evidence
           path: runtime-evidence.json

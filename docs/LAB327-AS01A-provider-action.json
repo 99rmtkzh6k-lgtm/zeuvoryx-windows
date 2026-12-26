@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-26",
+  "scope": "Synthetic actual vendored WebView2 control under native standard Windows account; no installed product or Qwen",
+  "diagnostic_branch": "lab-327-uia-provider-diagnostic",
+  "recovery_base": "e08f534a95778ff6655281a325cdf573a470af21",
+  "first_attempt": {
+    "commit": "56d4b8f6cbfabf7fd8e90be0f80f5f20a2ad5347",
+    "run": 51980216992,
+    "job": 160714711475,
+    "conclusion": "failure",
+    "observed": {
+      "uia_descendants": 13,
+      "edit": 1,
+      "button": 1,
+      "patterns_ready": true,
+      "write_readback": "immediate mismatch",
+      "button_invoked": false
+    },
+    "artifact": {
+      "id": 17924392652,
+      "bytes": 960,
+      "digest_github": "sha256:eac372d731ab358705a33e0a07d414590292263a7bbfdf178c66c2383d47a8ae"
+    }
+  },
+  "corrected_attempt": {
+    "commit": "7ff4e3d63759c95f18ccd2863e076264e8539409",
+    "run": 51980456004,
+    "job": 160715466335,
+    "conclusion": "success",
+    "steps": 8,
+    "account": {
+      "administrator": false,
+      "profile_match": true,
+      "session": 2,
+      "desktop": "Default",
+      "station": "WinSta0"
+    },
+    "fixture": {
+      "pid": 10204,
+      "root": 196738
+    },
+    "uia": {
+      "descendants": 13,
+      "readiness_attempts": 1,
+      "edits": 1,
+      "buttons": 1,
+      "method": "UIA",
+      "write_calls": 1,
+      "readback_fresh_queries": 1,
+      "elapsed_ms": 29,
+      "original": "ZVX_UIA_WEBVIEW_TEXT",
+      "observed": "ZVX_ACTION_3c8642d623fe4acc98d92d94a01e8b1f"
+    },
+    "dom_receipt": {
+      "pid": 10204,
+      "value": "ZVX_ACTION_3c8642d623fe4acc98d92d94a01e8b1f",
+      "result": "ZVX_UIA_WEBVIEW_RESULT:ZVX_ACTION_3c8642d623fe4acc98d92d94a01e8b1f"
+    },
+    "normal_cleanup_pass": true,
+    "artifact": {
+      "id": 17924807400,
+      "bytes": 940,
+      "digest_github": "sha256:ef4fecb91abdb5bdb6cad35a12dac64917ed7b21cc636cc47590ee70e3a423a0",
+      "independently_recomputed": false
+    }
+  },
+  "limits": [
+    "No proof of exact internal provider cause; correction uses fresh bounded read after one write",
+    "MSAA action not exercised",
+    "No proof of installed EXE, Qwen, physical machine, or release"
+  ],
+  "next": "Replace nonfunctional WinForms UIA preflight with proven WebView2 fixture and fresh UIA lookup/readback; review installed EXE DOM identity and keep all genuine runtime/cancel/missing-model/cleanup criteria. Run installed gate only after review.",
+  "release_authorized": false
+}

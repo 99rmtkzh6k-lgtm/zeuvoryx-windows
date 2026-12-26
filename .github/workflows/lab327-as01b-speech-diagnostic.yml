@@ -3,36 +3,15 @@ on:
   push:
     branches: [lab-327-as01b-natural-speech-diagnostic]
     paths:
-      - 'lab/as01b_speech/**'
+      - 'lab/as01b_alt_stt/**'
       - '.github/workflows/lab327-as01b-speech-diagnostic.yml'
 permissions:
   contents: read
   actions: read
 jobs:
-  fixtures:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Test input contracts and deterministic selection
-        run: python -m unittest lab.as01b_speech.test_diagnostic -v
-      - name: Acquire licensed natural utterances at fixed dataset revision
-        run: python -B lab/as01b_speech/diagnostic.py acquire "$RUNNER_TEMP/natural-fixtures"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AS01B-natural-speech-fixtures-diagnostic-only
-          path: ${{ runner.temp }}/natural-fixtures
-          retention-days: 7
-          if-no-files-found: error
-  native:
-    needs: fixtures
+  compare:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,45 +19,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Verify source artifact metadata, then exact worker bytes
+      - name: Test fixture preservation, WER and safe archive rules
+        run: python -m unittest lab.as01b_alt_stt.test_benchmark -v
+      - name: Verify original unchanged fixture artifact
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/52012854433" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne '99666623fdaaaee444c6e6eead52e385e8b78817') { throw 'Approved run mismatch' }
-          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17936898595" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne 52012854433 -or $artifact.name -cne 'ZEUVORYX-327-STT-worker-LAB' -or $artifact.digest -cne 'sha256:08832be37a48e84ad5fc8f19ba6c740f6041da6d01e952d0064261cce9b02fd8') { throw 'Approved STT artifact mismatch' }
-      - uses: actions/download-artifact@v4
-        with:
-          name: ZEUVORYX-327-STT-worker-LAB
-          run-id: 52012854433
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/worker-source
+          $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17941158737" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne 52025035458 -or $a.name -cne 'AS01B-natural-speech-fixtures-diagnostic-only' -or $a.digest -cne 'sha256:5a08b9fc892770900282cf641e4aeca62f8d315d29eaf762c4355466751ca678') { throw 'Original fixture artifact mismatch' }
       - uses: actions/download-artifact@v4
         with:
           name: AS01B-natural-speech-fixtures-diagnostic-only
+          run-id: 52025035458
+          github-token: ${{ github.token }}
           path: ${{ runner.temp }}/natural-fixtures
-      - name: Stage only the pinned STT runtime (no product composition)
+      - name: Compare CPU-only multilingual base and small models on identical PCM and silence
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $worker = "$env:RUNNER_TEMP/worker-source/ZeusSTT.exe"
-          if ((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash.ToLowerInvariant() -cne '1305178e4df8bded748c000884f220241f6426c593d0fdacdae0fae07acfd94a') { throw 'Worker digest mismatch' }
-          python -B lab/as01b_stage_protected.py "$env:RUNNER_TEMP/stt-diagnostic" $worker
-          if ($LASTEXITCODE -ne 0) { throw 'Pinned runtime staging failed' }
-      - name: Run exact worker against preselected natural recordings and silence
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          python -B lab/as01b_speech/diagnostic.py diagnose "$env:RUNNER_TEMP/stt-diagnostic" "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/natural-diagnostic.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Speech diagnosis failed; no acceptance or product changes' }
+          python -B -m lab.as01b_alt_stt.benchmark "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-alternative"
+          if ($LASTEXITCODE -ne 0) { throw 'No alternative accepted; do not change product' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AS01B-natural-speech-diagnostic-receipts
-          path: |
-            ${{ runner.temp }}/natural-diagnostic.json
-            ${{ runner.temp }}/natural-fixtures/manifest.json
+          name: AS01B-alternative-stt-benchmark-receipts
+          path: ${{ runner.temp }}/stt-alternative/benchmark.json
           if-no-files-found: warn

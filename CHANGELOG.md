@@ -4,7 +4,7 @@
 - Adicionado bloco isolado de instalação offline do runtime (não do produto completo): scripts de pacote, verificação de hashes, Inno Setup LAB separado, prova Windows com conta realmente padrão vinculada ao SID, desinstalação pelo uninstaller próprio. Testes locais Python 3/3 e YAML válido; Windows CI [51893987701](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51893987701) comprovou instalação, execução padrão e desinstalação. Licenças coletadas com os bytes de origem, revisão completa pendente.
 - Não altera scanner, mídia, Classics, voz, galeria, arquivos originais, launcher já provado ou instalador histórico. Sem distribuição e sem atualização automática. AS-00 aberta; AS-01 não iniciada.
 
-- Novo gate de teste LAB: identidade do instalador, cancelamento nativo após o processo real estar pronto, liberação de job/lease/porta e suporte offline pós-desinstalação. Resultado pendente; não é prova do instalador completo nem cancelamento real na UI.
+- Novo gate de teste LAB: identidade do instalador, cancelamento nativo após o processo real estar pronto, liberação de job/lease/porta e suporte offline pós-desinstalação. Run 51938880681 interrompida na identidade do instalador; os cenários de cancelamento e fallback não foram executados. Run 51938880732 PASS (16/16). Novo diagnóstico registra os valores reais antes da instalação e conserva o critério estrito; novo resultado pendente. Não é prova do instalador completo nem cancelamento real na UI.
 
 ## Histórico preservado
 

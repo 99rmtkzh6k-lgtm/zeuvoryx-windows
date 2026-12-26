@@ -48,6 +48,11 @@ jobs:
           & $iscc (Join-Path $work 'runtime.iss')
           if ($LASTEXITCODE -ne 0) { throw 'Runtime installer compilation failed' }
           if (!(Test-Path -LiteralPath (Join-Path $work 'out/ZEUVORYX-327-ZeusRuntime-AS00-LAB.exe'))) { throw 'Installer missing' }
+      - name: Verify actual compiled installer identity before native proof build
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'as00-package'
+          & lab/as00/verify_installer_identity.ps1 -Installer (Join-Path $work 'out/ZEUVORYX-327-ZeusRuntime-AS00-LAB.exe') -Evidence (Join-Path $work 'installer-identity-preflight.json')
       - name: Build existing native proof binary without changing product sources
         shell: pwsh
         run: |
@@ -85,4 +90,5 @@ jobs:
             ${{ runner.temp }}/as00-package/runtime.iss
             ${{ runner.temp }}/as00-package/*.log
             ${{ runner.temp }}/as00-package/lifecycle-evidence.json
+            ${{ runner.temp }}/as00-package/installer-identity-*.json
           if-no-files-found: warn

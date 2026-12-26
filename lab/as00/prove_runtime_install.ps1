@@ -22,13 +22,16 @@ $probeRoot = Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) (
 $name = 'ZvxLab' + [Guid]::NewGuid().ToString('N').Substring(0,10)
 $account = $null
 try {
+    # Recheck the exact executable immediately before running setup.
+    $identityEvidence = Join-Path $workPath 'installer-identity-before-execution.json'
+    & (Join-Path $PSScriptRoot 'verify_installer_identity.ps1') -Installer $installer -Evidence $identityEvidence
+    $proof.runtime_installer_identity = Get-Content -LiteralPath $identityEvidence -Raw | ConvertFrom-Json
+    $preflightIdentity = Get-Content -LiteralPath (Join-Path $workPath 'installer-identity-preflight.json') -Raw | ConvertFrom-Json
+    if ($preflightIdentity.result -ne 'PASS' -or $proof.runtime_installer_identity.sha256 -ne $proof.package_sha256 -or $proof.runtime_installer_identity.sha256 -ne $preflightIdentity.sha256) { throw 'Installer bytes or identity changed since preflight' }
+    Save-Proof
     # The installer is an offline payload. No runtime download or execution happens in setup.
     Invoke-Setup $installer (Join-Path $workPath 'install.log')
     $proof.installed = $true
-    $version = (Get-Item -LiteralPath $installer).VersionInfo
-    $observedVersion = '{0}.{1}.{2}.{3}' -f $version.FileMajorPart,$version.FileMinorPart,$version.FileBuildPart,$version.FilePrivatePart
-    if ($observedVersion -ne '3.0.27.0' -or $version.CompanyName -ne 'Leonardo A Botelho') { throw 'Runtime installer version/company mismatch' }
-    $proof.runtime_installer_identity = [ordered]@{file_version=$observedVersion; company=$version.CompanyName}
 
     $installedManifest = Join-Path $runtime 'package-manifest.json'
     if ((Get-FileHash -LiteralPath $installedManifest).Hash -ne (Get-FileHash -LiteralPath (Join-Path $workPath 'payload\package-manifest.json')).Hash) { throw 'Installed receipt mismatch' }

@@ -10,7 +10,7 @@ import (
  "testing"
  "time"
 
- "github.com/jchv/go-webview2"
+ webview "github.com/jchv/go-webview2"
  "github.com/zeuvoryx/zeuvoryx/zeuscore"
 )
 

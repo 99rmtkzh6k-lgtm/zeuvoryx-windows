@@ -7,10 +7,10 @@ import stat
 from pathlib import Path
 from lab.as00 import package_runtime as runtime
 
-SOURCE_COMMIT = "387802b4bb998b90c2e29d8f37a4e01263bd8163"
-SOURCE_RUN = 51942823151
-SOURCE_ARTIFACT = 17910536079
-SOURCE_EXE_SHA256 = "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961"
+SOURCE_COMMIT = "a4aa55a200e0b6523163149e70f885e98f299857"
+SOURCE_RUN = 51953641945
+SOURCE_ARTIFACT = 17914536019
+SOURCE_EXE_SHA256 = "0805b59d6931db641ba356b379e06332b1f6c98837a39cd07e46775f88d74222"
 APP = "ZEUVORYX-3.0.27-LAB.exe"
 RUNTIME = "ZeusRuntime/b13689"
 TEXT = {".js", ".cjs", ".css", ".html", ".json", ".txt", ".md", ".py"}

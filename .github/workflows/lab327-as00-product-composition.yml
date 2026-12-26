@@ -56,15 +56,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/51942823151" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne '387802b4bb998b90c2e29d8f37a4e01263bd8163') { throw 'Approved source run mismatch' }
-          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17910536079" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne 51942823151 -or $artifact.name -cne 'ZEUVORYX-327-integrated-preflight-LAB' -or $artifact.digest -cne 'sha256:c9d10028313fc90680e20e6ddf7f1a2bb23b981a1cd13adbfdda620358123c7a') { throw 'Approved artifact metadata mismatch' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/51953641945" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -cne 'success' -or $run.head_sha -cne 'a4aa55a200e0b6523163149e70f885e98f299857') { throw 'Approved source run mismatch' }
+          $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17914536019" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.workflow_run.id -ne 51953641945 -or $artifact.name -cne 'ZEUVORYX-327-integrated-preflight-LAB' -or $artifact.digest -cne 'sha256:53ba4a37df8fdbab231a541c9ecafbf0655531abfb15f08d5b919cbb0e5ac867') { throw 'Approved artifact metadata mismatch' }
           $artifact | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-artifact-origin.json"
       - uses: actions/download-artifact@v4
         with:
           name: ZEUVORYX-327-integrated-preflight-LAB
-          run-id: 51942823151
+          run-id: 51953641945
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/product-source
       - name: Verify exact identity-approved EXE before runtime acquisition
@@ -73,7 +73,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $exe = Get-Item -LiteralPath "$env:RUNNER_TEMP/product-source/ZEUVORYX-3.0.27-LAB.exe"
           $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
-          if ($sha -cne 'e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961') { throw 'Identity-approved executable digest mismatch' }
+          if ($sha -cne '0805b59d6931db641ba356b379e06332b1f6c98837a39cd07e46775f88d74222') { throw 'Identity-approved executable digest mismatch' }
           $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe.FullName)
           $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
           $product = "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)"
@@ -89,7 +89,7 @@ jobs:
             product_version = $product
             product_name = $v.ProductName
             cli = $cli
-            original_icon_parity_proven_by_run = 51942823151
+            original_icon_parity_proven_by_run = 51953641945
             release_authorized = $false
           } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-exe-identity-observation.json"
           Get-Content "$env:RUNNER_TEMP/product-exe-identity-observation.json"

@@ -1,0 +1,338 @@
+{
+  "date": "2026-12-26",
+  "scope": "Windows CI complete installed LAB product lifecycle; not physical homologation or release authorization",
+  "tested_commit": "bb21a9e13b09ca3af853e975184c5f7504b59ec9",
+  "source_exe": {
+    "commit": "e6c4008a4e9f3cac22ce20d4e4de113088ec1280",
+    "run": 51991735834,
+    "artifact": 17929231433,
+    "sha256": "e9b2dedffc0888ae5e7da16e7ed8d5ae4b3f5b78f22d6b0e86094b6368dbd02c",
+    "artifact_zip_digest_verified_by_actions": "4448dae914ffeb0a57765a8ee36df1716a372d742053fa4e76ed43554022195f"
+  },
+  "runs": [
+    {
+      "run": 51992722862,
+      "job": 160754459597,
+      "conclusion": "success",
+      "steps_success": 21,
+      "steps_total": 21,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-node@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Test PE resource construction before building",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Preflight Classics host",
+          "conclusion": "success"
+        },
+        {
+          "name": "Restore original Zeus integration",
+          "conclusion": "success"
+        },
+        {
+          "name": "Test and compile recovery source",
+          "conclusion": "success"
+        },
+        {
+          "name": "Restore original icon resources and verify actual EXE identity",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Real Zeus native bridge inference and shutdown (LAB only)",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain PE identity proof",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-dotnet@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-node@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "run": 51992722827,
+      "job": 160754460238,
+      "conclusion": "success",
+      "steps_success": 15,
+      "steps_total": 15,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Identity policy adversarial fixtures before downloads and native build",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Package fixture tests",
+          "conclusion": "success"
+        },
+        {
+          "name": "Acquire verified bytes and compile offline runtime installer",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify actual compiled installer identity before native proof build",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build existing native proof binary without changing product sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install, verify under real standard local account, and uninstall",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain evidence even on failure",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "run": 51992722844,
+      "job": 160754459343,
+      "conclusion": "success",
+      "steps_success": 19,
+      "steps_total": 19,
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Composition and product installer adversarial fixtures before acquiring large files",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prove native UI cancellation mechanism on an isolated fixture before downloads",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prove actual standard-user profile and writable app data before downloads",
+          "conclusion": "success"
+        },
+        {
+          "name": "Confirm approved artifact origin and digest metadata",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/download-artifact@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify exact identity-approved EXE before runtime acquisition",
+          "conclusion": "success"
+        },
+        {
+          "name": "Acquire pinned runtime and assemble offline payload",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build complete offline installer from verified payload and original icon",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build existing native proof binary without changing product sources",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prove actual installed product cancellation, standard user, UI smoke, inference and uninstall",
+          "conclusion": "success"
+        },
+        {
+          "name": "Retain only receipts and logs, never the unsigned installer",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-go@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-python@v5",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "package": {
+    "runtime_pinned_files": 25,
+    "license_provenance_records": 4,
+    "composed_payload_files": 491,
+    "composed_payload_bytes": 1839869197,
+    "installer_bytes": 1670341492,
+    "installer_sha256": "1f90df09103528f2fabb4df879f8c506a85507e31dcdbbb166158679333b3517",
+    "installer_identity": "PASS before and immediately before execution",
+    "installer_retained": false
+  },
+  "installed": {
+    "standard_user_and_profile": "PASS",
+    "cli": "PASS",
+    "benign_native_scanner": "PASS",
+    "main_window": "PASS",
+    "classics_window": "PASS",
+    "write_denied_exe_and_both_models_and_runtime_directory": true,
+    "as01a_verified_fact": {
+      "language": "en",
+      "answer": "Brasília",
+      "source": "IBGE"
+    },
+    "actual_windows_resources": {
+      "total_bytes": 17174360064,
+      "available_before_bytes": 13484937216,
+      "available_after_bytes": 13479956480,
+      "observed_profiles": [
+        "complete",
+        "complete"
+      ]
+    },
+    "actual_installed_generation": {
+      "result": "PASS",
+      "language": "en",
+      "response": "Hello! How can I assist you today?",
+      "source_label": "Unverified local creation; not a diagnosis or security instruction",
+      "resource_fallback": false
+    },
+    "both_native_inferences_and_cancel": "PASS",
+    "post_uninstall_absent_runtime": "PASS",
+    "no_owned_runtime_remaining": true,
+    "uninstall": "PASS"
+  },
+  "artifacts": [
+    {
+      "id": 17929930714,
+      "name": "ZEUVORYX-327-integrated-preflight-LAB",
+      "bytes": 86930544,
+      "digest_github": "sha256:51a9d179103c0e61cb926fbeb5c4a8d87c9f29ad40d30241abc42b5711b9cfcd",
+      "independently_recomputed": false
+    },
+    {
+      "id": 17928649018,
+      "name": "AS00-product-identity-evidence",
+      "bytes": 1563,
+      "digest_github": "sha256:0c34efe8586a4a798fd858a3c9492a13b2a05de383ec219991324cd31002fa50",
+      "independently_recomputed": false
+    },
+    {
+      "id": 17930115304,
+      "name": "AS00-runtime-install-lifecycle-evidence",
+      "bytes": 10882,
+      "digest_github": "sha256:377f1be27b1dc861e8c166cc88a17bf9270b1e835e3b93ca7cfc8e67b01ffe21",
+      "independently_recomputed": false
+    },
+    {
+      "id": 17929841528,
+      "name": "AS00-product-full-lifecycle-evidence",
+      "bytes": 59778,
+      "digest_github": "sha256:965596344c59a37cdb26cc9df2d10b5f325b0abf242aa01d5adf7443d4c9bfdd",
+      "independently_recomputed": false
+    }
+  ],
+  "as01a_ci_scope": "GREEN: actual installed UI creation on real observed Complete profile; native both, cancel both, DOM cancellation/late discard both, absent controls and uninstall; physical test still pending",
+  "next": "AS-01B voice/microphone opt-in PT/EN/ES and text fallback, then AS-01C robot/gallery cumulative; follow approved engineering chronology, preserve previous proofs and images",
+  "release_authorized": false,
+  "physical_homologation": false
+}

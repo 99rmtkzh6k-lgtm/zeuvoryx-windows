@@ -1,0 +1,100 @@
+name: LAB327 isolated Complete native runtime proof
+on:
+  push:
+    branches: [lab-327-complete-model-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    if: github.ref == 'refs/heads/lab-327-complete-model-proof'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Isolated native runtime regression fixtures
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sources = @('zeus_bridge_windows.go','zeus_bridge_windows_test.go','zeus_security_windows.go','zeus_runtime_command_windows_amd64.go','zeus_runtime_desktop_windows_amd64.go','zeus_runtime_identity_windows_amd64.go','zeus_runtime_job_windows_amd64.go','zeus_runtime_launcher_windows_amd64.go','zeus_runtime_launcher_windows_amd64_test.go','zeus_runtime_lease_windows_amd64.go','zeus_runtime_lease_windows_amd64_test.go','zeus_runtime_process_windows_amd64.go','zeus_runtime_complete_windows_amd64_test.go')
+          go test -count=1 -v -timeout 120s -run '^TestZeusNative|^TestZeusRuntime(FileLease|DirectoryAndInventory|Environment)Windows$' @sources
+          if ($LASTEXITCODE -ne 0) { throw 'Native regression fixtures failed' }
+      - name: Stage verified Balanced and Complete candidates under protected Program Files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $productDir = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
+          if (Test-Path -LiteralPath $productDir) { throw 'Unexpected preexisting ZEUVORYX installation' }
+          $runtimeDir = Join-Path $productDir 'ZeusRuntime/b13689'
+          New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+          $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          icacls $runtimeDir /inheritance:r /grant:r "*${sid}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
+          if ($LASTEXITCODE -ne 0) { throw 'LAB staging ACL failed' }
+          python -B lab/prepare_zeus_runtime_inference.py $runtimeDir
+          if ($LASTEXITCODE -ne 0) { throw 'Balanced staging failed' }
+          python -B lab/stage_complete_runtime_model.py $runtimeDir
+          if ($LASTEXITCODE -ne 0) { throw 'Complete staging failed' }
+          icacls $productDir /setowner "*S-1-5-32-544" /T
+          if ($LASTEXITCODE -ne 0) { throw 'Protected runtime owner failed' }
+          foreach ($folder in @($productDir,$runtimeDir)) {
+            icacls $folder /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" "*${sid}:(OI)(CI)RX"
+            if ($LASTEXITCODE -ne 0) { throw 'Protected runtime ACL seal failed' }
+          }
+          "ZEUS_REAL_RUNTIME_DIR=$runtimeDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual missing and tampered Complete controls without disabling Balanced
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sources = @('zeus_bridge_windows.go','zeus_bridge_windows_test.go','zeus_security_windows.go','zeus_runtime_command_windows_amd64.go','zeus_runtime_desktop_windows_amd64.go','zeus_runtime_identity_windows_amd64.go','zeus_runtime_job_windows_amd64.go','zeus_runtime_launcher_windows_amd64.go','zeus_runtime_launcher_windows_amd64_test.go','zeus_runtime_lease_windows_amd64.go','zeus_runtime_lease_windows_amd64_test.go','zeus_runtime_process_windows_amd64.go','zeus_runtime_complete_windows_amd64_test.go')
+          $model = Join-Path $env:ZEUS_REAL_RUNTIME_DIR 'model-complete.gguf'
+          $held = "$model.held"
+          Move-Item -LiteralPath $model -Destination $held
+          try {
+            $env:ZEUS_LAB_COMPLETE_STATE = 'missing'
+            go test -count=1 -v -timeout 120s -run '^TestZeusCompleteProvisioningLAB$' @sources
+            if ($LASTEXITCODE -ne 0) { throw 'Missing Complete control failed' }
+            Set-Content -LiteralPath $model -Value 'tampered fixture' -Encoding ascii -NoNewline
+            icacls $model /setowner "*S-1-5-32-544"
+            if ($LASTEXITCODE -ne 0) { throw 'Tamper fixture owner failed' }
+            $env:ZEUS_LAB_COMPLETE_STATE = 'tampered'
+            go test -count=1 -v -timeout 120s -run '^TestZeusCompleteProvisioningLAB$' @sources
+            if ($LASTEXITCODE -ne 0) { throw 'Tampered Complete control failed' }
+          } finally {
+            if (Test-Path -LiteralPath $model) { Remove-Item -LiteralPath $model -Force }
+            Move-Item -LiteralPath $held -Destination $model
+          }
+      - name: Real native inference for Complete and unchanged Balanced with OS shutdown witnesses
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sources = @('zeus_bridge_windows.go','zeus_bridge_windows_test.go','zeus_security_windows.go','zeus_runtime_command_windows_amd64.go','zeus_runtime_desktop_windows_amd64.go','zeus_runtime_identity_windows_amd64.go','zeus_runtime_job_windows_amd64.go','zeus_runtime_launcher_windows_amd64.go','zeus_runtime_launcher_windows_amd64_test.go','zeus_runtime_lease_windows_amd64.go','zeus_runtime_lease_windows_amd64_test.go','zeus_runtime_process_windows_amd64.go','zeus_runtime_complete_windows_amd64_test.go')
+          if (@(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Unexpected llama-server before proof' }
+          $env:ZEUS_LAB_COMPLETE_STATE = 'present'
+          $log = Join-Path $env:RUNNER_TEMP 'complete-runtime-proof.log'
+          try {
+            go test -count=1 -v -timeout 240s -run '^TestZeusCompleteProvisioningLAB$|^TestZeusReal(Runtime|CompleteRuntime)BridgeLAB$' @sources 2>&1 | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { throw 'Real native model proof failed' }
+          } finally {
+            $remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue)
+            "llama-server processes remaining: $($remaining.Count)" | Tee-Object -FilePath $log -Append
+            if ($remaining.Count -ne 0) { throw 'Orphan llama-server detected' }
+          }
+      - name: Retain proof logs only (no EXE or model)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-complete-native-runtime-evidence
+          path: ${{ runner.temp }}/complete-runtime-proof.log
+          if-no-files-found: warn

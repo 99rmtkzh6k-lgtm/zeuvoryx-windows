@@ -16,9 +16,25 @@ import (
 	"github.com/zeuvoryx/zeuvoryx/zeuscore"
 )
 
-// Only the verified Qwen 0.5B candidate may run in this stage.
-// The Complete profile stays blocked until Qwen 1.5B is verified.
-const zeusBalancedModelSHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+// Immutable model identities. The Balanced path and digest are preserved.
+// Complete is eligible only after its own protected-file verification.
+const (
+ zeusBalancedModel = "Qwen2.5-0.5B-Instruct-Q4_K_M"
+ zeusCompleteModel = "Qwen2.5-1.5B-Instruct-Q4_K_M"
+ zeusBalancedModelSHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+ zeusCompleteModelSHA256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+)
+
+func zeusRuntimeModelAt(root, name string) (zeuscore.RuntimeComponent, bool) {
+ switch name {
+ case zeusBalancedModel:
+  return zeuscore.RuntimeComponent{Path: filepath.Join(root,"model.gguf"),SHA256:zeusBalancedModelSHA256,License:"Apache-2.0"},true
+ case zeusCompleteModel:
+  return zeuscore.RuntimeComponent{Path: filepath.Join(root,"model-complete.gguf"),SHA256:zeusCompleteModelSHA256,License:"Apache-2.0"},true
+ default:
+  return zeuscore.RuntimeComponent{},false
+ }
+}
 
 type zeusLaunchedRuntime struct {
 	endpoint zeuscore.RuntimeEndpoint

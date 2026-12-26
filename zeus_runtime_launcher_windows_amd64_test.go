@@ -176,6 +176,16 @@ func (p *zeusLABObservedProcess) Close() error {
 }
 
 func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
+ zeusRealRuntimeBridgeLAB(t,false)
+}
+
+func TestZeusRealCompleteRuntimeBridgeLAB(t *testing.T) {
+ if os.Getenv("ZEUS_LAB_COMPLETE_STATE")!="present"{t.Skip("isolated Complete runtime proof only")}
+ zeusRealRuntimeBridgeLAB(t,true)
+}
+
+func zeusRealRuntimeBridgeLAB(t *testing.T,complete bool) {
+ t.Helper()
 	dir := os.Getenv("ZEUS_REAL_RUNTIME_DIR")
 	if dir == "" {
 		t.Skip("real runtime runs only in the separate LAB Windows CI step")
@@ -195,18 +205,21 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	if err := json.Unmarshal(data, &candidate); err != nil {
 		t.Fatal(err)
 	}
-	const model = "Qwen2.5-0.5B-Instruct-Q4_K_M"
-	if candidate.Balanced.Model != model || candidate.Balanced.SHA256 != zeusBalancedModelSHA256 || candidate.Balanced.License != "Apache-2.0" {
+	if candidate.Balanced.Model != zeusBalancedModel || candidate.Balanced.SHA256 != zeusBalancedModelSHA256 || candidate.Balanced.License != "Apache-2.0" {
 		t.Fatal("unexpected balanced candidate")
 	}
-	manifest := zeuscore.RuntimeManifest{
+	model:=zeusBalancedModel
+ if complete{model=zeusCompleteModel}
+ component,ok:=zeusRuntimeModelAt(dir,model)
+ if !ok{t.Fatal("unknown LAB model")}
+ manifest := zeuscore.RuntimeManifest{
 		Engine: zeuscore.RuntimeComponent{
 			Path: filepath.Join(dir, "bin", "llama-server.exe"),
 			SHA256: "da6030048199e330adbf4201945d604986543ea35ecc3736f8be2d5fafd2455d",
 			License: "MIT",
 		},
 		Models: map[string]zeuscore.RuntimeComponent{
-			model: {Path: filepath.Join(dir, "model.gguf"), SHA256: candidate.Balanced.SHA256, License: candidate.Balanced.License},
+			model: component,
 		},
 	}
 	// Deliberately poison the parent environment; the launcher must ignore it.
@@ -220,9 +233,9 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	t.Setenv("LLAMA_TEST_INHERITED","not-allowed")
 	t.Setenv("GGML_TEST_INHERITED","not-allowed")
 	resources := zeuscore.Resources{Known: true, Total: 8 * zeuscore.GiB, Available: 4 * zeuscore.GiB}
-	if zeuscore.Select(resources).Model != model {
-		t.Fatal("balanced profile did not select Qwen 0.5B")
-	}
+	otherResources:=zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB}
+ if complete{resources,otherResources=otherResources,resources}
+ if zeuscore.Select(resources).Model != model {t.Fatal("unexpected test profile selection")}
 	// Same production launch function; wrapper only captures OS evidence.
 	// Exercise the actual desktop factory's fail-closed provisioning check.
 	product,probe:=newZeusDesktopBridge(context.Background(),nil)
@@ -260,7 +273,7 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 			return nil, errors.Join(fmt.Errorf("OpenProcess witness: %w", err), real.Close())
 		}
 		observed = &zeusLABObservedProcess{zeusLaunchedRuntime: real, t: t, witness: witness, pid: uint32(id)}
-		t.Logf("real llama-server.exe started pid=%d port=%d", id, real.endpoint.Port)
+		t.Logf("real llama-server.exe started model=%s pid=%d port=%d", selection.Model,id, real.endpoint.Port)
 		return observed, nil
 	}, zeuscore.AsyncOptions{}, nil)
 	defer bridge.Close()
@@ -276,10 +289,10 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	status := bindings["zeusCoreStatus"].(func()zeusBridgeStatus)
 	const prompt = "Escreva uma saudação curta e amigável em português."
 	request := zeuscore.Request{Kind:"conversation", Language:"pt", Question:prompt}
-	// Complete is not silently downgraded or advertised before verification.
-	bridge.UpdateResources(zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB})
-	if status().RuntimeAvailable {t.Fatal("unverified Complete profile advertised")}
-	if _,err:=submit(request); !errors.Is(err,zeuscore.ErrUnavailable){t.Fatalf("Complete admission: %v",err)}
+	// No borrowing or silent downgrade to a different model.
+ bridge.UpdateResources(otherResources)
+ if status().RuntimeAvailable {t.Fatal("unprovisioned profile advertised")}
+ if _,err:=submit(request); !errors.Is(err,zeuscore.ErrUnavailable){t.Fatalf("other profile admission: %v",err)}
 	bridge.UpdateResources(resources)
 	gate:=newZeusSecurityGate(bridge)
 	release,ok:=gate.Acquire()
@@ -287,7 +300,7 @@ func TestZeusRealRuntimeBridgeLAB(t *testing.T) {
 	if status().RuntimeAvailable {t.Fatal("runtime advertised during scan")}
 	if _,err:=submit(request); !errors.Is(err,zeuscore.ErrUnavailable){t.Fatalf("security admission: %v",err)}
 	release()
-	if !status().RuntimeAvailable {t.Fatal("balanced runtime not eligible")}
+	if !status().RuntimeAvailable {t.Fatal("selected runtime not eligible")}
 	if observed!=nil {t.Fatal("runtime launched before conversation admission")}
 	t.Logf("bridge_security_and_profile_admission=PASS prompt=%q",prompt)
 	start := time.Now()

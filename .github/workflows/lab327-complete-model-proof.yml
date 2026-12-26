@@ -2,6 +2,10 @@ name: LAB327 Complete candidate provenance proof only
 on:
   push:
     branches: [lab-327-complete-model-proof]
+    paths:
+      - 'lab/complete_model_candidate.json'
+      - 'lab/verify_complete_model_candidate.py'
+      - 'lab/verify_zeus_runtime.py'
   workflow_dispatch:
 permissions:
   contents: read

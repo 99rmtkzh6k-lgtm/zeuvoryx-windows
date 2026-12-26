@@ -23,7 +23,10 @@ func Dispatch(ctx context.Context, req Request, controller *Controller, infer In
  switch req.Kind {
  case "support":
   answer,ok:=SupportAnswer(req.Topic,req.Language)
-  if !ok{return Response{},ErrUnavailable}
+  if !ok {
+   if official,found:=OfficialProductAnswer(string(req.Topic),req.Language);found{return official,nil}
+   return Response{},ErrUnavailable
+  }
   return Response{Text:answer,Source:"curated-product-fact"},nil
  case "arithmetic":
   answer,err:=Calculate(req.Initial,req.Steps)

@@ -3,7 +3,9 @@ on:
   push:
     branches: [lab-327-as01b-natural-speech-diagnostic]
     paths:
-      - 'lab/as01b_alt_stt/**'
+      - 'lab/as01b_native_whisper/**'
+      - 'lab/as01b_native_whisper_worker/**'
+      - 'lab/as01b_stt/whisper_windows_amd64.go'
       - '.github/workflows/lab327-as01b-speech-diagnostic.yml'
 concurrency:
   group: lab327-as01b-speech-diagnostic
@@ -12,7 +14,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  separate-vad-proof:
+  native-worker:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -22,8 +24,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Test unchanged decoder, independent detector and fail-closed routing
-        run: python -m unittest lab.as01b_alt_stt.test_benchmark lab.as01b_alt_stt.test_vad_proof lab.as01b_alt_stt.test_separate_vad -v
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          path: .upstream-whisper-headers
+          persist-credentials: false
+      - name: Compile candidate native bridge and worker before acquiring model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $head = git -C .upstream-whisper-headers rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne '4979e04f5dcaccb36057e059bbaed8a2f5288315') { throw 'Upstream header revision mismatch' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs -or $LASTEXITCODE -ne 0) { throw 'MSVC x64 unavailable' }
+          $env:ZVX_VCVARS = Join-Path $vs 'VC/Auxiliary/Build/vcvars64.bat'
+          $cmdfile = Join-Path $env:RUNNER_TEMP 'zvx-whisper-compile.cmd'
+          @'
+          @echo off
+          call "%ZVX_VCVARS%"
+          if errorlevel 1 exit /b 1
+          cl /nologo /std:c++17 /O2 /EHsc /MT /LD /I"%GITHUB_WORKSPACE%\.upstream-whisper-headers\include" /I"%GITHUB_WORKSPACE%\.upstream-whisper-headers\ggml\include" /Fo"%RUNNER_TEMP%\ZeusWhisperBridge.obj" "%GITHUB_WORKSPACE%\lab\as01b_native_whisper\bridge.cpp" /link /OUT:"%RUNNER_TEMP%\ZeusWhisperBridge.dll" /IMPLIB:"%RUNNER_TEMP%\ZeusWhisperBridge.lib"
+          exit /b %errorlevel%
+          '@ | Set-Content -LiteralPath $cmdfile -Encoding ascii
+          & $env:ComSpec /d /c $cmdfile
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path "$env:RUNNER_TEMP/ZeusWhisperBridge.dll")) { throw 'Native bridge compile failure' }
+          $env:CGO_ENABLED = '0'
+          $env:GOARCH = 'amd64'
+          go build -trimpath -o "$env:RUNNER_TEMP/ZeusSTT-native.exe" ./lab/as01b_native_whisper_worker
+          if ($LASTEXITCODE -ne 0) { throw 'Native worker compile failure' }
       - name: Verify original unchanged fixture artifact
         shell: pwsh
         env:
@@ -38,15 +72,15 @@ jobs:
           run-id: 52025035458
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/natural-fixtures
-      - name: Prove independent VAD and byte-identical unmodified speech decoder
+      - name: Run real in-memory native candidate with consent and silence controls
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -B -m lab.as01b_alt_stt.separate_vad "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-separate-vad-proof"
-          if ($LASTEXITCODE -ne 0) { throw 'Independent gate failed; stop and retain actual results' }
+          python -B -m lab.as01b_native_whisper.prove "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/native-whisper-root" "$env:RUNNER_TEMP/ZeusWhisperBridge.dll" "$env:RUNNER_TEMP/ZeusSTT-native.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Native proof failed; no desktop integration' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AS01B-separate-vad-proof-receipts
-          path: ${{ runner.temp }}/stt-separate-vad-proof/separate-vad-proof.json
+          name: AS01B-native-whisper-worker-receipt
+          path: ${{ runner.temp }}/native-whisper-proof.json
           if-no-files-found: warn

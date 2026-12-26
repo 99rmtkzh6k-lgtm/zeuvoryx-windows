@@ -133,6 +133,12 @@ jobs:
           # Ephemeral CI only. Exercise the same fixed path as the desktop.
           $productDir = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
           if (Test-Path -LiteralPath $productDir) { throw 'Unexpected preexisting ZEUVORYX installation' }
+          # AS01A negative control before any runtime bytes exist.
+          $env:ZEUS_AS01A_MISSING = '1'
+          try {
+            go test -count=1 -v -timeout 190s -run '^TestZeusAS01AMissingWebViewLAB$' .
+            if ($LASTEXITCODE -ne 0) { throw 'AS01A actual absent-runtime DOM proof failed' }
+          } finally { Remove-Item Env:ZEUS_AS01A_MISSING }
           $runtimeDir = Join-Path $productDir 'ZeusRuntime/b13689'
           New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
           $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -158,6 +164,10 @@ jobs:
           try {
             go test -count=1 -v -run '^TestZeusReal(RuntimeBridge|WebViewCreation)LAB$' .
             $testExit = $LASTEXITCODE
+            if ($testExit -eq 0) {
+              go test -count=1 -v -timeout 190s -run '^TestZeusAS01ARealWebViewLAB$' .
+              $testExit = $LASTEXITCODE
+            }
           } finally {
             $remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue)
             Write-Host "llama-server.exe processes after test: $($remaining.Count)"

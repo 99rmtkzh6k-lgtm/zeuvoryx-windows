@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-26",
+  "commit": "387802b4bb998b90c2e29d8f37a4e01263bd8163",
+  "run": 51942823151,
+  "job": 160597047210,
+  "steps_passed": 21,
+  "conclusion": "success",
+  "local_fixtures": 10,
+  "windows_fixtures": 10,
+  "js": {
+    "passed": 78,
+    "total": 78
+  },
+  "source_archive_digest_recomputed_locally": true,
+  "resources": {
+    "scope": "unsigned LAB PE identity resources only",
+    "version": "3.0.27",
+    "source_artifact": 17589037832,
+    "source_run": 51155914554,
+    "source_exe_sha256": "4313a6ac582235f87fb182e2d44816cedc72313df5f906e41c0a2a2ea326b456",
+    "source_ico_sha256": "a7ece42e864f771f31e06bd90225bf6a16ccd4a6c088d9f254841eb9b4fff9ab",
+    "source_archive_sha256": "a2523c846814810c77a711fd7b2c2d5b00235592a81e872754eb6d3f4665a404",
+    "frames": [
+      {
+        "width": 16,
+        "height": 16,
+        "id": 2,
+        "language": 1033,
+        "bytes": 852,
+        "sha256": "bd179817649252d412ff465cbc9b367688e9f23752d767dcfc8fcd3996d4b808"
+      },
+      {
+        "width": 24,
+        "height": 24,
+        "id": 3,
+        "language": 1033,
+        "bytes": 1725,
+        "sha256": "97ff2433e6f37fed21302920a36ab6d9e42a9661bf20fd726803f102e126a542"
+      },
+      {
+        "width": 32,
+        "height": 32,
+        "id": 4,
+        "language": 1033,
+        "bytes": 2848,
+        "sha256": "6dfecc277d5029b4dc17cfb99b061ed16b97600ffb8b708dff0c79b3729c1f8f"
+      },
+      {
+        "width": 48,
+        "height": 48,
+        "id": 5,
+        "language": 1033,
+        "bytes": 5884,
+        "sha256": "e89a25187a6d07516890cc8b04cfe857171b74e1a65ca8862cffdabe67f06bbb"
+      },
+      {
+        "width": 64,
+        "height": 64,
+        "id": 6,
+        "language": 1033,
+        "bytes": 9946,
+        "sha256": "026d8bc781e7c19ddc0e981cc4aca4d2c9faacb93eb74b8ee7a2e981756a06b1"
+      },
+      {
+        "width": 128,
+        "height": 128,
+        "id": 7,
+        "language": 1033,
+        "bytes": 35300,
+        "sha256": "3920293baccecdf2f4e44e6cc462ec466e92759be6a9e3ad4abdbd7f605576d6"
+      },
+      {
+        "width": 256,
+        "height": 256,
+        "id": 8,
+        "language": 1033,
+        "bytes": 120274,
+        "sha256": "e36dc3a42ccfa865a3f9e96d3641eefa092374d23eea8995b7aba3ffeaa587e9"
+      }
+    ],
+    "loose_ico_matches": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ],
+    "recovered_ico_sha256": "4e0d5bb1cbcfdbeb058d361e440b4f3122579aaa3f87f33bb1f93b3afebd9d5f",
+    "group_sha256": "0fd552092a07bed2b7f5a8f3887d5c6a12927c77349547be7c4d98286c42f0ac",
+    "version_resource_sha256": "342aaad2654f9fe9e78e44cd151daff8f205b810f27b4b1b1d8065dca55184c6",
+    "candidate_sha256": "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961",
+    "text_section_sha256": "0094719e48b4283d144e4a2b6536455cc26930277a18b348c2d6d3ab4504dd3c",
+    "icon_parity": "exact resource bytes, IDs and language",
+    "official_signature": false,
+    "release_authorized": false
+  },
+  "windows_identity": {
+    "file_version": "3.0.27.0",
+    "product_version": "3.0.27.0",
+    "company": "Leonardo A Botelho",
+    "product_name": "ZEUVORYX SHIELD LAB",
+    "original_filename": "ZEUVORYX-3.0.27-LAB.exe",
+    "cli": "3.0.27-lab",
+    "sha256": "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961"
+  },
+  "native_regression": {
+    "bridge": "PASS",
+    "webview": "PASS",
+    "remaining_llama_server_processes": 0
+  },
+  "artifacts": [
+    {
+      "id": 17910536079,
+      "name": "ZEUVORYX-327-integrated-preflight-LAB",
+      "bytes": 86930383,
+      "github_zip_digest": "sha256:c9d10028313fc90680e20e6ddf7f1a2bb23b981a1cd13adbfdda620358123c7a",
+      "zip_digest_independently_recomputed": false
+    },
+    {
+      "id": 17910023511,
+      "name": "AS00-product-identity-evidence",
+      "bytes": 1559,
+      "github_zip_digest": "sha256:335d53158d24fce127b23d44950bfd2ccb5b6f96bbc484bdbbe0e0ca187ebec3",
+      "zip_digest_independently_recomputed": false
+    }
+  ],
+  "main_head": "0bc833b65cc6d28b436465f77c89ff37bbd32a60",
+  "limitations": [
+    "Identity proof only for built unsigned LAB executable, not signed or installed product.",
+    "Prior full composition proof used previous binary; repeat with artifact 17910536079 before integral installer.",
+    "Historical source run failed overall; source is authorized icon material only, not approved release.",
+    "No updater activation, no physical homologation, no commercial publication."
+  ],
+  "release_authorized": false
+}

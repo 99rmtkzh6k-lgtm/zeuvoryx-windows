@@ -1,5 +1,5 @@
 # 26/12/2026 — ZEUVORYX SHIELD 3.0.27 LAB — AS-00
-- Identidade 3.0.27 LAB: recuperados 7 quadros do EXE histórico sem alterar imagens; ICO externo divergente. Gate de identidade e regressão Windows pendentes; nenhuma publicação.
+- Identidade do EXE aprovada em [51942823151 SUCCESS 21/21](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51942823151); versão/fabricante e ícones 7/7 comprovados, regressão verde. Novo artefato 17910536079. Próximo: composição/instalador integral. Nenhuma publicação.
 
 - Conversa local limitada pela ponte nativa e WebView2 real: [run 51892640162](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51892640162), SUCCESS, 17/17 etapas, 78/78 JavaScript, modelo Qwen 0,5B, geração rotulada não verificada.
 - Adicionado bloco isolado de instalação offline do runtime (não do produto completo): scripts de pacote, verificação de hashes, Inno Setup LAB separado, prova Windows com conta realmente padrão vinculada ao SID, desinstalação pelo uninstaller próprio. Testes locais Python 3/3 e YAML válido; Windows CI [51893987701](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51893987701) comprovou instalação, execução padrão e desinstalação. Licenças coletadas com os bytes de origem, revisão completa pendente.

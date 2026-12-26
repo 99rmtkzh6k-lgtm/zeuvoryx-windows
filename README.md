@@ -1,5 +1,5 @@
 # ZEUVORYX SHIELD — Segurança complementar inteligente para Windows
-- Identidade 3.0.27 LAB: recuperados 7 quadros do EXE histórico sem alterar imagens; ICO externo divergente. Gate de identidade e regressão Windows pendentes; nenhuma publicação.
+- Identidade do EXE aprovada em [51942823151 SUCCESS 21/21](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51942823151); versão/fabricante e ícones 7/7 comprovados, regressão verde. Novo artefato 17910536079. Próximo: composição/instalador integral. Nenhuma publicação.
 
 **Candidato de engenharia 3.0.27 LAB — Windows x64, 26/12/2026. NÃO homologado para distribuição comercial.**
 

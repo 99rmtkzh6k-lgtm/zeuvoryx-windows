@@ -1,5 +1,5 @@
 # Central de atualização — estado vigente 26/12/2026
-- Identidade 3.0.27 LAB: recuperados 7 quadros do EXE histórico sem alterar imagens; ICO externo divergente. Gate de identidade e regressão Windows pendentes; nenhuma publicação.
+- Identidade do EXE aprovada em [51942823151 SUCCESS 21/21](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51942823151); versão/fabricante e ícones 7/7 comprovados, regressão verde. Novo artefato 17910536079. Próximo: composição/instalador integral. Nenhuma publicação.
 
 **3.0.27 LAB não é release comercial nem atualização assinada autorizada.** O pacote AS-00 do runtime isolado não é um instalador do produto completo, não substitui o atualizador histórico e não é ofertado a usuários. Testes de instalação/desinstalação e identidade final ainda pendentes; manter as instalações aprovadas e a MAIN intactas. Nenhuma alteração de versão publicada ou canal automático.
 

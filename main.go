@@ -24,6 +24,7 @@ import (
 	"github.com/zeuvoryx/zeuvoryx/engine"
 	"github.com/zeuvoryx/zeuvoryx/scanplan"
 	"github.com/zeuvoryx/zeuvoryx/ui"
+	"github.com/zeuvoryx/zeuvoryx/updater"
 )
 
 type State struct {
@@ -472,6 +473,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 }
 
 func main() {
+	version := flag.Bool("version", false, "mostra a versão LAB e encerra")
 	scan := flag.String(
 		"scan",
 		"",
@@ -491,6 +493,10 @@ func main() {
 	)
 
 	flag.Parse()
+	if *version {
+		fmt.Println(updater.Current + "-lab")
+		return
+	}
 
 	s := engine.New()
 

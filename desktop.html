@@ -188,9 +188,9 @@ el('diagSave').onclick=()=>action(async()=>{const path=await window.diagExport()
 setInterval(()=>{if(!el('diagnostics').classList.contains('hidden'))diagRefresh()},2000);
 
 const zLabCopy={
- 'pt-BR':['Diagnóstico local 3.0.3','Laboratório: sem servidor mundial, chave oficial, atualização automática ou remediação automática. Testes fictícios; não alteram arquivos.','Testar componentes','Atualizações assinadas','Estatísticas assinadas','Política de remediação','Aprovado','Falhou','Testando...'],
- 'en-US':['Local diagnostics 3.0.3','Lab: no global server, owner key, automatic updates or automatic remediation. Inert tests; no files changed.','Test components','Signed updates','Signed statistics','Remediation policy','Passed','Failed','Testing...'],
- 'es-ES':['Diagnóstico local 3.0.3','Laboratorio: sin servidor mundial, clave del propietario, actualización automática ni remediación automática. Pruebas inertes; sin modificar archivos.','Probar componentes','Actualizaciones firmadas','Estadísticas firmadas','Política de remediación','Aprobado','Falló','Probando...']
+ 'pt-BR':['Diagnóstico local 3.0.27','Laboratório: sem servidor mundial, chave oficial, atualização automática ou remediação automática. Testes fictícios; não alteram arquivos.','Testar componentes','Atualizações assinadas','Estatísticas assinadas','Política de remediação','Aprovado','Falhou','Testando...'],
+ 'en-US':['Local diagnostics 3.0.27','Lab: no global server, owner key, automatic updates or automatic remediation. Inert tests; no files changed.','Test components','Signed updates','Signed statistics','Remediation policy','Passed','Failed','Testing...'],
+ 'es-ES':['Diagnóstico local 3.0.27','Laboratorio: sin servidor mundial, clave del propietario, actualización automática ni remediación automática. Pruebas inertes; sin modificar archivos.','Probar componentes','Actualizaciones firmadas','Estadísticas firmadas','Política de remediación','Aprobado','Falló','Probando...']
 };
 function zLabText(){return zLabCopy[document.documentElement.lang]||zLabCopy['pt-BR']}
 let zLabLast=null;

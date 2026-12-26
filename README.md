@@ -1,4 +1,5 @@
 # ZEUVORYX SHIELD — Segurança complementar inteligente para Windows
+- Identidade 3.0.27 LAB: recuperados 7 quadros do EXE histórico sem alterar imagens; ICO externo divergente. Gate de identidade e regressão Windows pendentes; nenhuma publicação.
 
 **Candidato de engenharia 3.0.27 LAB — Windows x64, 26/12/2026. NÃO homologado para distribuição comercial.**
 

@@ -52,3 +52,12 @@ func TestEmptyAndSameVersionRelease(t *testing.T) {
  var r release; r.Pre=true; r.Tag="v3.0.5-lab"; r.Assets=append(r.Assets,struct{Name string `json:"name"`}{"ZEUVORYX-LAB-Setup-3.0.5.exe"})
  if got:=selectRelease([]release{r},"3.0.5","windows","amd64",true);!got.Found||got.Available {t.Fatal(got)}
 }
+
+// The LAB candidate must not offer historical or same-version packages as newer.
+func TestLAB327CurrentVersion(t *testing.T) {
+ if Current != "3.0.27" {t.Fatal(Current)}
+ for _,x:=range []struct{version string; available bool}{{"3.0.26",false},{"3.0.27",false},{"3.0.28",true}} {
+  var r release; r.Pre=true;r.Tag="v"+x.version+"-lab";r.Assets=append(r.Assets,struct{Name string `json:"name"`}{"ZEUVORYX-LAB-Setup-"+x.version+".exe"})
+  if got:=selectRelease([]release{r},Current,"windows","amd64",true);got.Available!=x.available||got.Current!=Current {t.Fatal(x,got)}
+ }
+}

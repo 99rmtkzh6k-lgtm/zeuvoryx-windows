@@ -8,6 +8,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   direct:
     if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
@@ -33,6 +34,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Test PE resource construction before building
+        shell: pwsh
+        run: |
+          python -m unittest lab.as00_identity.test_identity -v
+          if ($LASTEXITCODE -ne 0) { throw 'PE identity fixture failure' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: ZEUVORYX-3.0.26-LAB-Windows-x64-candidate-not-homologated
+          run-id: 51155914554
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-icon-source
       - name: Preflight Classics host
         shell: pwsh
         run: |
@@ -87,6 +99,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go' ':!setup309.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
+      - name: Restore original icon resources and verify actual EXE identity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'dist/ZEUVORYX-3.0.27-LAB.exe').Path
+          $receipt = Join-Path $env:RUNNER_TEMP 'product-identity.json'
+          python -B -m lab.as00_identity.identity "$env:RUNNER_TEMP/original-icon-source" $exe $receipt
+          if ($LASTEXITCODE -ne 0) { throw 'Original icon or version resource verification failed' }
+          $v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          $fileVersion = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
+          $productVersion = "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)"
+          if ($fileVersion -cne '3.0.27.0' -or $productVersion -cne '3.0.27.0' -or $v.CompanyName -cne 'Leonardo A Botelho' -or $v.ProductName -cne 'ZEUVORYX SHIELD LAB' -or $v.OriginalFilename -cne 'ZEUVORYX-3.0.27-LAB.exe') { throw 'Actual Windows PE metadata differs' }
+          $version = & $exe -version
+          if ($LASTEXITCODE -ne 0 -or $version -cne '3.0.27-lab') { throw 'Actual EXE CLI identity mismatch' }
+          $proof = [ordered]@{ file_version = $fileVersion; product_version = $productVersion; company = $v.CompanyName; product_name = $v.ProductName; original_filename = $v.OriginalFilename; cli = $version; sha256 = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant(); release_authorized = $false }
+          $proof | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/product-identity-windows.json"
+          Get-Content "$env:RUNNER_TEMP/product-identity-windows.json"
       - uses: actions/upload-artifact@v4
         with:
           name: ZEUVORYX-327-integrated-preflight-LAB
@@ -135,3 +164,12 @@ jobs:
             }
           }
           if ($testExit -ne 0) { throw "Real Zeus LAB inference failed (go exit $testExit)" }
+      - name: Retain PE identity proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS00-product-identity-evidence
+          path: |
+            ${{ runner.temp }}/product-identity.json
+            ${{ runner.temp }}/product-identity-windows.json
+          if-no-files-found: warn

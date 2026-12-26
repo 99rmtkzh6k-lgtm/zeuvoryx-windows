@@ -224,27 +224,17 @@ public static class ZvxStandardWindowFixture {
         var result = new Label { Text="Waiting", Top=80, Left=10, Width=320 };
         button.Click += (sender,e) => result.Text = "AS01_FIXTURE_RENDERED:" + input.Text;
         form.Controls.Add(input); form.Controls.Add(button); form.Controls.Add(result);
-        if (args.Length == 2) {
-            form.Shown += (sender,e) => {
-                using (var stream = new System.IO.FileStream(args[1], System.IO.FileMode.CreateNew, System.IO.FileAccess.Write, System.IO.FileShare.None))
-                using (var writer = new System.IO.StreamWriter(stream)) {
-                    writer.WriteLine("pid=" + System.Diagnostics.Process.GetCurrentProcess().Id);
-                    writer.WriteLine("root=" + form.Handle.ToInt64());
-                    writer.WriteLine("edit=" + input.Handle.ToInt64());
-                    writer.WriteLine("button=" + button.Handle.ToInt64());
-                }
-            };
-        }
         Application.Run(form);
         return code;
     }
 }
 '@ -ReferencedAssemblies 'System.Windows.Forms.dll','System.Drawing.dll' -OutputAssembly $fixtureExe -OutputType WindowsApplication
-        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS' -Arguments @('0',('"' + $fixtureHandles + '"')) -Interaction { param($hwnd) Confirm-AS01UiaFixture $hwnd $fixtureHandles }
+        Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_FIXTURE_PASS' -Arguments @('0')
         Assert-Window $fixtureExe 'ZEUVORYX AS00 Standard Window Fixture' 'AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS' -ExpectedExit 23 -Arguments @('23')
+        Assert-Window (Join-Path $PSScriptRoot 'webview-fixture.exe') 'ZEUVORYX provider diagnostic WebView2' 'AS01A_WEBVIEW_FIXTURE_CLOSE_PASS' -Arguments @(('"' + $fixtureHandles + '"')) -Interaction { param($hwnd) Confirm-AS01UiaFixture $hwnd $fixtureHandles }
     } finally {
         if (Test-Path -LiteralPath $fixtureExe) { Remove-Item -LiteralPath $fixtureExe -Force }
-        if (Test-Path -LiteralPath $fixtureHandles) { Remove-Item -LiteralPath $fixtureHandles -Force }
+        foreach ($receipt in @($fixtureHandles,($fixtureHandles + '.event'))) { if (Test-Path -LiteralPath $receipt) { Remove-Item -LiteralPath $receipt -Force } }
     }
     exit 0
 }

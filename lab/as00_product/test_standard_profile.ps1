@@ -8,6 +8,13 @@ try {
     New-Item -ItemType Directory -Path $dir | Out-Null
     & icacls.exe $dir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'
     if ($LASTEXITCODE -ne 0) { throw 'Isolated fixture ACL failed' }
+    # Compile the exact WebView2 action fixture proved by run 51980456004.
+    $fixtureSource = Join-Path $PSScriptRoot 'webview_fixture_windows.go'
+    Push-Location (Join-Path $PSScriptRoot '..\..\third_party\go-webview2')
+    try {
+        & go build -trimpath -o (Join-Path $dir 'webview-fixture.exe') $fixtureSource
+        if ($LASTEXITCODE -ne 0) { throw 'Proven WebView2 fixture build failed' }
+    } finally { Pop-Location }
     $scriptPath = Join-Path $dir 'probe.ps1'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'product_standard_user_probe.ps1') -Destination $scriptPath
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1') -Destination $dir
@@ -19,9 +26,9 @@ try {
     }
     . (Join-Path $PSScriptRoot 'native_profile_launch.ps1')
     $out = Join-Path $env:RUNNER_TEMP ('as00-profile-' + [Guid]::NewGuid().ToString('N') + '.stdout.log')
-    Invoke-NativeProfileProbe -User $name -Password $secret -Sid $account.SID.Value -Probe $scriptPath -Log $out -Timeout 90000 -ProfileOnly
+    Invoke-NativeProfileProbe -User $name -Password $secret -Sid $account.SID.Value -Probe $scriptPath -Log $out -Timeout 180000 -ProfileOnly
     $observed = Get-Content -LiteralPath $out -Raw
-    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS",'AS01A_UIA_FIXTURE_PASS','AS00_STANDARD_WINDOW_FIXTURE_PASS','AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS','AS00_WINDOW_NATIVE_EXIT code=0x00000000 expected=0x00000000','AS00_WINDOW_NATIVE_EXIT code=0x00000017 expected=0x00000017')) {
+    foreach ($marker in @("AS00_STANDARD_TOKEN_PASS SID=$($account.SID.Value)","AS00_PROFILE_PASS SID=$($account.SID.Value) NATIVE_ENVIRONMENT=PASS",'AS01A_UIA_FIXTURE_PASS','AS01A_WEBVIEW_FIXTURE_CLOSE_PASS','AS00_STANDARD_WINDOW_FIXTURE_PASS','AS00_STANDARD_WINDOW_NONZERO_FIXTURE_PASS','AS00_WINDOW_NATIVE_EXIT code=0x00000000 expected=0x00000000','AS00_WINDOW_NATIVE_EXIT code=0x00000017 expected=0x00000017')) {
         if (!$observed.Contains($marker)) { throw "Missing token-bound profile marker: $marker" }
     }
     Write-Host 'AS00_STANDARD_PROFILE_FIXTURE_PASS'

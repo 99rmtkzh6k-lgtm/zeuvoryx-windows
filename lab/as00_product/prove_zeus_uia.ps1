@@ -3,10 +3,6 @@ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class ZvxAS01NativeControl {
-    [DllImport("user32.dll")]
-    public static extern bool IsChild(IntPtr parent, IntPtr child);
-}
 public static class ZvxAS01Memory {
     [StructLayout(LayoutKind.Sequential)]
     public struct Status {
@@ -24,17 +20,15 @@ public static class ZvxAS01Memory {
 }
 '@
 function Find-AS01Control($Root,[string]$Id,[string[]]$Names,$Type) {
-    $scope = [System.Windows.Automation.TreeScope]::Descendants
-    $typeCondition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty,$Type)
+    # Use a fresh full descendant query as proved by run 51980456004.
+    $nodes = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
     if ($Id) {
-        $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($typeCondition,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::AutomationIdProperty,$Id)))
-        $match = $Root.FindAll($scope,$condition)
+        $match = @($nodes | Where-Object { $_.Current.AutomationId -ceq $Id -and $_.Current.ControlType -eq $Type })
         if ($match.Count -eq 1) { return $match[0] }
         if ($match.Count -gt 1) { throw "AS01 duplicate automation id: $Id" }
     }
     foreach ($name in $Names) {
-        $condition = [System.Windows.Automation.AndCondition]::new([System.Windows.Automation.Condition[]]@($typeCondition,[System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$name)))
-        $match = $Root.FindAll($scope,$condition)
+        $match = @($nodes | Where-Object { $_.Current.Name -ceq $name -and $_.Current.ControlType -eq $Type })
         if ($match.Count -eq 1) { return $match[0] }
         if ($match.Count -gt 1) { throw "AS01 ambiguous accessible name: $name" }
     }
@@ -57,12 +51,32 @@ function Invoke-AS01Control($Control) {
     if (!$Control.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)) { throw 'AS01 InvokePattern unavailable' }
     $pattern.Invoke()
 }
-function Set-AS01Value($Control,[string]$Value) {
-    if (!$Control.Current.IsEnabled) { throw 'AS01 edit disabled' }
-    $pattern = $null
-    if (!$Control.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$pattern) -or $pattern.Current.IsReadOnly) { throw 'AS01 ValuePattern unavailable or readonly' }
-    $pattern.SetValue($Value)
-    if ($pattern.Current.Value -cne $Value) { throw 'AS01 edit value differs' }
+function Set-AS01Value($Root,[string]$Id,[string[]]$Names,[string]$Value) {
+    $target = Wait-AS01 {
+        $control = Find-AS01Control $Root $Id $Names ([System.Windows.Automation.ControlType]::Edit)
+        if ($control -and $control.Current.IsEnabled) {
+            $p = $null
+            if ($control.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p) -and !$p.Current.IsReadOnly) { @{ pattern=$p } }
+        }
+    } 15 "writable edit $Id"
+    $target.pattern.SetValue($Value)
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $null = Wait-AS01 {
+        $fresh = Find-AS01Control $Root $Id $Names ([System.Windows.Automation.ControlType]::Edit)
+        $p = $null
+        if ($fresh -and $fresh.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p) -and $p.Current.Value -ceq $Value) { $true }
+    } 5 "fresh readback $Id (one write, no retry)"
+    Write-Host "AS01_UIA_VALUE_CONFIRMED id=$Id elapsed_ms=$($watch.ElapsedMilliseconds)"
+}
+function Invoke-AS01Target($Root,[string]$Id,[string[]]$Names) {
+    $target = Wait-AS01 {
+        $control = Find-AS01Control $Root $Id $Names ([System.Windows.Automation.ControlType]::Button)
+        if ($control -and $control.Current.IsEnabled) {
+            $p = $null
+            if ($control.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$p)) { $control }
+        }
+    } 15 "enabled button $Id"
+    Invoke-AS01Control $target
 }
 function Read-AS01Text($Root) {
     $nodes = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
@@ -91,41 +105,32 @@ function Write-AS01TreeDiagnostic($Root) {
         for ($i=0; $i -lt [Math]::Min(40,$nodes.Count); $i++) { Write-AS01ElementDiagnostic $nodes[$i] "descendant-$i" }
     } catch { Write-Host "AS01_UIA_TREE_UNAVAILABLE error=$($_.Exception.Message)" }
 }
-function Get-AS01FixtureElement([IntPtr]$RootHwnd,[IntPtr]$ChildHwnd,[uint32]$ExpectedPid,[string]$Role) {
-    [uint32]$childPid = 0
-    $thread = [ZvxWindowObservation]::GetWindowThreadProcessId($ChildHwnd,[ref]$childPid)
-    if ($ChildHwnd -eq [IntPtr]::Zero -or $thread -eq 0 -or $childPid -ne $ExpectedPid -or ![ZvxAS01NativeControl]::IsChild($RootHwnd,$ChildHwnd)) {
-        throw "AS01 fixture child identity mismatch: role=$Role hwnd=$ChildHwnd pid=$childPid"
-    }
-    $control = [System.Windows.Automation.AutomationElement]::FromHandle($ChildHwnd)
-    if ($null -eq $control) { throw "AS01 UIA provider not found for exact fixture HWND: $Role" }
-    Write-AS01ElementDiagnostic $control $Role
-    if ($control.Current.ProcessId -ne $ExpectedPid -or [long]$control.Current.NativeWindowHandle -ne $ChildHwnd.ToInt64()) {
-        throw "AS01 UIA/native fixture identity mismatch: $Role"
-    }
-    return $control
-}
 function Confirm-AS01UiaFixture([IntPtr]$Hwnd,[string]$HandleReceipt) {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
-    $null = Wait-AS01 { if (Test-Path -LiteralPath $HandleReceipt -PathType Leaf) { $true } } 5 'fixture handle receipt'
-    $record = Get-Content -LiteralPath $HandleReceipt -Raw | ConvertFrom-StringData
+    $record = Wait-AS01 {
+        if (Test-Path -LiteralPath $HandleReceipt -PathType Leaf) {
+            try {
+                $r = Get-Content -LiteralPath $HandleReceipt -Raw | ConvertFrom-StringData
+                if ($r.Count -eq 2 -and $r.ContainsKey('pid') -and $r.ContainsKey('root')) { $r }
+            } catch {}
+        }
+    } 35 'WebView2 fixture ready receipt'
     [uint32]$pidActual = 0
     $thread = [ZvxWindowObservation]::GetWindowThreadProcessId($Hwnd,[ref]$pidActual)
-    if ($record.Count -ne 4 -or $thread -eq 0 -or [long]$record.root -ne $Hwnd.ToInt64() -or [uint32]$record.pid -ne $pidActual) {
-        throw 'AS01 fixture root receipt does not match actual window'
-    }
-    $editHwnd = [IntPtr]([long]$record.edit)
-    $buttonHwnd = [IntPtr]([long]$record.button)
-    if ($editHwnd -eq $buttonHwnd) { throw 'AS01 duplicate fixture child handles' }
-    # The fixture itself reports its known controls. Unlike WinForms Name /
-    # AutomationId matching, these identities are verified against live Win32.
-    # The product path never uses this receipt or this fixture-only method.
-    $edit = Get-AS01FixtureElement $Hwnd $editHwnd $pidActual 'fixture-edit'
-    $button = Get-AS01FixtureElement $Hwnd $buttonHwnd $pidActual 'fixture-button'
-    Set-AS01Value $edit 'AS01_FIXTURE_VALUE'
-    Invoke-AS01Control $button
-    $null = Wait-AS01 { if ((Read-AS01Text $root).Contains('AS01_FIXTURE_RENDERED:AS01_FIXTURE_VALUE')) { $true } } 10 'fixture result'
-    Write-Host 'AS01A_UIA_FIXTURE_PASS'
+    if ($thread -eq 0 -or [long]$record.root -ne $Hwnd.ToInt64() -or [uint32]$record.pid -ne $pidActual) { throw 'AS01 WebView2 fixture root receipt mismatch' }
+    $eventPath = $HandleReceipt + '.event'
+    if (Test-Path -LiteralPath $eventPath) { throw 'Unexpected event before fixture interaction' }
+    $value = 'ZVX_ACTION_' + [Guid]::NewGuid().ToString('N')
+    Set-AS01Value $root 'diagEdit' @() $value
+    if (Test-Path -LiteralPath $eventPath) { throw 'Unexpected event before fixture invocation' }
+    Invoke-AS01Target $root 'diagButton' @()
+    $event = Wait-AS01 {
+        if (Test-Path -LiteralPath $eventPath -PathType Leaf) {
+            try { Get-Content -LiteralPath $eventPath -Raw | ConvertFrom-Json } catch {}
+        }
+    } 10 'WebView2 fixture DOM event receipt'
+    if ($event.value -cne $value -or $event.result -cne ('ZVX_UIA_WEBVIEW_RESULT:' + $value) -or $event.pid -ne $pidActual) { throw 'AS01 fixture actual DOM/Go receipt mismatch' }
+    Write-Host "AS01A_UIA_FIXTURE_PASS method=UIA value=$($event.value) result=$($event.result) pid=$pidActual"
 }
 function Get-AS01Policy($Memory) {
     if ($Memory.Total -ge 15GB -and $Memory.Available -ge 6GB) { return 'complete' }
@@ -135,17 +140,14 @@ function Get-AS01Policy($Memory) {
 function Confirm-AS01InstalledConversation([IntPtr]$Hwnd) {
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($Hwnd)
     $buttonType = [System.Windows.Automation.ControlType]::Button
-    $editType = [System.Windows.Automation.ControlType]::Edit
-    $toggle = Wait-AS01 { Find-AS01Control $root 'zCompanionToggle' @('Conversar','Talk') $buttonType } 25 'actual Zeus toggle'
+    $null = Wait-AS01 { Find-AS01Control $root 'zCompanionToggle' @('Conversar','Talk') $buttonType } 25 'actual Zeus toggle'
     # First-opening overlay can exist on a fresh profile. Dismiss its own explicit button only.
     $intro = Find-AS01Control $root '' @('ENTENDI, PODE ABRIR','I UNDERSTAND, OPEN','ENTENDIDO, ABRIR') $buttonType
     if ($intro) { Invoke-AS01Control $intro }
-    Invoke-AS01Control $toggle
-    $name = Wait-AS01 { Find-AS01Control $root 'zCompanionName' @('Como devo chamar você?','What should I call you?','¿Cómo debo llamarte?') $editType } 15 'profile name'
-    Set-AS01Value $name 'LAB AS01A'
-    $use = Wait-AS01 { Find-AS01Control $root 'zCompanionUse' @('Continuar','Continue') $buttonType } 10 'profile continue'
-    Invoke-AS01Control $use
-    $question = Wait-AS01 { Find-AS01Control $root 'zCompanionQuestion' @('Converse com Zeus','Ask about a feature','Pregunta sobre una función') $editType } 10 'question'
+    Invoke-AS01Target $root 'zCompanionToggle' @('Conversar','Talk')
+    Set-AS01Value $root 'zCompanionName' @('Como devo chamar você?','What should I call you?','¿Cómo debo llamarte?') 'LAB AS01A'
+    Invoke-AS01Target $root 'zCompanionUse' @('Continuar','Continue')
+    $questionNames = @('Converse com Zeus','Ask about a feature','Pregunta sobre una función')
     $ask = Wait-AS01 { Find-AS01Control $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar') $buttonType } 10 'ask button'
     $language = switch ($ask.Current.Name) { 'Ask' {'en'} 'Preguntar' {'es'} 'Perguntar' {'pt'} default { throw "AS01 unexpected locale: $($ask.Current.Name)" } }
     $prompts = (@{
@@ -153,16 +155,16 @@ function Confirm-AS01InstalledConversation([IntPtr]$Hwnd) {
         en=@('What is the capital of Brazil?','Write a short and friendly greeting in English.','Unverified local creation','Local generation is unavailable now')
         es=@('¿Cuál es la capital de Brasil?','Escribe un saludo breve y amable en español.','Creación local no verificada','La generación local no está disponible ahora')
     })[$language]
-    Set-AS01Value $question $prompts[0]
-    Invoke-AS01Control $ask
+    Set-AS01Value $root 'zCompanionQuestion' $questionNames $prompts[0]
+    Invoke-AS01Target $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar')
     $fact = Wait-AS01 {
         $text = Read-AS01Text $root
-        if ($text -match '(?i)Bras[ií]lia' -and $text.Contains('https://www.ibge.gov.br/biblioteca/visualizacao/livros/liv64824_transparencia_mapa_limite_uf.pdf')) { $text }
+        if ($text.Contains($prompts[0]) -and $text -match '(?i)Bras[ií]lia' -and $text.Contains('https://www.ibge.gov.br/biblioteca/visualizacao/livros/liv64824_transparencia_mapa_limite_uf.pdf')) { $text }
     } 15 'verified fact and exact source'
     Write-Host "AS01A_INSTALLED_TEXT_PASS language=$language fact=Brasilia source=IBGE"
     $before = [ZvxAS01Memory]::Read()
-    Set-AS01Value $question $prompts[1]
-    Invoke-AS01Control $ask
+    Set-AS01Value $root 'zCompanionQuestion' $questionNames $prompts[1]
+    Invoke-AS01Target $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar')
     $creation = Wait-AS01 {
         $text = Read-AS01Text $root
         if (($text.Contains($prompts[2]) -and $text.Contains('unverified-local-generation')) -or $text.Contains($prompts[3])) { $text }

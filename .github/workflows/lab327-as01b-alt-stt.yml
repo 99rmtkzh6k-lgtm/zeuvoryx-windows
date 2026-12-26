@@ -1,0 +1,49 @@
+name: LAB 327 AS01B alternative local STT benchmark
+on:
+  push:
+    branches: [lab-327-as01b-natural-speech-diagnostic]
+    paths:
+      - 'lab/as01b_alt_stt/**'
+      - '.github/workflows/lab327-as01b-alt-stt.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test fixture preservation, WER and safe archive rules
+        run: python -m unittest lab.as01b_alt_stt.test_benchmark -v
+      - name: Verify original unchanged fixture artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17941158737" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne 52025035458 -or $a.name -cne 'AS01B-natural-speech-fixtures-diagnostic-only' -or $a.digest -cne 'sha256:5a08b9fc892770900282cf641e4aeca62f8d315d29eaf762c4355466751ca678') { throw 'Original fixture artifact mismatch' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: AS01B-natural-speech-fixtures-diagnostic-only
+          run-id: 52025035458
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/natural-fixtures
+      - name: Compare CPU-only multilingual base and small models on identical PCM and silence
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -m lab.as01b_alt_stt.benchmark "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/stt-alternative"
+          if ($LASTEXITCODE -ne 0) { throw 'No alternative accepted; do not change product' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AS01B-alternative-stt-benchmark-receipts
+          path: ${{ runner.temp }}/stt-alternative/benchmark.json
+          if-no-files-found: warn

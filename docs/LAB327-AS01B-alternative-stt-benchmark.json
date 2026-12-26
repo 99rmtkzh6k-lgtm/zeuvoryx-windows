@@ -1,0 +1,14 @@
+{
+  "scope":"LAB-only engineering comparison, not product approval",
+  "native_vosk_run":52025035458,
+  "native_job":160858147369,
+  "fixture_artifact":17941158737,
+  "native_receipts":17941758149,
+  "confirmed":"12/12 speech recordings returned ready; 0/6 exact PT; 0/6 exact EN; verified runtime and PCM conversion",
+  "vendor_catalog":"https://alphacephei.com/vosk/models",
+  "interpretation":"baseline failed. Vosk small PT published error rates warrant comparative evaluation; not proof of a unique root cause.",
+  "candidate":"whisper.cpp v1.8.2, verified CPU x64 release; multilingual base-q5_1 and small-q5_1, exact upstream model hash",
+  "controls":"same verified PCM bytes, unchanged one-full-exact-per-language gate, silence must return no transcription, plus word error rate, 25s process limit, two CPU threads and observed peak working set",
+  "product_changed":false,
+  "release_authorized":false
+}

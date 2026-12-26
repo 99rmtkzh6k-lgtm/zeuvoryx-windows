@@ -1,0 +1,21 @@
+{
+  "scope": "CI harness only; no product or payload changes",
+  "run": 51949680024,
+  "job": 160618559043,
+  "source_artifact": 17910536079,
+  "evidence_artifact": 17913225542,
+  "confirmed": [
+    "native Windows profile with standard SID",
+    "installed CLI",
+    "installed benign native scanner",
+    "installed executable write access denied",
+    "main window title observed by existing check"
+  ],
+  "failure": "Installed window did not close normally; old compound assertion does not identify rejected close, timeout, or nonzero exit.",
+  "direct_regression_runs": [
+    51949679989,
+    51949145943
+  ],
+  "diagnostic": "Same standard account and process closure mechanism tested on WinForms fixture before downloads; capture owned HWND, visible/enabled state, native close request result, process exit code and stdout/stderr. No fallback or forced close can satisfy the gate.",
+  "status": "PENDING_REAL_WINDOWS_CI"
+}

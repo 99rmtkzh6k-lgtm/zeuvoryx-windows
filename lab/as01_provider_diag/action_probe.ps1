@@ -133,8 +133,26 @@ try {
     Emit 'UIA_READINESS' @{attempts=$attempt;descendants=$desc.Count;edits=$edits.Count;buttons=$buttons.Count;ready=$uia}
     if($uia){
         $method='UIA'
+        Emit 'UIA_WRITE_BEFORE' @{value=$vp.Current.Value;target=$value}
         $vp.SetValue($value)
-        if($vp.Current.Value -cne $value){throw 'UIA value readback mismatch'}
+        $clock=[Diagnostics.Stopwatch]::StartNew();$seen=$null;$reads=0
+        do {
+            $reads++
+            # Reacquire the DOM element and pattern instead of relying on an old provider reference.
+            $fresh=$element.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+            $matches=@($fresh|Where-Object {$_.Current.AutomationId -eq 'diagEdit' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit})
+            $newPattern=$null
+            if($matches.Count -eq 1 -and $matches[0].TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$newPattern)){
+                $seen=$newPattern.Current.Value
+                if($seen -ceq $value){break}
+            }
+            Start-Sleep -Milliseconds 200
+        }while($clock.ElapsedMilliseconds -lt 5000)
+        Emit 'UIA_WRITE_READBACK' @{observed=$seen;target=$value;reads=$reads;elapsed_ms=$clock.ElapsedMilliseconds}
+        if($seen -cne $value){throw 'UIA value readback mismatch after bounded fresh queries; no second write'} 
+        $freshButtons=@($fresh|Where-Object {$_.Current.AutomationId -eq 'diagButton' -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button})
+        $ip=$null
+        if($freshButtons.Count -ne 1 -or !$freshButtons[0].TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$ip)){throw 'Fresh button pattern unavailable'}
         Emit 'VALUE_WRITTEN' @{method=$method;value=$value}
         if(Test-Path -LiteralPath $eventFile){throw 'Event existed before invocation'}
         $ip.Invoke()

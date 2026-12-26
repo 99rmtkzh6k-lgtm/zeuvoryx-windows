@@ -1,0 +1,53 @@
+name: LAB327 AS01B pinned native Vosk runtime proof
+on:
+  push:
+    branches: [lab-327-as01b-voice-proof]
+    paths:
+      - 'lab/as01b_vosk_runtime_proof.py'
+      - 'lab/as01b_vosk_manifest.json'
+      - '.github/workflows/lab327-as01b-vosk-runtime-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    if: github.ref == 'refs/heads/lab-327-as01b-voice-proof'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate local SAPI speech fixtures without microphone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Speech
+          $dir = Join-Path $env:RUNNER_TEMP 'zvx-speech-fixtures'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $prompts = @{en='Hello, how are you today?';pt='Olá, bom dia.';es='Hola, buenos días.'}
+          foreach ($lang in @('en','pt','es')) {
+            $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+            try {
+              $voices = @($s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -ceq $lang })
+              if ($voices.Count -eq 0) { Write-Host "VOICE_LOCALE_UNAVAILABLE $lang"; continue }
+              $s.SelectVoice($voices[0].VoiceInfo.Name)
+              $s.SetOutputToWaveFile((Join-Path $dir "$lang.wav"))
+              $s.Speak($prompts[$lang])
+              $s.SetOutputToNull()
+            } finally { $s.Dispose() }
+          }
+      - name: Verify pinned ZIP digests, load real Vosk models and decode speech and silence
+        shell: pwsh
+        run: |
+          python -B lab/as01b_vosk_runtime_proof.py "$env:RUNNER_TEMP/zvx-speech-fixtures" "$env:RUNNER_TEMP/vosk-runtime-evidence.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Vosk native runtime proof failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LAB327-AS01B-vosk-runtime-evidence
+          path: ${{ runner.temp }}/vosk-runtime-evidence.json
+          if-no-files-found: warn

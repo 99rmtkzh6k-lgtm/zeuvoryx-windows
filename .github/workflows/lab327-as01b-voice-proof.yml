@@ -2,6 +2,9 @@ name: LAB327 AS01B local voice and Vosk candidate proof
 on:
   push:
     branches: [lab-327-as01b-voice-proof]
+    paths:
+      - 'assistant_lab/**'
+      - 'lab/as01b_verify_vosk.py'
   workflow_dispatch:
 permissions:
   contents: read

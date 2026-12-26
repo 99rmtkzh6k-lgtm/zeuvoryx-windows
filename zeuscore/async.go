@@ -62,7 +62,7 @@ func NewAsyncManager(root context.Context,c *Controller,infer Infer,o AsyncOptio
 }
 func validAsyncText(s string,n int)bool{return len(s)<=n && utf8.ValidString(s)}
 func (m *AsyncManager) Submit(r Request)(string,error){
- if r.Kind!="support" && r.Kind!="arithmetic" && r.Kind!="conversation" {return "",ErrAsyncInvalid}
+ if r.Kind!="support" && r.Kind!="arithmetic" && r.Kind!="conversation" && r.Kind!="knowledge" {return "",ErrAsyncInvalid}
  if r.Language!="pt" && r.Language!="en" && r.Language!="es" {return "",ErrAsyncInvalid}
  if !validAsyncText(r.Question,8192)||!validAsyncText(r.Initial,1024)||!validAsyncText(string(r.Topic),1024)||len(r.Steps)>32{return "",ErrAsyncInvalid}
  r.Steps=append([]ArithmeticStep(nil),r.Steps...)

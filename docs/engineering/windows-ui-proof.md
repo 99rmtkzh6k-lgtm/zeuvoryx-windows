@@ -16,3 +16,7 @@ Não extrapolar CI para PC físico, assinatura, audição ou eficácia de segura
 ### Aprendizado do gate 51975424409
 
 O preflight WinForms de 26/12/2026 atingiu janela visível e conta padrão, mas o campo de edição não foi encontrado por Name/AutomationId/ControlType. Não presumir que o nome de campo de código é exposto pelo provider. Para fixture própria, determinar a identidade por HWND real declarado por seus controles e confirmar PID/parentesco antes de acessar o elemento; verificar padrões e resultado efetivo. Microsoft Learn, consultado 26/12/2026: https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.automationelement.fromhandle . Correção ainda requer prova CI; nenhum fallback de identidade para o EXE real.
+
+### Resultado da correção de identidade — run 51976919477
+
+Identidade direta por HWND corrigiu a seleção, mas o provider devolveu Pane/patterns=[] inclusive para EDIT e BUTTON reais. O mesmo gate permanece vermelho; não repetir por nome, tipo, tempo de espera ou troca de flags sem prova. Causa interna desconhecida; capacidade UIA de WebView2 instalado ainda não testada. Diagnóstico comparativo leve de provider antes de qualquer novo pacote. Recibo 17923113634.

@@ -95,6 +95,23 @@ func runDesktop(s *State, _ bool) {
     native := &defenderController{ctx:nativeCtx, run:runDefenderOperation}
     var operationGate sync.Mutex
     var closing atomic.Bool
+    zeus := newZeusBridge(nativeCtx, nil)
+    zeusSecurity := newZeusSecurityGate(zeus)
+    zeusDone := make(chan struct{})
+    go func() {
+        defer close(zeusDone)
+        defer zeus.Close()
+        ticker := time.NewTicker(time.Second)
+        defer ticker.Stop()
+        for {
+            zeus.UpdateResources(sampleZeusResourcesWindows())
+            select {
+            case <-nativeCtx.Done(): return
+            case <-ticker.C:
+            }
+        }
+    }()
+    defer func(){zeusSecurity.Seal();stopNative();<-zeusDone}()
     defer func(){
         closing.Store(true)
         stopNative()
@@ -105,7 +122,11 @@ func runDesktop(s *State, _ bool) {
         if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()
         if closing.Load(){return false,fmt.Errorf("Interface em encerramento")}
         if native.status().Running { return false,fmt.Errorf("Aguarde a operação do Windows") }
-        if !s.startScan(path,true) { return false,fmt.Errorf("Varredura já em andamento") }
+        release, ok := zeusSecurity.Acquire()
+        if !ok { return false,fmt.Errorf("Interface em encerramento") }
+        if !s.startScan(path,true) { release(); return false,fmt.Errorf("Varredura já em andamento") }
+        s.mu.Lock(); done := s.scanDone; s.mu.Unlock()
+        if done != nil { go func(){ <-done; release() }() }
         return true,nil
     }
     var monitorEnabled atomic.Bool
@@ -128,6 +149,7 @@ func runDesktop(s *State, _ bool) {
 		}
 		return true
 	}
+    if err := registerZeusCoreBindings(bind, zeus); err != nil { return }
     // Diagnostics is opt-in; recording stays in memory and never uses a network connection.
     var diag diagRecorder
     collectDiag := func() diagSample {
@@ -180,7 +202,18 @@ func runDesktop(s *State, _ bool) {
         if closing.Load(){return false,fmt.Errorf("Interface em encerramento")}
         s.mu.Lock(); defer s.mu.Unlock()
         if s.running { return false,fmt.Errorf("Encerre a varredura ZEUVORYX antes de executar outra operação") }
-        e:=native.start(op);return e==nil,e
+        release, ok := zeusSecurity.Acquire()
+        if !ok { return false,fmt.Errorf("Interface em encerramento") }
+        e:=native.start(op)
+        if e!=nil { release(); return false,e }
+        go func(){
+            ticker:=time.NewTicker(100*time.Millisecond);defer ticker.Stop()
+            for native.status().Running {
+                select {case <-nativeCtx.Done(): return;case <-ticker.C:}
+            }
+            release()
+        }()
+        return true,nil
     }) { return }
     if !bind("nativeStatus", native.status) { return }
     if !bind("assessFraud", assessFraud) { return }
@@ -199,7 +232,7 @@ func runDesktop(s *State, _ bool) {
     }){return}
     if !bind("clamStatus",func()string{if _,e:=clamExecutable();e!=nil{return e.Error()};return "ClamAV localizado; base e operação serão verificadas ao examinar arquivo"}){return}
     if !bind("chooseClamFile",chooseClamFile){return}
-    if !bind("clamScanFile",func(path string)(map[string]any,error){operationGate.Lock();defer operationGate.Unlock();s.mu.Lock();running:=s.running;s.mu.Unlock();if running||native.status().Running{return nil,fmt.Errorf("Aguarde a operação atual")};return clamScanFile(path)}){return}
+    if !bind("clamScanFile",func(path string)(map[string]any,error){operationGate.Lock();defer operationGate.Unlock();s.mu.Lock();running:=s.running;s.mu.Unlock();if running||native.status().Running{return nil,fmt.Errorf("Aguarde a operação atual")};if closing.Load(){return nil,fmt.Errorf("Interface em encerramento")};release,ok:=zeusSecurity.Acquire();if !ok{return nil,fmt.Errorf("Interface em encerramento")};defer release();return clamScanFile(path)}){return}
     applyIntel := func(added map[string]string, remote bool) (map[string]any,error) {
         operationGate.Lock(); defer operationGate.Unlock()
         s.mu.Lock(); defer s.mu.Unlock()

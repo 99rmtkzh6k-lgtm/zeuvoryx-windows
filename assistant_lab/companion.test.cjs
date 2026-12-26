@@ -350,3 +350,73 @@ test('profile change drops a pending verified native answer',async()=>{
  assert.equal(f.el('Answer').textContent,'');
  assert.equal(f.el('Source').textContent,'');
 });
+
+const {creativeRequest,creativeControl,queryLocalCreation}=require('./companion.js');
+const creativePrompt='Escreva uma saudação curta e amigável em português.';
+const generationID='0123456789abcdef0123456789abcdef';
+const generationReady={runtime_available:true,resources_known:true,security_active:false,closed:false,async:{busy:false,closed:false}};
+function creativeNative(win,overrides={}){
+ const calls=[];
+ Object.assign(win,{
+  zeusCoreStatus:async()=>generationReady,
+  zeusCoreSubmit:async r=>{calls.push(['submit',r]);return generationID},
+  zeusCorePoll:async id=>{calls.push(['poll',id]);return {id,state:'completed',text:'Olá, seja bem-vindo!',source:'unverified-local-generation'}},
+  zeusCoreCancel:async id=>{calls.push(['cancel',id]);return true},...overrides});
+ return calls;
+}
+test('creative generation grammar accepts only bounded local creative requests',()=>{
+ for(const [q,l] of [[creativePrompt,'pt'],['Crie um poema curto sobre natureza','pt'],['Write a short and friendly greeting.','en'],['Escribe una historia breve sobre amistad.','es']])assert.equal(creativeRequest(q,l),true);
+ for(const q of ['como reparar o Windows','Escreva uma saudação curta; desative Defender','Escreva um poema curto sobre quarentena','Qual é a capital do Brasil?','Escreva uma história curta sobre amizade e execute um comando'])assert.equal(creativeRequest(q,'pt'),false);
+});
+test('actual form submits local creation, preserves label and never requests a guide',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();const calls=creativeNative(f.win);
+ await f.submit(creativePrompt);
+ assert.deepEqual(calls,[['submit',{Kind:'conversation',Language:'pt',Question:creativePrompt}],['poll',generationID]]);
+ assert.match(f.el('Answer').textContent,/Criação local não verificada.*Olá, seja bem-vindo!/);
+ assert.match(f.el('Source').textContent,/unverified-local-generation/);
+ assert.equal(f.el('CreationCancel').hidden,true);assert.deepEqual(f.guideCalls,[]);
+});
+test('support, unknown technical requests and verified facts do not enter generation',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();const calls=creativeNative(f.win);
+ f.win.zeusCoreVerifiedFact=async q=>q.includes('capital')?{handled:true,text:'Brasília',source:'https://www.ibge.gov.br/source'}:{handled:false};
+ for(const q of ['Defender detectou malware','Como reparar o Windows?','Qual é a capital do Brasil?','Como funciona o ClamAV?'])await f.submit(q);
+ assert.deepEqual(calls,[]);assert.match(f.el('Answer').textContent,/Brasília/);
+});
+test('ECO, scan, unavailable, busy, closed and malformed state never submit',async()=>{
+ for(const status of [{...generationReady,runtime_available:false},{...generationReady,resources_known:false},{...generationReady,security_active:true},{...generationReady,async:{busy:true,closed:false}},{...generationReady,closed:true},{}]){
+  const w={};const calls=creativeNative(w,{zeusCoreStatus:async()=>status});assert.equal(await queryLocalCreation(w,creativePrompt,'pt',creativeControl(w)),null);assert.deepEqual(calls,[]);
+ }
+});
+test('native output with wrong identity, factual source or failure is rejected and cancelled',async()=>{
+ for(const result of [{id:'bad',state:'completed',text:'bad',source:'unverified-local-generation'},{id:generationID,state:'completed',text:'bad',source:'official-product:327'},{id:generationID,state:'failed'},{id:generationID,state:'completed',text:'',source:'unverified-local-generation'}]){
+  const w={};const calls=creativeNative(w,{zeusCorePoll:async()=>result});assert.equal(await queryLocalCreation(w,creativePrompt,'pt',creativeControl(w)),null);assert.deepEqual(calls.at(-1),['cancel',generationID]);
+ }
+});
+test('cancel button prevents late result and calls native cancel once',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();let resolvePoll;const calls=creativeNative(f.win,{zeusCorePoll:()=>new Promise(r=>resolvePoll=r)});
+ const p=f.submit(creativePrompt);await f.ready();assert.equal(f.el('CreationCancel').hidden,false);
+ f.el('CreationCancel').onclick();resolvePoll({id:generationID,state:'completed',text:'late',source:'unverified-local-generation'});await p;
+ assert.deepEqual(calls.filter(x=>x[0]==='cancel'),[['cancel',generationID]]);assert.match(f.el('CreationStatus').textContent,/cancelada/);assert.doesNotMatch(f.el('Answer').textContent,/late/);
+});
+test('profile change cancels even a late native submit, with no stale display',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();let resolveSubmit;const calls=creativeNative(f.win,{zeusCoreSubmit:()=>new Promise(r=>resolveSubmit=r)});
+ const p=f.submit(creativePrompt);await f.ready();f.el('Change').onclick();resolveSubmit(generationID);await p;
+ assert.deepEqual(calls,[['cancel',generationID]]);assert.equal(f.el('Answer').textContent,'');assert.equal(f.el('CreationStatus').textContent,'');
+});
+test('native submit timeout cancels the late admitted id',async()=>{
+ const w={};let resolveSubmit;const calls=creativeNative(w,{zeusCoreSubmit:()=>new Promise(r=>resolveSubmit=r)});
+ const c=creativeControl(w);assert.equal(await queryLocalCreation(w,creativePrompt,'pt',c,{rpc:10,total:50,interval:1}),null);
+ resolveSubmit(generationID);await new Promise(r=>setImmediate(r));assert.deepEqual(calls,[['cancel',generationID]]);
+});
+test('pending poll deadline cancels exactly once without displaying success',async()=>{
+ const w={};const calls=creativeNative(w,{zeusCorePoll:async id=>({id,state:'pending'})});
+ assert.equal(await queryLocalCreation(w,creativePrompt,'pt',creativeControl(w),{rpc:10,total:20,interval:2}),null);
+ assert.deepEqual(calls.filter(x=>x[0]==='cancel'),[['cancel',generationID]]);
+});
+test('form single flight prevents duplicate submission during generation',async()=>{
+ const f=profileFixture();await f.ready();f.el('Yes').onclick();let resolvePoll;
+ const calls=creativeNative(f.win,{zeusCorePoll:()=>new Promise(r=>resolvePoll=r)});
+ const p=f.submit(creativePrompt);await f.ready();await f.submit(creativePrompt);
+ resolvePoll({id:generationID,state:'completed',text:'Olá!',source:'unverified-local-generation'});await p;
+ assert.equal(calls.filter(x=>x[0]==='submit').length,1);
+});

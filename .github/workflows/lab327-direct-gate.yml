@@ -124,7 +124,18 @@ jobs:
           }
           Get-ChildItem Env: | Where-Object { $_.Name -match '^(LLAMA_|GGML_)' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
           try {
-            go test -count=1 -v -run '^TestZeusRealRuntimeBridgeLAB$' .
+            go test -count=1 -v -run '^TestZeusReal(RuntimeBridge|WebViewCreation)LAB
+            $testExit = $LASTEXITCODE
+          } finally {
+            $remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue)
+            Write-Host "llama-server.exe processes after test: $($remaining.Count)"
+            if ($remaining.Count -ne 0) {
+              $remaining | Select-Object Id, ProcessName | Format-Table
+              throw 'Orphan llama-server.exe detected'
+            }
+          }
+          if ($testExit -ne 0) { throw "Real Zeus LAB inference failed (go exit $testExit)" }
+ .
             $testExit = $LASTEXITCODE
           } finally {
             $remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue)

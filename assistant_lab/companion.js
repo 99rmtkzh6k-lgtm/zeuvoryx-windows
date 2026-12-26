@@ -119,6 +119,63 @@ async function queryVerifiedFact(win,question,language){
   return {text:x.text,source:x.source,guide:null};
  }catch{return null}finally{clearTimeout(timer)}
 }
+// AS-00: restricted first creative conversation slice, never a fallback for
+// unclassified technical, factual or security-sensitive requests. The native
+// bridge independently enforces model integrity, resources and scan exclusion.
+function creativeRequest(question,language){
+ const q=String(question||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim().replace(/[.!]$/,'');
+ const patterns={
+  pt:/^(?:escreva|crie) (?:uma saudacao curta(?: e amigavel)?|um poema curto sobre (?:natureza|amizade|familia)|uma historia curta sobre (?:natureza|amizade|familia))(?: em portugues)?$/,
+  en:/^(?:write|create) (?:a short(?: and friendly)? greeting|a short poem about (?:nature|friendship|family)|a short story about (?:nature|friendship|family))(?: in english)?$/,
+  es:/^(?:escribe|crea) (?:un saludo breve(?: y amable)?|un poema breve sobre (?:naturaleza|amistad|familia)|una historia breve sobre (?:naturaleza|amistad|familia))(?: en espanol)?$/
+ };
+ return Boolean(patterns[language]?.test(q));
+}
+const CREATIVE_COPY={
+ pt:{hint:'Experimente: Escreva uma saudação curta e amigável em português.',wait:'Zeus está criando uma resposta local…',stop:'Cancelar resposta',unavailable:'A geração local não está disponível agora. A ajuda e os fatos verificados continuam disponíveis.',cancelled:'Resposta cancelada.',label:'Criação local não verificada; não é diagnóstico nem instrução de segurança.'},
+ en:{hint:'Try: Write a short and friendly greeting.',wait:'Zeus is generating a local reply…',stop:'Cancel reply',unavailable:'Local generation is unavailable now. Help and verified facts remain available.',cancelled:'Reply cancelled.',label:'Unverified local creation; not a diagnosis or security instruction.'},
+ es:{hint:'Prueba: Escribe un saludo breve y amable.',wait:'Zeus está generando una respuesta local…',stop:'Cancelar respuesta',unavailable:'La generación local no está disponible ahora. La ayuda y los hechos verificados siguen disponibles.',cancelled:'Respuesta cancelada.',label:'Creación local no verificada; no es diagnóstico ni instrucción de seguridad.'}
+};
+function boundedNative(work,ms){
+ let timer;
+ return Promise.race([Promise.resolve().then(work),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('native timeout')),ms)})]).finally(()=>clearTimeout(timer));
+}
+function creativeControl(win){
+ const c={stopped:false,id:null,cancelSent:false};
+ c.cancel=()=>{
+  c.stopped=true;
+  if(c.id&&!c.cancelSent){c.cancelSent=true;Promise.resolve().then(()=>win.zeusCoreCancel(c.id)).catch(()=>{})}
+ };
+ return c;
+}
+async function queryLocalCreation(win,question,language,c,limits={}){
+ const rpc=limits.rpc??1500,deadline=Date.now()+(limits.total??34000),interval=limits.interval??200;
+ if(!creativeRequest(question,language)||!['zeusCoreStatus','zeusCoreSubmit','zeusCorePoll','zeusCoreCancel'].every(k=>typeof win[k]==='function'))return null;
+ let done=false;
+ try{
+  const status=await boundedNative(()=>win.zeusCoreStatus(),rpc);
+  if(c.stopped||status?.runtime_available!==true||status.resources_known!==true||status.security_active!==false||status.closed!==false||status.async?.busy!==false||status.async?.closed!==false)return null;
+  // A late native submit still belongs to this control and must be cancelled
+  // if its UI request timed out or its user changed identity.
+  const submission=Promise.resolve().then(()=>win.zeusCoreSubmit({Kind:'conversation',Language:language,Question:question})).then(id=>{
+   if(typeof id!=='string'||!/^[0-9a-f]{32}$/.test(id))throw Error('invalid request id');
+   c.id=id;if(c.stopped)c.cancel();return id;
+  });
+  await boundedNative(()=>submission,rpc);
+  while(!c.stopped&&Date.now()<deadline){
+   const result=await boundedNative(()=>win.zeusCorePoll(c.id),Math.min(rpc,Math.max(1,deadline-Date.now())));
+   if(c.stopped)return null;
+   if(result?.id!==c.id)return null;
+   if(result.state==='completed'){
+    if(result.source!=='unverified-local-generation'||typeof result.text!=='string'||!result.text.trim()||result.text.length>32768)return null;
+    done=true;return {text:CREATIVE_COPY[language].label+' '+result.text,source:result.source,guide:null};
+   }
+   if(result.state!=='pending')return null;
+   await new Promise(resolve=>setTimeout(resolve,interval));
+  }
+  return null;
+ }catch{return null}finally{if(!done)c.cancel()}
+}
 function answerWithGuide(question,language,core,items,request,live=false){
  const a=supportRoute(question,language,core,items);
  // The form appends the successful native observation or a qualified error.
@@ -202,8 +259,10 @@ function install(doc,win,core,articles){
  const form=E('form','zCompanionForm'),q=E('input','zCompanionQuestion');q.type='search';q.maxLength=1000;q.autocomplete='off';
  const qLabel=E('label','zCompanionQuestionLabel');qLabel.htmlFor=q.id;
  const ask=B('zCompanionAsk');ask.type='submit';const guide=B('zCompanionGuide'),answer=E('p','zCompanionAnswer');answer.setAttribute('role','status');answer.style.whiteSpace='pre-wrap';
+ const creationStatus=E('p','zCompanionCreationStatus');creationStatus.setAttribute('role','status');const creationCancel=B('zCompanionCreationCancel');creationCancel.hidden=true;
+ const creationHint=E('p','zCompanionCreationHint');
  const source=E('p','zCompanionSource'),eventTitle=E('h3','zCompanionEventTitle'),events=E('ul','zCompanionEvents');
- let prof=core.profile({}),confirmed=false,persisted=false,busy=false,chatBusy=false,conversationEpoch=0,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='';
+ let prof=core.profile({}),confirmed=false,persisted=false,busy=false,chatBusy=false,conversationEpoch=0,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='',activeCreation=null,creationLanguage='';
  function voice(text){
   if(!v.checked||!text||typeof win.speechSynthesis==='undefined'||typeof win.SpeechSynthesisUtterance!=='function')return;
   const now=Date.now();if(now-lastVoice<2500||win.speechSynthesis.speaking||win.speechSynthesis.pending)return;
@@ -216,9 +275,9 @@ function install(doc,win,core,articles){
  }
  function stopVoice(){if(ownUtterance){try{win.speechSynthesis.cancel()}catch{}ownUtterance=null}speakTicket++;face.classList.remove('speaking')}
  // Reset interactive identity state without cancelling or changing the scanner itself.
- function resetConversation(){conversationEpoch++;chatBusy=false;lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
+ function resetConversation(){if(activeCreation){activeCreation.cancel();activeCreation=null}creationStatus.textContent='';creationCancel.hidden=true;conversationEpoch++;chatBusy=false;lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
  function paintWelcome(say=false){const w=core.welcome(prof,lang(),new Date(),confirmed);greeting.textContent=w.text;identity.hidden=!!prof.name;confirm.hidden=!prof.name||confirmed;forget.hidden=!prof.name;change.hidden=!prof.name;save.hidden=!persisted||!confirmed||prof.name!==storedName;if(say)voice(w.text)}
- function translate(){const t=tr();title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
+ function translate(){const t=tr();const cc=CREATIVE_COPY[lang()]||CREATIVE_COPY.pt;if(activeCreation&&creationLanguage!==lang()){activeCreation.cancel();creationStatus.textContent=cc.cancelled}creationHint.textContent=cc.hint;creationCancel.textContent=cc.stop;title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
  function open(){details.hidden=!details.hidden;translate()}
  async function persist(){if(busy)return;busy=true;try{const saved=await win.zvxAssistantProfileSave({name:prof.name,voice:v.checked,reminders:prof.reminders});prof=core.profile(saved);persisted=true;storedName=prof.name;pState.textContent=tr().saved}catch{pState.textContent=tr().unsaved}finally{busy=false;paintWelcome()}}
  async function enter(){if(busy)return;const p=core.profile({name:name.value,voice:v.checked,reminders:true});if(!p.name){pState.textContent=tr().bad;return}resetConversation();prof=p;confirmed=true;name.value='';pState.textContent='';if(remember.checked)await persist();paintWelcome(true)}
@@ -235,7 +294,7 @@ function install(doc,win,core,articles){
  win.zvxAssistantObserve=observe;
  top.append(face,title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
  const settings=row();settings.append(vLabel,save,change,forget);
- const qr=row();qr.append(q,ask,guide);form.append(qLabel,qr);
+ const qr=row();qr.append(q,ask,guide);form.append(qLabel,qr,creationHint,creationStatus,creationCancel);
  details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);
  card.append(top,greeting,scanStatus,details);header.after(card);
  toggle.onclick=open;use.onclick=enter;name.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});
@@ -244,13 +303,21 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else voice(greeting.textContent)};
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;const a=fact||answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(!fact&&lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(!fact&&audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
+ creationCancel.onclick=()=>{if(activeCreation){activeCreation.userCancelled=true;activeCreation.cancel();creationStatus.textContent=(CREATIVE_COPY[lang()]||CREATIVE_COPY.pt).cancelled}};
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;
+ if(!fact&&creativeRequest(question,lang())){
+  const language=lang(),cc=CREATIVE_COPY[language],c=creativeControl(win);activeCreation=c;creationLanguage=language;creationStatus.textContent=cc.wait;creationCancel.hidden=false;
+  try{a=await queryLocalCreation(win,question,language,c);if(epoch!==conversationEpoch||language!==lang())return;
+   if(!a){creationStatus.textContent=c.stopped&&c.userCancelled?cc.cancelled:cc.unavailable;return}
+   creationStatus.textContent='';
+  }finally{if(activeCreation===c){activeCreation=null;creationCancel.hidden=true}}
+ }else a=fact||answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(!fact&&lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(!fact&&audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.
  Promise.resolve().then(()=>win.zvxAssistantProfileLoad()).then(raw=>{if(confirmed||prof.name)return;prof=core.profile(raw);persisted=!!prof.name;storedName=prof.name;remember.checked=persisted;if(prof.name){details.hidden=false;translate()}paintWelcome()}).catch(()=>{pState.textContent=tr().unsaved});
  return {observe};
 }
-if(typeof module==='object'&&module.exports){module.exports={describeAudio,queryAudio,scanSnapshot,install,supportRoute,answerWithGuide,queryVerifiedFact};return}
+if(typeof module==='object'&&module.exports){module.exports={describeAudio,queryAudio,scanSnapshot,install,supportRoute,answerWithGuide,queryVerifiedFact,creativeRequest,creativeControl,queryLocalCreation};return}
 install(root.document,root,root.ZvxCompanionCore,root.ZvxCompanionHelp||{});
 })(typeof window==='object'?window:globalThis);

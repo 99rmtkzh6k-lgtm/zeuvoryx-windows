@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-26",
+  "recovery_base": "3d6623491c5bdb6a903560bb5b6fb0bfcf6b1387",
+  "recovery_regression": {
+    "run": 51976919511,
+    "conclusion": "success",
+    "steps": 21
+  },
+  "diagnostic_branch": "lab-327-uia-provider-diagnostic",
+  "diagnostic_commit": "e96e22ae1889075a6e292ee9a2c259a5e648d776",
+  "run": 51978896025,
+  "job": 160710564143,
+  "conclusion": "success",
+  "steps_passed": 8,
+  "scope": "Read-only provider comparison on synthetic WinForms/Win32 and actual vendored WebView2 control, not product or installation",
+  "contexts": {
+    "shared": {
+      "session": 2,
+      "desktop": "Default",
+      "station": "WinSta0",
+      "apartment": "MTA",
+      "profile_match": true,
+      "os": "Microsoft Windows NT 10.0.26100.0"
+    },
+    "runner": {
+      "administrator": true,
+      "native_uia_four_controls": {
+        "type": "Pane",
+        "patterns": []
+      },
+      "native_msaa": {
+        "success": true,
+        "edit_role": 42,
+        "button_role": 43,
+        "edit_values": [
+          "ZVX_UIA_WINFORMS_TEXT",
+          "ZVX_UIA_NATIVE_TEXT"
+        ],
+        "button_default_action": "Press"
+      },
+      "webview_uia": {
+        "descendants": 13,
+        "document": "RootWebArea",
+        "edit_id": "diagEdit",
+        "value": "ZVX_UIA_WEBVIEW_TEXT",
+        "value_pattern": true,
+        "button_id": "diagButton",
+        "invoke_pattern": true
+      }
+    },
+    "standard": {
+      "administrator": false,
+      "native_uia_four_controls": {
+        "type": "Pane",
+        "patterns": []
+      },
+      "native_msaa": {
+        "success": true,
+        "edit_role": 42,
+        "button_role": 43,
+        "edit_values": [
+          "ZVX_UIA_WINFORMS_TEXT",
+          "ZVX_UIA_NATIVE_TEXT"
+        ],
+        "button_default_action": "Press"
+      },
+      "webview_uia": {
+        "descendants": 8,
+        "document_observed": false,
+        "edit_button_observed": false
+      },
+      "webview_msaa": {
+        "window_class": "Chrome_RenderWidgetHostHWND",
+        "hr": "0x00000000",
+        "role": 15,
+        "children": 4,
+        "value": "about:blank"
+      }
+    }
+  },
+  "limits": [
+    "one snapshot per context; cannot establish persistent absence or underlying provider cause",
+    "read-only MSAA and UIA pattern discovery, no writing or invocation proof",
+    "does not prove installed product UI"
+  ],
+  "artifact": {
+    "id": 17924485228,
+    "bytes": 5512,
+    "sha256_zip_reported_by_github": "757b8ccf3e8a03cd83e96907fcf0696afeb7c68ce25449f62cb748a57af73dfe",
+    "independently_recomputed": false
+  },
+  "next": "Lightweight standard-user WebView2 action proof with bounded UIA readiness and MSAA document traversal; verify actual DOM/native receipt before installer gate",
+  "release_authorized": false
+}

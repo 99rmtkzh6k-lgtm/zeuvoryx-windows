@@ -20,3 +20,7 @@ O preflight WinForms de 26/12/2026 atingiu janela visível e conta padrão, mas 
 ### Resultado da correção de identidade — run 51976919477
 
 Identidade direta por HWND corrigiu a seleção, mas o provider devolveu Pane/patterns=[] inclusive para EDIT e BUTTON reais. O mesmo gate permanece vermelho; não repetir por nome, tipo, tempo de espera ou troca de flags sem prova. Causa interna desconhecida; capacidade UIA de WebView2 instalado ainda não testada. Diagnóstico comparativo leve de provider antes de qualquer novo pacote. Recibo 17923113634.
+
+### Comparação efetiva do provedor — run 51978896025
+
+Diagnóstico isolado, 8/8 etapas, remete a docs/LAB327-AS01A-provider-diagnostic.json. UIA clássico não apresentou Value/Invoke nos quatro controles em ambos os contextos, MSAA apresentou roles/valores/ações. WebView2 UIA expôs Document/Edit/Button na conta runner, mas não no snapshot da conta padrão; nesta, MSAA Document (role 15) retornou quatro filhos. Não presumir incompatibilidade permanente; provar ações da fixture no token padrão antes de exigir produto. Referências MSAA consultadas 26/12/2026: https://learn.microsoft.com/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow e https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-iaccessible-get_accrole .

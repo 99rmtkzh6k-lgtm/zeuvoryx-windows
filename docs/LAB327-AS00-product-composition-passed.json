@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-26",
+  "scope": "integrated staging only, not a compiled or installed product",
+  "commit": "f91c44fd207d486ab8c5a38e37b4cb7cda13aee8",
+  "run": 51941574707,
+  "job": 160593110463,
+  "conclusion": "success",
+  "steps_passed": 12,
+  "fixtures_passed": 12,
+  "source": {
+    "commit": "d5a5eefab2557d5cf9a5abadf092fe78835dd995",
+    "run": 51940410455,
+    "artifact": 17909775206,
+    "github_zip_digest": "sha256:50b6fc61088592e30220d330bbabb6552635d525f7130e4090dbc4bc11c60300",
+    "zip_digest_independently_recomputed": false
+  },
+  "composition": {
+    "result": "PASS_COMPOSITION_ONLY",
+    "files": 489,
+    "bytes": 722354636,
+    "room_files": 51,
+    "gallery_images": 12,
+    "catalog_entries": 100,
+    "runtime_pinned_files": 24
+  },
+  "identity": {
+    "sha256": "fe4a0c49c0b6f23d5c250e232c47e356336fc4dea086c7048266614eb1cbb127",
+    "bytes": 20633600,
+    "file_version": "0.0.0.0",
+    "company": null,
+    "product_version": null,
+    "product_name": null,
+    "icon_count": 0,
+    "version_company_matches": false,
+    "original_icon_parity_proven": false,
+    "updater_current": "3.0.10",
+    "result": "NOT_APPROVED"
+  },
+  "regression": {
+    "run": 51941574655,
+    "job": 160593110434,
+    "conclusion": "success",
+    "steps": 17
+  },
+  "artifact": {
+    "id": 17908714243,
+    "bytes": 28772,
+    "github_zip_digest": "sha256:391731ed90490f358dadc49a510b140b89bec05e2a728f4d53075419d8ab2bde",
+    "zip_digest_independently_recomputed": false
+  },
+  "main_head": "0bc833b65cc6d28b436465f77c89ff37bbd32a60",
+  "release_authorized": false
+}

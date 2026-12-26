@@ -9,7 +9,7 @@
 - Causa comprovada no run 51939592324: 42 espaços ASCII à direita de CompanyName; versão correta. Correção estrita de preenchimento com 19 casos adversariais antes do build; confirmação Windows pendente.
 
 - Run 51940410481 SUCCESS 15/15; identidade e política 19/19, cancelamento nativo do runtime instalado e fallback pós-uninstall aprovados. Run 51940410455 SUCCESS 17/17 e 78/78 JS. AS-00 ainda aberta: instalador integral e prova UI instalada pendentes.
-- AS-00: prova de composição offline integral em CI (EXE, Classics, assinaturas locais e runtime); identidade PE observada separadamente, sem instalação ou publicação. Resultado Windows pendente.
+- AS-00: prova de composição offline integral em CI (EXE, Classics, assinaturas locais e runtime); identidade PE observada separadamente, sem instalação ou publicação. Composição real: [51941574707 SUCCESS](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51941574707), 489 arquivos/722354636 bytes, regressão 51941574655 SUCCESS. EXE 0.0.0.0, sem fabricante e ícones; identidade não aprovada. Instalador integral ainda não gerado. Evidência docs/LAB327-AS00-product-composition-passed.json.
 
 ## Histórico preservado
 

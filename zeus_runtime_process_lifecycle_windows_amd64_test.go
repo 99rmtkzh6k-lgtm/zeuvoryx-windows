@@ -8,11 +8,12 @@ import (
  "path/filepath"
  "syscall"
  "testing"
+ "time"
 )
 
 func TestZeusJobChildFixture(t *testing.T){
  if os.Getenv("ZEUS_JOB_CHILD_FIXTURE")!="1"{return}
- select{}
+ for { time.Sleep(time.Second) }
 }
 
 func TestZeusJobTerminatesChild(t *testing.T){
@@ -24,6 +25,7 @@ func TestZeusJobTerminatesChild(t *testing.T){
  if err!=nil{t.Fatal(err)}
  defer syscall.CloseHandle(p)
  defer syscall.TerminateProcess(p,1)
+ if state,err:=syscall.WaitForSingleObject(p,200);err!=nil||state!=258{t.Fatalf("child not alive before job close: %d %v",state,err)}
  if err:=job.Close();err!=nil{t.Fatal(err)}
  state,err:=syscall.WaitForSingleObject(p,5000)
  if err!=nil||state!=0{t.Fatalf("child did not terminate: %d %v",state,err)}

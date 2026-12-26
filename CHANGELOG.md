@@ -1,3 +1,11 @@
+# 26/12/2026 — ZEUVORYX SHIELD 3.0.27 LAB — AS-00
+
+- Conversa local limitada pela ponte nativa e WebView2 real: [run 51892640162](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51892640162), SUCCESS, 17/17 etapas, 78/78 JavaScript, modelo Qwen 0,5B, geração rotulada não verificada.
+- Adicionado bloco isolado de instalação offline do runtime (não do produto completo): scripts de pacote, verificação de hashes, Inno Setup LAB separado, prova Windows com conta realmente padrão vinculada ao SID, desinstalação pelo uninstaller próprio. Testes locais Python 3/3 e YAML válido; Windows CI ainda não comprovado. Licenças coletadas com os bytes de origem, revisão completa pendente.
+- Não altera scanner, mídia, Classics, voz, galeria, arquivos originais, launcher já provado ou instalador histórico. Sem distribuição e sem atualização automática. AS-00 aberta; AS-01 não iniciada.
+
+## Histórico preservado
+
 ## 3.0.23 LAB — recuperação de cobertura histórica (26/11/2026)
 
 3.0.22 build 36: CI 65/65, candidato não homologado fisicamente. 3.0.23: reconhecimento de ZIP pelo conteúdo e importação validada de IOC; build 37 em validação. Não instalar como proteção principal. Consulte o memorando.

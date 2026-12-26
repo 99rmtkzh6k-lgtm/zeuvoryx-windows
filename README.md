@@ -1,3 +1,18 @@
+# ZEUVORYX SHIELD — Segurança complementar inteligente para Windows
+
+**Candidato de engenharia 3.0.27 LAB — Windows x64, 26/12/2026. NÃO homologado para distribuição comercial.**
+
+Criado e idealizado por Leonardo Alexandre Botelho. O scanner complementa o Microsoft Defender; não o substitui. A inteligência local Zeus, a orientação factual offline, o controle familiar e a sala Classics são componentes do candidato LAB, com escopos de prova distintos. A geração local é limitada e identificada como não verificada. O autossuporte permanece em desenvolvimento: nenhum reparo automático está homologado.
+
+- [Prova real da ponte e conversa nativa](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51892640162): 17/17 etapas e 78/78 testes JS, WebView2 real aprovado.
+- [Evidência do escopo AS-00](docs/LAB327-AS00-native-conversation-evidence.json): instalação completa, cancelamento/encerramento do produto e homologação física ainda não concluídos.
+- Novo bloco AS-00: instalador offline **somente do runtime** LAB, inventário 24 arquivos, origem/licenças registradas e prova de instalação, usuário padrão e desinstalação em Windows CI **pendente**. Não representa instalador final do ZEUVORYX.
+- [Cronograma de autossuporte](docs/LAB327-ESTUDO-ROBO-AUTOSSUPORTE.md). AS-01 não iniciada; MAIN e patrimônio histórico preservados.
+
+---
+
+## Histórico preservado (registros abaixo são históricos, não o estado atual)
+
 ## 3.0.23 LAB — recuperação de cobertura histórica (26/11/2026)
 
 3.0.22 build 36: CI 65/65, candidato não homologado fisicamente. 3.0.23: reconhecimento de ZIP pelo conteúdo e importação validada de IOC; build 37 em validação. Não instalar como proteção principal. Consulte o memorando.

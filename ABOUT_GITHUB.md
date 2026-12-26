@@ -1,3 +1,15 @@
+# Metadados oficiais — ZEUVORYX SHIELD (26/12/2026)
+
+- Título de apresentação: ZEUVORYX SHIELD — Segurança complementar inteligente para Windows.
+- Nome técnico GitHub: `zeuvoryx-windows` (preservar URL e referências).
+- Descrição proposta para About: ZEUVORYX SHIELD — Complementary Windows security scanner, local diagnostics and offline Zeus AI (LAB). Created & engineered by Leonardo A. Botelho.
+- Tópicos propostos: windows, cybersecurity, security-scanner, golang, webview2, local-ai, offline-first.
+- Website atual: https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows#readme — manter até existir endereço oficial aprovado.
+- Estado real consultado: repositório público, default branch main, descrição anterior em inglês, topics vazios. A integração GitHub não oferece escrita de metadados administrativos; não apresentar proposta como aplicada sem nova confirmação remota.
+- Release comercial/assinatura/homologação física: não autorizadas por este bloco; 3.0.27 LAB é candidato em desenvolvimento.
+
+## Histórico preservado
+
 ## 3.0.19 LAB — integração dos 32 artigos e validação do candidato
 
 Descrição proposta: ZEUVORYX 3.0.19 LAB | Windows x64 | Quarentena com integridade SHA-256, diagnóstico dos motores e Arcade offline. Topics: antivirus, windows, golang, clamav, endpoint-security. Escrita administrativa recusada pela integração (403).

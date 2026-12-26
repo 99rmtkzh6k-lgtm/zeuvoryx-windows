@@ -1,0 +1,88 @@
+name: LAB327 AS-00 offline runtime installer proof
+on:
+  push:
+    branches: [lab-327-recovery-patrimonio]
+    paths:
+      - 'lab/as00/**'
+      - '.github/workflows/lab327-as00-runtime-install.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime-install:
+    if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package fixture tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -s lab/as00 -p test_package_runtime.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Packaging fixture tests failed' }
+      - name: Acquire verified bytes and compile offline runtime installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'as00-stage'
+          $work = Join-Path $env:RUNNER_TEMP 'as00-package'
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          python -B lab/prepare_zeus_runtime_inference.py $stage
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned runtime acquisition failed' }
+          python -B lab/as00/package_runtime.py $stage $work
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime package verification failed' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler absent' }
+          & $iscc (Join-Path $work 'runtime.iss')
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime installer compilation failed' }
+          if (!(Test-Path -LiteralPath (Join-Path $work 'out/ZEUVORYX-327-ZeusRuntime-AS00-LAB.exe'))) { throw 'Installer missing' }
+      - name: Build existing native proof binary without changing product sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'as00-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          go test -c -o "$env:RUNNER_TEMP/as00-bridge.test.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Windows proof compilation failed' }
+      - name: Install, verify under real standard local account, and uninstall
+        shell: pwsh
+        run: |
+          & lab/as00/prove_runtime_install.ps1 -Work "$env:RUNNER_TEMP/as00-package" -ProbeExe "$env:RUNNER_TEMP/as00-bridge.test.exe" -Evidence "$env:RUNNER_TEMP/as00-package/lifecycle-evidence.json"
+      - name: Retain evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AS00-runtime-install-lifecycle-evidence
+          path: |
+            ${{ runner.temp }}/as00-package/payload/package-manifest.json
+            ${{ runner.temp }}/as00-package/runtime.iss
+            ${{ runner.temp }}/as00-package/*.log
+            ${{ runner.temp }}/as00-package/lifecycle-evidence.json
+          if-no-files-found: warn

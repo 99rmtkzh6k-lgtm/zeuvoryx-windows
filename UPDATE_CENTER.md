@@ -1,3 +1,9 @@
+# Central de atualização — estado vigente 26/12/2026
+
+**3.0.27 LAB não é release comercial nem atualização assinada autorizada.** O pacote AS-00 do runtime isolado não é um instalador do produto completo, não substitui o atualizador histórico e não é ofertado a usuários. Testes de instalação/desinstalação e identidade final ainda pendentes; manter as instalações aprovadas e a MAIN intactas. Nenhuma alteração de versão publicada ou canal automático.
+
+## Histórico preservado
+
 ## Determinação vigente do idealizador — 25/11/2026: Artigo 37 substituído
 
 Não há limite interno obrigatório de tamanho para o ZEUVORYX: revogados o teto de 200 MB e a meta numérica de 150 MB. O instalador, ZIP, motores, bases e dependências poderão crescer quando tecnicamente necessários. Priorizar proteção, eficácia, estabilidade e desempenho; continuar medindo e otimizando tamanho, RAM, CPU, disco e downloads sem remover cobertura ou funcionalidades aprovadas apenas para reduzir bytes. Registrar crescimento e justificativa, respeitar limites externos dos canais de distribuição e manter controles de integridade, licenças, gratuidade e validação. Registros anteriores de limites são históricos. Entregar sempre que possível o ZIP completo no ChatGPT para compartilhar pelo WhatsApp, não somente o link GitHub.

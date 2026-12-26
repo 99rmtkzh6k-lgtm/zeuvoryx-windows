@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-26",
+  "commit": "9ee655588ddc19fec282fc566b22c3ba1d6d4b54",
+  "regression": {
+    "run": 51982499840,
+    "success": true,
+    "steps": 21
+  },
+  "installer": {
+    "run": 51982499800,
+    "job": 160721984646,
+    "conclusion": "failure",
+    "preflight": {
+      "success": true,
+      "readback_ms": 34,
+      "dom_go_receipt": true,
+      "normal_window_exit": true,
+      "native_exit_zero_and_23": true
+    },
+    "approved_artifact_verified": true,
+    "offline_install_built": true,
+    "identity_verified": true,
+    "installed": {
+      "standard_token": true,
+      "profile": true,
+      "cli": true,
+      "benign_scan": true,
+      "write_denied": true,
+      "window": {
+        "pid": 5540,
+        "hwnd": 393516,
+        "title": "ZEUVORYX | 3.0.27 LAB"
+      },
+      "uia_descendants": 82,
+      "control": {
+        "id": "zCompanionToggle",
+        "name": "Talk",
+        "type": "ControlType.Button",
+        "enabled": true,
+        "patterns": [
+          "ExpandCollapse",
+          "ScrollItem"
+        ]
+      },
+      "error": "AS01 UI Automation timeout: enabled button zCompanionToggle"
+    },
+    "artifact": {
+      "id": 17925526857,
+      "bytes": 55165,
+      "digest_github": "sha256:9bc1549421d6384eb5f2e2f1ce701b471e59e7760a83a8b1549bfc7e869b4d3b",
+      "independently_recomputed": false
+    }
+  },
+  "next": "Preflight equivalent disclosure; ExpandCollapsePattern.Expand once and verify fresh Expanded state, then real installed dialogue. No change to product.",
+  "release_authorized": false
+}

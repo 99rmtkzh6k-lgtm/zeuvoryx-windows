@@ -28,3 +28,7 @@ Diagnóstico isolado, 8/8 etapas, remete a docs/LAB327-AS01A-provider-diagnostic
 ### Prova de ação sob conta padrão — run 51980456004
 
 Primeira ação (51980216992): UIA disponibilizou Edit/Button na primeira consulta, porém leitura imediata após SetValue não coincidiu. Correção única com reencontro e leitura de ValuePattern por até 5 s, sem segunda escrita: run 51980456004 SUCCESS 8/8; valor confirmado em 29 ms, 1 consulta, InvokePattern acionou o DOM real e recibo Go confirmou resultado e PID; fechamento normal. Não concluir causa interna nem exigir MSAA neste caminho, pois não foi acionado. Reutilizar fixture e consulta fresca no gate instalado. Evidência: docs/LAB327-AS01A-provider-action.json; MSAA traversal referência Microsoft Learn https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessiblechildren .
+
+### Prova instalada 51982499800
+
+Preflight oficial WebView2 PASS, leitura fresca 34 ms; EXE instalado realmente expõe UIA (82 descendentes). zCompanionToggle (Talk) enabled ControlType.Button oferece ExpandCollapse e ScrollItem, não Invoke. Usar Expand uma vez com estado inicial Collapsed e leitura fresca Expanded, antes de editar; validar fixture aria-expanded equivalente no preflight. Microsoft Learn: https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-implementingexpandcollapse . Não extrapolar para controles seguintes ainda não observados.

@@ -78,6 +78,24 @@ function Invoke-AS01Target($Root,[string]$Id,[string[]]$Names) {
     } 15 "enabled button $Id"
     Invoke-AS01Control $target
 }
+function Expand-AS01Target($Root,[string]$Id) {
+    # A disclosure button with aria-expanded exposes ExpandCollapse, not Invoke.
+    # The installed control's exact ID and pattern are confirmed by run 51982499800.
+    $target = Wait-AS01 {
+        $control = Find-AS01Control $Root $Id @() ([System.Windows.Automation.ControlType]::Button)
+        $p = $null
+        if ($control -and $control.Current.IsEnabled -and $control.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$p)) { @{ pattern=$p } }
+    } 15 "expandable button $Id"
+    $state = $target.pattern.Current.ExpandCollapseState
+    if ($state -ne [System.Windows.Automation.ExpandCollapseState]::Collapsed) { throw "AS01 unexpected initial expansion state for $Id : $state" }
+    $target.pattern.Expand()
+    $null = Wait-AS01 {
+        $fresh = Find-AS01Control $Root $Id @() ([System.Windows.Automation.ControlType]::Button)
+        $p = $null
+        if ($fresh -and $fresh.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$p) -and $p.Current.ExpandCollapseState -eq [System.Windows.Automation.ExpandCollapseState]::Expanded) { $true }
+    } 5 "fresh expanded-state readback $Id"
+    Write-Host "AS01_UIA_EXPANDED id=$Id method=ExpandCollapse"
+}
 function Read-AS01Text($Root) {
     $nodes = $Root.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
     $values = [Collections.Generic.List[string]]::new()
@@ -121,6 +139,8 @@ function Confirm-AS01UiaFixture([IntPtr]$Hwnd,[string]$HandleReceipt) {
     $eventPath = $HandleReceipt + '.event'
     if (Test-Path -LiteralPath $eventPath) { throw 'Unexpected event before fixture interaction' }
     $value = 'ZVX_ACTION_' + [Guid]::NewGuid().ToString('N')
+    if (Find-AS01Control $root 'diagEdit' @() ([System.Windows.Automation.ControlType]::Edit)) { throw 'Fixture edit visible before expansion' }
+    Expand-AS01Target $root 'diagToggle'
     Set-AS01Value $root 'diagEdit' @() $value
     if (Test-Path -LiteralPath $eventPath) { throw 'Unexpected event before fixture invocation' }
     Invoke-AS01Target $root 'diagButton' @()
@@ -144,7 +164,7 @@ function Confirm-AS01InstalledConversation([IntPtr]$Hwnd) {
     # First-opening overlay can exist on a fresh profile. Dismiss its own explicit button only.
     $intro = Find-AS01Control $root '' @('ENTENDI, PODE ABRIR','I UNDERSTAND, OPEN','ENTENDIDO, ABRIR') $buttonType
     if ($intro) { Invoke-AS01Control $intro }
-    Invoke-AS01Target $root 'zCompanionToggle' @('Conversar','Talk')
+    Expand-AS01Target $root 'zCompanionToggle'
     Set-AS01Value $root 'zCompanionName' @('Como devo chamar você?','What should I call you?','¿Cómo debo llamarte?') 'LAB AS01A'
     Invoke-AS01Target $root 'zCompanionUse' @('Continuar','Continue')
     $questionNames = @('Converse com Zeus','Ask about a feature','Pregunta sobre una función')

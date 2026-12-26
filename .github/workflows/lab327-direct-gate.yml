@@ -107,6 +107,41 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
           git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go' ':!setup309.iss'
           if ($LASTEXITCODE -ne 0) { throw 'Source changed' }
+      - name: Prove protected native STT worker and pinned model leases (LAB only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX-STT-LAB'
+          if (Test-Path -LiteralPath $root) { throw 'Unexpected pre-existing STT LAB path' }
+          python -B -m unittest lab.test_as01b_stage_protected -v
+          if ($LASTEXITCODE -ne 0) { throw 'STT staging fixture failed' }
+          try {
+            $stageOutput = @(python -B lab/as01b_stage_protected.py $root)
+            if ($LASTEXITCODE -ne 0) { throw 'STT pinned staging failed' }
+            $stageOutput | Write-Host
+            $workerReceipt = @($stageOutput | Where-Object { $_ -cmatch '^AS01B_STAGE_PINNED_FILES=48; WORKER_SHA256=[0-9a-f]{64}$' })
+            if ($workerReceipt.Count -ne 1) { throw 'STT build receipt missing' }
+            $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $env:ZEUS_STT_PROTECTED_LAB = $root
+            $env:ZEUS_STT_WORKER_DIGEST_LAB = $workerReceipt[0].Split("=")[-1]
+            if ((Get-FileHash -LiteralPath "$root/ZeusSTT.exe" -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:ZEUS_STT_WORKER_DIGEST_LAB) { throw 'STT staged worker differs from build receipt' }
+            icacls $root /inheritance:r /grant:r "*${sid}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"
+            if ($LASTEXITCODE -ne 0) { throw 'STT mutable control ACL failed' }
+            go test -count=1 -v -timeout 180s -run '^TestZeusSTTUnprotectedLAB$' .
+            if ($LASTEXITCODE -ne 0) { throw 'STT unprotected control failed' }
+            icacls $root /setowner "*S-1-5-32-544" /T
+            if ($LASTEXITCODE -ne 0) { throw 'STT root owner seal failed' }
+            icacls $root /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-545:(OI)(CI)RX" "*${sid}:(OI)(CI)RX"
+            if ($LASTEXITCODE -ne 0) { throw 'STT root ACL seal failed' }
+            go test -count=1 -v -timeout 180s -run '^TestZeusSTTProtectedLAB$' .
+            if ($LASTEXITCODE -ne 0) { throw 'STT real protected worker proof failed' }
+          } finally {
+            Remove-Item Env:ZEUS_STT_PROTECTED_LAB -ErrorAction SilentlyContinue
+            Remove-Item Env:ZEUS_STT_WORKER_DIGEST_LAB -ErrorAction SilentlyContinue
+            if (@(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count -ne 0) { throw 'Orphan STT worker detected' }
+            if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+            if (Test-Path -LiteralPath $root) { throw 'STT LAB staging cleanup failed' }
+          }
       - name: Restore original icon resources and verify actual EXE identity
         shell: pwsh
         run: |

@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Evidence
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'installer_identity_policy.ps1')
 $path = (Resolve-Path -LiteralPath $Installer).Path
 # Query the Microsoft API explicitly, not formatted Explorer/PowerShell output.
 function Get-Identity($v) {
@@ -18,7 +19,9 @@ function Get-Identity($v) {
 }
 $direct = Get-Identity ([System.Diagnostics.FileVersionInfo]::GetVersionInfo($path))
 $adapter = Get-Identity ((Get-Item -LiteralPath $path).VersionInfo)
-$accepted = ($direct.binary_file_version -ceq '3.0.27.0' -and $direct.company -ceq 'Leonardo A Botelho')
+$directAccepted = Test-AS00InstallerIdentity -BinaryVersion $direct.binary_file_version -Company $direct.company
+$adapterAccepted = Test-AS00InstallerIdentity -BinaryVersion $adapter.binary_file_version -Company $adapter.company
+$accepted = $directAccepted -and $adapterAccepted
 $record = [ordered]@{
     scope = 'runtime-only LAB compiled installer, before execution'
     expected = [ordered]@{binary_file_version='3.0.27.0'; company='Leonardo A Botelho'}
@@ -26,6 +29,9 @@ $record = [ordered]@{
     bytes = (Get-Item -LiteralPath $path).Length
     direct_dotnet = $direct
     powershell_adapter = $adapter
+    comparison = 'ordinal exact binary version and company after ASCII U+0020 right padding only'
+    direct_accepted = $directAccepted
+    adapter_accepted = $adapterAccepted
     result = if ($accepted) { 'PASS' } else { 'FAIL' }
 }
 # Always retain actual values, even if the strict identity gate fails.

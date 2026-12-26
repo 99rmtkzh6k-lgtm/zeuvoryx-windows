@@ -8,6 +8,7 @@ Criado e idealizado por Leonardo Alexandre Botelho. O scanner complementa o Micr
 - [Evidência do escopo AS-00](docs/LAB327-AS00-native-conversation-evidence.json): instalação completa, cancelamento/encerramento do produto e homologação física ainda não concluídos.
 - Novo bloco AS-00: instalador offline **somente do runtime** LAB, inventário 24 arquivos, origem/licenças registradas e prova de instalação, usuário padrão e desinstalação em Windows CI [**aprovada**](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51893987701). Não representa instalador final do ZEUVORYX.
 - [Gate de identidade/cancelamento](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51938880681): falha de identidade, cenários posteriores ainda não executados; diagnóstico da versão binária e empresa em curso. [Regressão integrada verde](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51938880732).
+- [Diagnóstico concluído](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/51939592324): versão 3.0.27.0 correta, fabricante correto com 42 espaços ASCII finais; correção do gate e testes adversariais aguardam prova Windows.
 - [Cronograma de autossuporte](docs/LAB327-ESTUDO-ROBO-AUTOSSUPORTE.md). AS-01 não iniciada; MAIN e patrimônio histórico preservados.
 
 ---

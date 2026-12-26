@@ -6,6 +6,8 @@
 
 - Novo gate de teste LAB: identidade do instalador, cancelamento nativo após o processo real estar pronto, liberação de job/lease/porta e suporte offline pós-desinstalação. Run 51938880681 interrompida na identidade do instalador; os cenários de cancelamento e fallback não foram executados. Run 51938880732 PASS (16/16). Novo diagnóstico registra os valores reais antes da instalação e conserva o critério estrito; novo resultado pendente. Não é prova do instalador completo nem cancelamento real na UI.
 
+- Causa comprovada no run 51939592324: 42 espaços ASCII à direita de CompanyName; versão correta. Correção estrita de preenchimento com 19 casos adversariais antes do build; confirmação Windows pendente.
+
 ## Histórico preservado
 
 ## 3.0.23 LAB — recuperação de cobertura histórica (26/11/2026)

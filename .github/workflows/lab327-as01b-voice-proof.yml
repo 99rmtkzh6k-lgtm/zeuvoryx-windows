@@ -1,0 +1,57 @@
+name: LAB327 AS01B local voice and Vosk candidate proof
+on:
+  push:
+    branches: [lab-327-as01b-voice-proof]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-voice:
+    if: github.ref == 'refs/heads/lab-327-as01b-voice-proof'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Companion consent, native queue, and text fallback regression
+        shell: pwsh
+        run: |
+          node --test assistant_lab/core.test.cjs assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/local-profile.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Companion regression failed' }
+      - name: Real local Windows SAPI synthesis and language-specific fallback
+        shell: pwsh
+        run: |
+          Copy-Item assistant_lab/zeus_voice_windows.go.txt zeus_voice_windows.go
+          Copy-Item assistant_lab/zeus_voice_windows_test.go.txt zeus_voice_windows_test.go
+          go test -count=1 -v -timeout 120s zeus_voice_windows.go zeus_voice_windows_test.go
+          if ($LASTEXITCODE -ne 0) { throw 'Native voice proof failed' }
+  vosk-candidates:
+    if: github.ref == 'refs/heads/lab-327-as01b-voice-proof'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Acquire and hash official Vosk engine and PT EN ES model candidates without executing
+        shell: pwsh
+        run: |
+          python -B lab/as01b_verify_vosk.py "$env:RUNNER_TEMP/vosk-evidence.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Vosk candidate validation failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: LAB327-AS01B-vosk-candidate-evidence
+          path: ${{ runner.temp }}/vosk-evidence.json
+          if-no-files-found: error

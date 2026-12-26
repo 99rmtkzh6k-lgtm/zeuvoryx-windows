@@ -1,0 +1,29 @@
+//go:build windows
+
+package main
+
+import (
+ "context"
+ "encoding/base64"
+ "testing"
+ "time"
+)
+func TestZeusNativeVoiceConsentBoundary(t *testing.T){
+ s:=newZeusVoiceService(context.Background());defer s.close()
+ for _,q:=range []zeusVoiceRequest{{"fr","bonjour"},{"en",""},{"pt","\x00"}}{if zeusVoiceValid(q){t.Fatal("invalid request accepted")}}
+ s.cancelThrough(2)
+ if r:=s.render(2,"en","Hello");r.Status!="unavailable"{t.Fatalf("stale request admitted: %s",r.Status)}
+ s.close()
+ if r:=s.render(3,"en","Hello");r.Status!="unavailable"{t.Fatalf("closed request admitted: %s",r.Status)}
+}
+func TestZeusNativeVoiceRealWindowsLAB(t *testing.T){
+ s:=newZeusVoiceService(context.Background());defer s.close()
+ for i,q:=range []zeusVoiceRequest{{"en","Hello. This is a local Zeus voice test."},{"pt","Olá, esta é uma prova local do Zeus."},{"es","Hola, esta es una prueba local de Zeus."}}{
+  start:=time.Now();r:=s.render(uint64(i+1),q.Language,q.Text)
+  if r.Status=="ready"{
+   wav,e:=base64.StdEncoding.DecodeString(r.WAV);if e!=nil||len(wav)<=44{t.Fatal("invalid PCM")}
+   t.Logf("AS01B_SAPI_WAVE_PASS language=%s locale=%s voice=%q bytes=%d elapsed=%s",q.Language,r.Language,r.Voice,len(wav),time.Since(start))
+  }else if r.Status=="unavailable"&&q.Language!="en"{t.Logf("AS01B_SAPI_TEXT_FALLBACK language=%s installed_voice_unavailable",q.Language)
+  }else{t.Fatalf("actual native voice failed: language=%s status=%s",q.Language,r.Status)}
+ }
+}

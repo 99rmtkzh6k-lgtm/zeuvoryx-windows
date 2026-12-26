@@ -79,6 +79,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          # Execute the genuine controller abort and signed HRESULT controls before building a new EXE.
+          go test -count=1 -v -timeout 120s -run '^TestLAB327WebView' github.com/jchv/go-webview2/pkg/edge github.com/jchv/go-webview2
+          if ($LASTEXITCODE -ne 0) { throw 'WebView2 asynchronous creation/voluntary close proof failed' }
           go test -count=1 -run '^Test327SkippedViewCap$' -v .
           if ($LASTEXITCODE -ne 0) { throw 'Regression test failed' }
           go test -count=1 -v -run '^TestLAB327' . ./engine

@@ -1,0 +1,21 @@
+{
+  "scope": "authorized minimal local WebView2 dependency patch; upstream commit remains immutable; product desktop only distinguishes voluntary cancellation from startup failure",
+  "run": 51951292644,
+  "job": 160623564070,
+  "approved_previous_exe": "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961",
+  "observed": [
+    "standard profile passed; expected native exit codes 0 and 23 passed",
+    "installed CLI and scan passed; executable write denied",
+    "actual installed main window WM_CLOSE accepted; exit 2",
+    "stack: wndproc WM_CLOSE -> DestroyWindow -> CreateCoreWebView2ControllerCompleted(nil) while Chromium.Embed is waiting"
+  ],
+  "root_cause": "Upstream code destroys parent during WebView2 asynchronous creation; Microsoft specifies E_ABORT and callback before DestroyWindow returns. Old int64 check treats a zero-extended HRESULT as nonnegative and dereferences nil. Embed also unconditionally invokes Init after breaking its message loop.",
+  "reference": "https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2environment",
+  "correction": [
+    "32-bit signed HRESULT and nil checks; guard late callback and failure before Init",
+    "host cancellation marked before DestroyWindow; wake the creation message loop without leaving WM_QUIT; distinguish voluntary close from actual failure",
+    "real controller-abort test and native host close test before build; existing acceptance criteria unchanged"
+  ],
+  "artifact_policy": "Do not rerun installer on old artifact; after new direct gate success verify new artifact SHA/identity then update explicit installer pin. No public release.",
+  "status": "PENDING_WINDOWS_GATE"
+}

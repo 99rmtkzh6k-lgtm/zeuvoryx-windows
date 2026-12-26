@@ -32,11 +32,16 @@ func getWindowContext(wnd uintptr) interface{} {
 func setWindowContext(wnd uintptr, data interface{}) {
 	windowContextSync.Lock()
 	defer windowContextSync.Unlock()
+	if data == nil {
+		delete(windowContext, wnd)
+		return
+	}
 	windowContext[wnd] = data
 }
 
 type browser interface {
 	Embed(hwnd uintptr) bool
+	CancelInitialization()
 	Resize()
 	Navigate(url string)
 	NavigateToString(htmlContent string)
@@ -51,6 +56,9 @@ type webview struct {
 	mainthread uintptr
 	browser    browser
 	autofocus  bool
+	// These fields are owned by the window's STA thread.
+	creating         bool
+	creationCanceled bool
 	maxsz      w32.Point
 	minsz      w32.Point
 	m          sync.Mutex
@@ -95,7 +103,15 @@ func NewWindow(debug bool, window unsafe.Pointer) WebView {
 
 // NewWithOptions creates a new webview using the provided options.
 func NewWithOptions(options WebViewOptions) WebView {
-	w := &webview{}
+	w, _ := NewWithOptionsStatus(options)
+	return w
+}
+
+// NewWithOptionsStatus distinguishes a voluntary close during creation from an
+// initialization failure. Call on the same STA thread that will run the view.
+func NewWithOptionsStatus(options WebViewOptions) (WebView, bool) {
+	w := &webview{creating: true}
+	defer func() { w.creating = false }()
 	w.bindings = map[string]interface{}{}
 	w.autofocus = options.AutoFocus
 
@@ -107,25 +123,26 @@ func NewWithOptions(options WebViewOptions) WebView {
 	w.browser = chromium
 	w.mainthread, _, _ = w32.Kernel32GetCurrentThreadID.Call()
 	if !w.CreateWithOptions(options.WindowOptions) {
-		return nil
+		return nil, w.creationCanceled
 	}
-
 	settings, err := chromium.GetSettings()
-	if err != nil {
-		log.Fatal(err)
+	if !w.creationCanceled && err == nil && settings != nil {
+		err = settings.PutAreDefaultContextMenusEnabled(options.Debug)
+		if !w.creationCanceled && err == nil {
+			err = settings.PutAreDevToolsEnabled(options.Debug)
+		}
+	} else if err == nil && settings == nil {
+		err = errors.New("WebView2 settings unavailable")
 	}
-	// disable context menu
-	err = settings.PutAreDefaultContextMenusEnabled(options.Debug)
-	if err != nil {
-		log.Fatal(err)
+	if w.creationCanceled {
+		return nil, true
 	}
-	// disable developer tools
-	err = settings.PutAreDevToolsEnabled(options.Debug)
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("WebView2 settings initialization failed: %v", err)
+		_, _, _ = w32.User32DestroyWindow.Call(w.hwnd)
+		return nil, false
 	}
-
-	return w
+	return w, false
 }
 
 type rpcMessage struct {
@@ -238,9 +255,20 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 				w.browser.Focus()
 			}
 		case w32.WMClose:
+			if w.creating {
+				w.creationCanceled = true
+				w.browser.CancelInitialization()
+			}
 			_, _, _ = w32.User32DestroyWindow.Call(hwnd)
 		case w32.WMDestroy:
-			w.Terminate()
+			setWindowContext(hwnd, nil)
+			if w.creating {
+				w.browser.CancelInitialization()
+				// Wake Embed's GetMessage without leaving WM_QUIT in a caller's STA queue.
+				_, _, _ = w32.User32PostThreadMessageW.Call(w.mainthread, w32.WMApp, 0, 0)
+			} else {
+				w.Terminate()
+			}
 		case w32.WMGetMinMaxInfo:
 			lpmmi := (*w32.MinMaxInfo)(unsafe.Pointer(lp))
 			if w.maxsz.X > 0 && w.maxsz.Y > 0 {
@@ -267,6 +295,9 @@ func (w *webview) Create(debug bool, window unsafe.Pointer) bool {
 }
 
 func (w *webview) CreateWithOptions(opts WindowOptions) bool {
+	previousCreating := w.creating
+	w.creating = true
+	defer func() { w.creating = previousCreating }()
 	var hinstance windows.Handle
 	_ = windows.GetModuleHandleEx(0, nil, &hinstance)
 
@@ -331,21 +362,32 @@ func (w *webview) CreateWithOptions(opts WindowOptions) bool {
 		uintptr(hinstance),
 		0,
 	)
+	if w.hwnd == 0 {
+		return false
+	}
 	setWindowContext(w.hwnd, w)
 
 	_, _, _ = w32.User32ShowWindow.Call(w.hwnd, w32.SWShow)
 	_, _, _ = w32.User32UpdateWindow.Call(w.hwnd)
 	_, _, _ = w32.User32SetFocus.Call(w.hwnd)
 
-	if !w.browser.Embed(w.hwnd) {
+	if w.creationCanceled {
+		return false
+	}
+	if !w.browser.Embed(w.hwnd) || w.creationCanceled {
+		if getWindowContext(w.hwnd) == w {
+			_, _, _ = w32.User32DestroyWindow.Call(w.hwnd)
+		}
 		return false
 	}
 	w.browser.Resize()
-	return true
+	return !w.creationCanceled
 }
 
 func (w *webview) Destroy() {
-	_, _, _ = w32.User32PostMessageW.Call(w.hwnd, w32.WMClose, 0, 0)
+	if getWindowContext(w.hwnd) == w {
+		_, _, _ = w32.User32PostMessageW.Call(w.hwnd, w32.WMClose, 0, 0)
+	}
 }
 
 func (w *webview) Run() {

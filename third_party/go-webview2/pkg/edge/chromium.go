@@ -69,7 +69,29 @@ func NewChromium() *Chromium {
 	return e
 }
 
+const (
+	initPending uintptr = iota
+	initReady
+	initFailed
+)
+
+// CancelInitialization is called only on the host's STA window thread.
+// A late completion must not use a destroyed parent window or a nil controller.
+func (e *Chromium) CancelInitialization() {
+	atomic.CompareAndSwapUintptr(&e.inited, initPending, initFailed)
+}
+
+func failedHRESULT(hr uintptr) bool { return int32(hr) < 0 }
+
+func (e *Chromium) failInitialization(stage string, hr uintptr) {
+	log.Printf("WebView2 %s failed (HRESULT=0x%08x)", stage, uint32(hr))
+	e.CancelInitialization()
+}
+
 func (e *Chromium) Embed(hwnd uintptr) bool {
+	if hwnd == 0 || atomic.LoadUintptr(&e.inited) != initPending {
+		return false
+	}
 	e.hwnd = hwnd
 
 	dataPath := e.DataPath
@@ -103,11 +125,15 @@ func (e *Chromium) Embed(hwnd uintptr) bool {
 			0,
 			0,
 		)
-		if r == 0 {
+		if r == 0 || int32(r) < 0 {
+			e.CancelInitialization()
 			break
 		}
 		_, _, _ = w32.User32TranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		_, _, _ = w32.User32DispatchMessageW.Call(uintptr(unsafe.Pointer(&msg)))
+	}
+	if atomic.LoadUintptr(&e.inited) != initReady || e.webview == nil || e.controller == nil {
+		return false
 	}
 	e.Init("window.external={invoke:s=>window.chrome.webview.postMessage(s)}")
 	return true
@@ -169,32 +195,61 @@ func (e *Chromium) Release() uintptr {
 }
 
 func (e *Chromium) EnvironmentCompleted(res uintptr, env *ICoreWebView2Environment) uintptr {
-	if int64(res) < 0 {
-		log.Fatalf("Creating environment failed with %08x", res)
+	if atomic.LoadUintptr(&e.inited) != initPending {
+		return 0
+	}
+	if failedHRESULT(res) || env == nil {
+		e.failInitialization("environment creation", res)
+		return 0
 	}
 	_, _, _ = env.vtbl.AddRef.Call(uintptr(unsafe.Pointer(env)))
 	e.environment = env
+	if atomic.LoadUintptr(&e.inited) != initPending {
+		return 0
+	}
 
-	_, _, _ = env.vtbl.CreateCoreWebView2Controller.Call(
+	hr, _, _ := env.vtbl.CreateCoreWebView2Controller.Call(
 		uintptr(unsafe.Pointer(env)),
 		e.hwnd,
 		uintptr(unsafe.Pointer(e.controllerCompleted)),
 	)
+	if failedHRESULT(hr) {
+		e.failInitialization("controller request", hr)
+	}
 	return 0
 }
 
 func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller *ICoreWebView2Controller) uintptr {
-	if int64(res) < 0 {
-		log.Fatalf("Creating controller failed with %08x", res)
+	if atomic.LoadUintptr(&e.inited) != initPending {
+		// If the host canceled first, do not retain or bind a late controller.
+		if controller != nil {
+			_, _, _ = controller.vtbl.Close.Call(uintptr(unsafe.Pointer(controller)))
+		}
+		return 0
+	}
+	if failedHRESULT(res) || controller == nil {
+		e.failInitialization("controller creation", res)
+		return 0
+	}
+	var view *ICoreWebView2
+	hr, _, _ := controller.vtbl.GetCoreWebView2.Call(
+		uintptr(unsafe.Pointer(controller)),
+		uintptr(unsafe.Pointer(&view)),
+	)
+	if failedHRESULT(hr) || view == nil {
+		e.failInitialization("GetCoreWebView2", hr)
+		_, _, _ = controller.vtbl.Close.Call(uintptr(unsafe.Pointer(controller)))
+		return 0
+	}
+	if atomic.LoadUintptr(&e.inited) != initPending {
+		_, _, _ = controller.vtbl.Close.Call(uintptr(unsafe.Pointer(controller)))
+		return 0
 	}
 	_, _, _ = controller.vtbl.AddRef.Call(uintptr(unsafe.Pointer(controller)))
 	e.controller = controller
+	e.webview = view
 
 	var token _EventRegistrationToken
-	_, _, _ = controller.vtbl.GetCoreWebView2.Call(
-		uintptr(unsafe.Pointer(controller)),
-		uintptr(unsafe.Pointer(&e.webview)),
-	)
 	_, _, _ = e.webview.vtbl.AddRef.Call(
 		uintptr(unsafe.Pointer(e.webview)),
 	)
@@ -221,7 +276,13 @@ func (e *Chromium) CreateCoreWebView2ControllerCompleted(res uintptr, controller
 
 	_ = e.controller.AddAcceleratorKeyPressed(e.acceleratorKeyPressed, &token)
 
-	atomic.StoreUintptr(&e.inited, 1)
+	if !atomic.CompareAndSwapUintptr(&e.inited, initPending, initReady) {
+		// A nested STA message may have canceled the host during a COM call.
+		_, _, _ = controller.vtbl.Close.Call(uintptr(unsafe.Pointer(controller)))
+		e.controller = nil
+		e.webview = nil
+		return 0
+	}
 
 	if e.focusOnInit {
 		e.Focus()

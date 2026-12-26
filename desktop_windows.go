@@ -75,8 +75,11 @@ func stopDesktopScan(s *State) {
 func runDesktop(s *State, _ bool) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	w := webview.NewWithOptions(webview.WebViewOptions{Debug: false, AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "ZEUVORYX | 3.0.27 LAB", Width: 920, Height: 650, Center: true}})
+	w, closedDuringCreation := webview.NewWithOptionsStatus(webview.WebViewOptions{Debug: false, AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "ZEUVORYX | 3.0.27 LAB", Width: 920, Height: 650, Center: true}})
 	if w == nil {
+		if closedDuringCreation {
+			return
+		}
 		desktopError("Não foi possível inicializar a interface. Verifique a instalação do Microsoft WebView2 Runtime.")
 		return
 	}

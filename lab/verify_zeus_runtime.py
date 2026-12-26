@@ -16,6 +16,8 @@ ALLOWED_HOSTS = {
     "objects.githubusercontent.com", "huggingface.co",
     "cdn-lfs.huggingface.co", "cdn-lfs-us-1.huggingface.co",
     "cas-bridge.xethub.hf.co",
+    # Official HF CDN documented at https://huggingface.co/docs/hub/en/models-downloading
+    "us.aws.cdn.hf.co",
 }
 
 def allowed_url(url):

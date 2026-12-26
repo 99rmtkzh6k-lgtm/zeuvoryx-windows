@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-26",
+  "scope": "one cumulative LAB package; no release",
+  "baseline": {
+    "commit": "ceec6d4f34e2874ffd0295380117f784f6584454",
+    "composition_run": 51943402822,
+    "composition_result": "success",
+    "composition_receipt": 17910371515,
+    "regression_run": 51943402735,
+    "regression_result": "success",
+    "source_artifact": 17910536079,
+    "source_exe_sha256": "e95e0c9ddfb82a0aa0d8c5edc0399e05ed32f4ec6e22f0de848a8eccee0a3961"
+  },
+  "local": {
+    "python_fixtures": 23,
+    "passed": 23,
+    "workflow_yaml": "parsed",
+    "windows_powershell": "not available locally"
+  },
+  "gates": [
+    "pinned composition and exact source EXE",
+    "original icon digest and explicit inventory installer",
+    "compiled installer identity",
+    "actual negative-consent setup UI exit code 2",
+    "existing-directory refusal",
+    "all installed payload hashes and sizes",
+    "uninstall registration and original EXE shortcut",
+    "standard account installed CLI and benign scanner",
+    "installed main/Classics window open/normal close smoke",
+    "native real runtime inference/cancellation/port/process cleanup",
+    "uninstall and post-uninstall fallback"
+  ],
+  "limitations": [
+    "CI pending at commit",
+    "UI smoke is not installed application DOM conversation or visual physical acceptance",
+    "no license review completed",
+    "no signing or commercial publication",
+    "does not test migration; preserves existing installations by refusing to overwrite"
+  ],
+  "release_authorized": false
+}

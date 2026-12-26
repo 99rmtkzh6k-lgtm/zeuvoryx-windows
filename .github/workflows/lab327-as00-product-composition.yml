@@ -1,4 +1,4 @@
-name: LAB327 AS-00 integrated composition proof
+name: LAB327 AS-00 full offline installer and lifecycle proof
 on:
   push:
     branches: [lab-327-recovery-patrimonio]
@@ -13,7 +13,10 @@ jobs:
   composition:
     if: github.ref == 'refs/heads/lab-327-recovery-patrimonio'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,11 +24,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Composition adversarial fixtures before acquiring large files
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Composition and product installer adversarial fixtures before acquiring large files
         shell: pwsh
         run: |
-          python -m unittest lab.as00_product.test_compose -v
-          if ($LASTEXITCODE -ne 0) { throw 'Composition fixtures failed' }
+          python -m unittest lab.as00_product.test_compose lab.as00_product.test_package_product -v
+          if ($LASTEXITCODE -ne 0) { throw 'Composition or product installer fixtures failed' }
+          & lab/as00/test_installer_identity_policy.ps1
+          foreach ($script in Get-ChildItem lab/as00_product -Filter '*.ps1' -File) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) { throw ("PowerShell parse failure in " + $script.Name + ': ' + ($errors -join '; ')) }
+          }
       - name: Confirm approved artifact origin and digest metadata
         shell: pwsh
         env:
@@ -83,14 +96,58 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime manifest verification failed' }
           python -B -m lab.as00_product.compose "$env:RUNNER_TEMP/product-source" "$rt/payload" $work
           if ($LASTEXITCODE -ne 0) { throw 'Combined payload verification failed' }
-      - name: Retain observations and composition receipts only
+      - name: Build complete offline installer from verified payload and original icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'product-composition'
+          python -B -m lab.as00_product.package_product $work 'lab/as00_identity/ZEUVORYX-original-exe.ico'
+          if ($LASTEXITCODE -ne 0) { throw 'Complete installer source validation failed' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler absent' }
+          & $iscc (Join-Path $work 'product.iss')
+          if ($LASTEXITCODE -ne 0) { throw 'Complete installer compilation failed' }
+          & lab/as00_product/verify_product_identity.ps1 -Installer (Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB.exe') -Evidence (Join-Path $work 'installer-identity-preflight.json')
+      - name: Build existing native proof binary without changing product sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'as00-product-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          go test -c -o "$env:RUNNER_TEMP/as00-product-bridge.test.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Windows proof compilation failed' }
+      - name: Prove actual installed product cancellation, standard user, UI smoke, inference and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as00_product/prove_product_install.ps1 -Work "$env:RUNNER_TEMP/product-composition" -ProbeExe "$env:RUNNER_TEMP/as00-product-bridge.test.exe" -Evidence "$env:RUNNER_TEMP/product-composition/lifecycle-evidence.json"
+      - name: Retain only receipts and logs, never the unsigned installer
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AS00-product-composition-evidence
+          name: AS00-product-full-lifecycle-evidence
           path: |
             ${{ runner.temp }}/product-artifact-origin.json
             ${{ runner.temp }}/product-exe-identity-observation.json
             ${{ runner.temp }}/product-runtime/payload/package-manifest.json
             ${{ runner.temp }}/product-composition/product-composition.json
+            ${{ runner.temp }}/product-composition/product.iss
+            ${{ runner.temp }}/product-composition/*.log
+            ${{ runner.temp }}/product-composition/*evidence.json
+            ${{ runner.temp }}/product-composition/installer-identity-*.json
           if-no-files-found: warn

@@ -5,8 +5,10 @@ import csv
 import hashlib
 import io
 import json
+import math
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import tarfile
@@ -94,25 +96,74 @@ def rows(tsv):
         result[row[1]] = (ref, int(row[5]))
     return result
 
+def float_wav(blob):
+    """Read bounded RIFF IEEE-float WAV (format 3), converting without normalization."""
+    if len(blob) < 12 or blob[:4] != b"RIFF" or blob[8:12] != b"WAVE":
+        raise ValueError("invalid RIFF WAV")
+    end = struct.unpack_from("<I", blob, 4)[0] + 8
+    if end != len(blob):
+        raise ValueError("invalid RIFF length")
+    pos, fmt, samples = 12, None, None
+    while pos + 8 <= end:
+        kind, size = struct.unpack_from("<4sI", blob, pos)
+        start = pos + 8
+        if start + size + (size & 1) > end:
+            raise ValueError("truncated WAV chunk")
+        if kind == b"fmt ":
+            if fmt is not None or size < 16:
+                raise ValueError("invalid WAV format chunk")
+            fmt = struct.unpack_from("<HHIIHH", blob, start)
+        elif kind == b"data":
+            if samples is not None:
+                raise ValueError("duplicate WAV data chunk")
+            samples = memoryview(blob)[start:start+size]
+        pos = start + size + (size & 1)
+    if pos != end or fmt is None or samples is None:
+        raise ValueError("incomplete WAV container")
+    tag, ch, rate, avg, align, bits = fmt
+    if tag != 3 or ch not in (1, 2) or not 0 < rate <= 96000 or bits not in (32, 64):
+        raise ValueError("unsupported float WAV format")
+    if align != ch * (bits//8) or avg != rate*align or not len(samples) or len(samples) % align:
+        raise ValueError("invalid float WAV frame layout")
+    if len(samples)//align * 16000 > MAX_SAMPLES * rate:
+        return None
+    data = bytearray()
+    for frame in struct.iter_unpack("<" + ("f" if bits == 32 else "d")*ch, samples):
+        if not all(math.isfinite(v) for v in frame):
+            raise ValueError("nonfinite WAV sample")
+        mono = sum(max(-1.0, min(1.0, v)) for v in frame)/ch
+        data.extend(struct.pack("<h", max(-32768, min(32767, round(mono*32768)))))
+    return bytes(data), rate
+
 def pcm(blob):
-    with wave.open(io.BytesIO(blob), "rb") as w:
-        n, rate, width, ch = w.getnframes(), w.getframerate(), w.getsampwidth(), w.getnchannels()
-        if not 0 < rate <= 96000 or not 0 < n or width not in (2, 3, 4) or ch not in (1, 2):
-            raise ValueError("unsupported recording")
-        if n * 16000 > MAX_SAMPLES * rate:
+    try:
+        reader = wave.open(io.BytesIO(blob), "rb")
+    except wave.Error as e:
+        if str(e) != "unknown format: 3":
+            raise
+        converted = float_wav(blob)
+        if converted is None:
             return None
-        data = w.readframes(n)
-        if len(data) != n * width * ch:
-            raise ValueError("truncated recording")
-        if width != 2:
-            data = audioop.lin2lin(data, width, 2)
-        if ch == 2:
-            data = audioop.tomono(data, 2, .5, .5)
-        if rate != 16000:
-            data, _ = audioop.ratecv(data, 2, 1, rate, 16000, None)
-        if len(data) > MAX_SAMPLES*2:
-            return None
-        return data + b"\0" * 9600
+        data, rate = converted
+    else:
+        with reader as w:
+            n, rate, width, ch = w.getnframes(), w.getframerate(), w.getsampwidth(), w.getnchannels()
+            if not 0 < rate <= 96000 or not 0 < n or width not in (2, 3, 4) or ch not in (1, 2):
+                raise ValueError("unsupported recording")
+            if n * 16000 > MAX_SAMPLES * rate:
+                return None
+            data = w.readframes(n)
+            if len(data) != n * width * ch:
+                raise ValueError("truncated recording")
+            if width != 2:
+                data = audioop.lin2lin(data, width, 2)
+            if ch == 2:
+                data = audioop.tomono(data, 2, .5, .5)
+    if rate != 16000:
+        data, _ = audioop.ratecv(data, 2, 1, rate, 16000, None)
+    if len(data) > MAX_SAMPLES*2:
+        return None
+    return data + b"\0" * 9600
 
 def select(tsv, archive):
     refs = rows(tsv)

@@ -2,6 +2,7 @@ import io
 import hashlib
 import json
 import pathlib
+import struct
 import tarfile
 import tempfile
 import unittest
@@ -16,6 +17,12 @@ def wav(n):
         w.writeframes(b"\x01\x00"*n)
     return buf.getvalue()
 
+def float_wav(values, channels=1, rate=16000):
+    payload = struct.pack("<"+"f"*len(values), *values)
+    fmt = struct.pack("<HHIIHH",3,channels,rate,rate*channels*4,channels*4,32)
+    chunks = b"WAVE" + b"fmt " + struct.pack("<I",len(fmt)) + fmt + b"data" + struct.pack("<I",len(payload)) + payload
+    return b"RIFF" + struct.pack("<I",len(chunks)) + chunks
+
 class Response(io.BytesIO):
     def geturl(self):
         return "https://huggingface.co/test"
@@ -26,6 +33,20 @@ class Contracts(unittest.TestCase):
     def test_pcm_bound(self):
         self.assertEqual(len(d.pcm(wav(d.MAX_SAMPLES))),192000)
         self.assertIsNone(d.pcm(wav(d.MAX_SAMPLES+1)))
+    def test_float_wav_pcm16_conversion(self):
+        data = d.pcm(float_wav([-1.,-.5,0.,.5,1.]))
+        self.assertEqual(struct.unpack("<5h",data[:10]),(-32768,-16384,0,16384,32767))
+        self.assertEqual(data[10:],b"\0"*9600)
+        stereo=d.pcm(float_wav([1.,-1.,.5,.5],channels=2))
+        self.assertEqual(struct.unpack("<2h",stereo[:4]),(0,16384))
+    def test_float_wav_fail_closed(self):
+        for bad in (float_wav([float("nan")]), float_wav([float("inf")]), float_wav([.2])[:-1]):
+            with self.assertRaises(ValueError): d.pcm(bad)
+        self.assertIsNone(d.pcm(float_wav([0.]*(d.MAX_SAMPLES+1))))
+    def test_float_wav_rate_conversion(self):
+        data=d.pcm(float_wav([.25]*48000,rate=48000))
+        self.assertEqual(len(data),32000+9600)
+        self.assertEqual(struct.unpack("<h",data[:2]),(8192,))
     def test_selection_deterministic(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=pathlib.Path(tmp)/"test.tar.gz"

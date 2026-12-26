@@ -38,5 +38,15 @@
     "fix": "resolve LFS size and SHA-256 at same revision from publisher metadata; exact bound with 2 GiB hard ceiling; verify full downloaded identity before extraction; delete failed partial downloads",
     "local_contracts_passed": 7,
     "recognition_criteria_changed": false
+  },
+  "diagnostic_second_run": {
+    "run": 52024909237,
+    "job": 160857563119,
+    "previous_cause_resolved": true,
+    "pt_verified_bytes": 621291324,
+    "pt_verified_sha256": "968d1b68a90132ca1f044f664866418b0db0351a93601a671d5637016da4f49b",
+    "new_failure": "wave.Error: unknown format: 3 (IEEE float WAV)",
+    "fix": "bounded RIFF float parser, finite sample validation, conversion to PCM16 mono without gain normalization; same duration and acceptance criteria",
+    "local_contracts_passed": 10
   }
 }

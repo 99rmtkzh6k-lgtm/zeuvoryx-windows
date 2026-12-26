@@ -1,0 +1,122 @@
+{
+  "date": "2026-12-26",
+  "scope": "isolated Windows native runtime proof, not installed product or physical homologation",
+  "diagnostic_branch": "lab-327-complete-model-proof",
+  "implementation_commit": "7726391e1cc6052ec153ecae6d48e271e66d319d",
+  "initial_run": {
+    "id": 51991100102,
+    "job": 160749288705,
+    "conclusion": "failure",
+    "cause": "missing go.sum entry for modernc.org/sqlite in isolated checkout; test setup stopped before runtime",
+    "correction": "GOFLAGS=-mod=mod in ephemeral checkout only"
+  },
+  "proof_commit": "c9d30d82c0af1f530986a149545d350c61238999",
+  "run": 51991222958,
+  "job": 160749686542,
+  "conclusion": "success",
+  "steps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-go@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/setup-python@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Isolated native runtime regression fixtures",
+      "conclusion": "success"
+    },
+    {
+      "name": "Stage verified Balanced and Complete candidates under protected Program Files",
+      "conclusion": "success"
+    },
+    {
+      "name": "Actual missing and tampered Complete controls without disabling Balanced",
+      "conclusion": "success"
+    },
+    {
+      "name": "Real native inference for Complete and unchanged Balanced with OS shutdown witnesses",
+      "conclusion": "success"
+    },
+    {
+      "name": "Retain proof logs only (no EXE or model)",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-python@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/setup-go@v5",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@v4",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "conclusion": "success"
+    }
+  ],
+  "model_controls": {
+    "missing": {
+      "balanced": true,
+      "complete": false,
+      "wrong_model_and_hash": "DENIED",
+      "security": "DENIED"
+    },
+    "tampered": {
+      "balanced": true,
+      "complete": false,
+      "wrong_model_and_hash": "DENIED",
+      "security": "DENIED"
+    },
+    "present": {
+      "balanced": true,
+      "complete": true,
+      "wrong_model_and_hash": "DENIED",
+      "security": "DENIED"
+    }
+  },
+  "observed": {
+    "balanced": {
+      "model": "Qwen2.5-0.5B-Instruct-Q4_K_M",
+      "locked_files": 24,
+      "seconds": 3.7202389,
+      "peak_working_set_bytes": 772534272,
+      "shutdown_ms": 68.6899,
+      "response": "Olá, tudo bem!",
+      "job_and_port": "PASS"
+    },
+    "complete": {
+      "model": "Qwen2.5-1.5B-Instruct-Q4_K_M",
+      "locked_files": 24,
+      "seconds": 5.3622831,
+      "peak_working_set_bytes": 2176552960,
+      "shutdown_ms": 139.7966,
+      "response": "Bom dia! Estou aqui para ajudar.",
+      "job_and_port": "PASS"
+    },
+    "remaining_llama_server": 0
+  },
+  "artifact": {
+    "id": 17929410618,
+    "name": "LAB327-complete-native-runtime-evidence",
+    "bytes": 1101,
+    "digest_github": "sha256:1798f7e1b6e70975d6532753741a9c567aa4528dd3b36eaac193e0737973701d",
+    "independently_recomputed": false
+  },
+  "next": "integrate tested model identity and per-model protected provisioning into recovery direct gate; prove Complete DOM cancellation and shutdown, then dual-model packaging and installed GUI positive on actual resources",
+  "installed_ui_verified": false,
+  "release_authorized": false
+}

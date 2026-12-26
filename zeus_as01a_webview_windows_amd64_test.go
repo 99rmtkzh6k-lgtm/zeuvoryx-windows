@@ -38,6 +38,14 @@ func (p *as01ObservedRuntime) CheckIdentity(ctx context.Context, s zeuscore.Runt
 const as01CancelPrompt="Escreva uma história curta sobre natureza em português."
 
 func TestZeusAS01ARealWebViewLAB(t *testing.T) {
+ zeusAS01ARealWebViewLAB(t,false)
+}
+func TestZeusAS01ARealCompleteWebViewLAB(t *testing.T){
+ if os.Getenv("ZEUS_LAB_COMPLETE_STATE")!="present"{t.Skip("protected Complete runtime proof only")}
+ zeusAS01ARealWebViewLAB(t,true)
+}
+func zeusAS01ARealWebViewLAB(t *testing.T,complete bool) {
+ t.Helper()
  dir:=os.Getenv("ZEUS_REAL_RUNTIME_DIR")
  if dir=="" {t.Skip("protected runtime required")}
  base,err:=zeusProgramFiles();if err!=nil{t.Fatal(err)}
@@ -45,6 +53,9 @@ func TestZeusAS01ARealWebViewLAB(t *testing.T) {
  if filepath.Clean(dir)!=filepath.Dir(m.Models["Qwen2.5-0.5B-Instruct-Q4_K_M"].Path){t.Fatal("fixed runtime required")}
  ctx,cancel:=context.WithCancel(context.Background());defer cancel()
  resources:=zeuscore.Resources{Known:true,Total:8*zeuscore.GiB,Available:4*zeuscore.GiB}
+ expected:=zeusBalancedModel
+ if complete{resources=zeuscore.Resources{Known:true,Total:16*zeuscore.GiB,Available:10*zeuscore.GiB};expected=zeusCompleteModel}
+ if zeuscore.Select(resources).Model!=expected{t.Fatal("test policy selected wrong model")}
  product,probe:=newZeusDesktopBridge(ctx,nil)
  product.UpdateResources(resources)
  err=probe()
@@ -68,6 +79,7 @@ func TestZeusAS01ARealWebViewLAB(t *testing.T) {
   return zeuscore.Dispatch(run,r,c,infer)
  }}
  b:=newZeusBridgeWithRuntime(ctx,m,func(run context.Context,s zeuscore.RuntimeSelection,token string)(zeuscore.RuntimeProcess,error){
+  if s.Model!=expected{return nil,zeuscore.ErrRuntimePolicy}
   p,err:=launch(run,s,token);if err!=nil{return p,err}
   real,ok:=p.(*zeusLaunchedRuntime)
   if !ok||real==nil{if p!=nil{_ = p.Close()};return nil,errors.New("not real runtime")}
@@ -87,7 +99,7 @@ func TestZeusAS01ARealWebViewLAB(t *testing.T) {
   if !o.closed||o.evidenceErr!=nil||o.lease!=nil{t.Fatalf("runtime cleanup pid=%d: %v",o.pid,o.evidenceErr)}
   l,err:=net.Listen("tcp4",fmt.Sprintf("127.0.0.1:%d",o.endpoint.Port));if err!=nil{t.Fatal(err)}
   if err:=l.Close();err!=nil{t.Fatal(err)}
-  t.Logf("AS01A_OWNED_JOB_AND_PORT_PASS pid=%d port=%d",o.pid,o.endpoint.Port)
+  t.Logf("AS01A_OWNED_JOB_AND_PORT_PASS model=%s pid=%d port=%d",expected,o.pid,o.endpoint.Port)
  }
  if !written.Load(){t.Fatal("actual completion request was not written")}
  if s:=b.Status();s.Async.Busy||!s.Closed||s.RuntimeAvailable{t.Fatal("bridge not closed")}
@@ -97,7 +109,7 @@ func TestZeusAS01AMissingWebViewLAB(t *testing.T){
  if os.Getenv("ZEUS_AS01A_MISSING")!="1"{t.Skip("explicit pre-staging proof only")}
  base,err:=zeusProgramFiles();if err!=nil{t.Fatal(err)}
  m:=zeusRuntimeManifestAt(base)
- for _,p:=range []string{m.Engine.Path,m.Models["Qwen2.5-0.5B-Instruct-Q4_K_M"].Path}{
+ for _,p:=range []string{m.Engine.Path,m.Models["Qwen2.5-0.5B-Instruct-Q4_K_M"].Path,m.Models[zeusCompleteModel].Path}{
   if _,err:=os.Stat(p);!errors.Is(err,os.ErrNotExist){t.Fatalf("not an absent fixture: %s: %v",p,err)}
  }
  b,probe:=newZeusDesktopBridge(context.Background(),nil);defer b.Close()

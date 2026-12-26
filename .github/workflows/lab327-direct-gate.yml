@@ -146,6 +146,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'LAB runtime directory ACL failed' }
           python -B lab/prepare_zeus_runtime_inference.py $runtimeDir
           if ($LASTEXITCODE -ne 0) { throw 'LAB runtime candidate staging failed' }
+          python -B lab/stage_complete_runtime_model.py $runtimeDir
+          if ($LASTEXITCODE -ne 0) { throw 'LAB Complete runtime staging failed' }
           if (@(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'Unexpected llama-server.exe before LAB inference'
           }
@@ -161,11 +163,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Protected runtime ACL seal failed' }
           }
           Get-ChildItem Env: | Where-Object { $_.Name -match '^(LLAMA_|GGML_)' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:ZEUS_LAB_COMPLETE_STATE = 'present'
           try {
-            go test -count=1 -v -run '^TestZeusReal(RuntimeBridge|WebViewCreation)LAB$' .
+            go test -count=1 -v -timeout 240s -run '^TestZeusReal(RuntimeBridge|CompleteRuntimeBridge|WebViewCreation)LAB$|^TestZeusCompleteProvisioningLAB$' .
             $testExit = $LASTEXITCODE
             if ($testExit -eq 0) {
-              go test -count=1 -v -timeout 190s -run '^TestZeusAS01ARealWebViewLAB$' .
+              go test -count=1 -v -timeout 390s -run '^TestZeusAS01AReal(Complete)?WebViewLAB$' .
               $testExit = $LASTEXITCODE
             }
           } finally {

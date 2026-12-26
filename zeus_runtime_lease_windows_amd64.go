@@ -116,10 +116,11 @@ func zeusCheckRuntimeInventory(bin string)error{
 func zeusAcquireRuntimeLease(ctx context.Context,s zeuscore.RuntimeSelection,manifest zeuscore.RuntimeManifest,protectedBase string)(lease *zeusRuntimeLease,err error){
  model,ok:=manifest.Models[s.Model]
  bin:=filepath.Dir(s.EnginePath);root:=filepath.Dir(bin)
- if !ok||s.Model!="Qwen2.5-0.5B-Instruct-Q4_K_M"||
+ pinned,known:=zeusRuntimeModelAt(root,s.Model)
+ if !ok||!known||
   manifest.Engine.Path!=s.EnginePath||manifest.Engine.SHA256!=zeusEngineSHA256||manifest.Engine.License!="MIT"||
-  model.Path!=s.ModelPath||model.SHA256!=zeusBalancedModelSHA256||model.License!="Apache-2.0"||
-  filepath.Base(bin)!="bin"||filepath.Base(s.EnginePath)!="llama-server.exe"||s.ModelPath!=filepath.Join(root,"model.gguf"){
+  model!=pinned||s.ModelPath!=pinned.Path||
+  filepath.Base(bin)!="bin"||filepath.Base(s.EnginePath)!="llama-server.exe"{
   return nil,zeuscore.ErrRuntimePolicy
  }
  l:=&zeusRuntimeLease{}
@@ -139,7 +140,7 @@ func zeusAcquireRuntimeLease(ctx context.Context,s zeuscore.RuntimeSelection,man
  for _,d:=range zeusRuntimeDLLs{
   if err=l.lockFile(ctx,filepath.Join(bin,d.name),d.sha256,256*1024*1024,true);err!=nil{return nil,fmt.Errorf("runtime dependency %s: %w",d.name,err)}
  }
- if err=l.lockFile(ctx,s.ModelPath,zeusBalancedModelSHA256,2*1024*1024*1024,true);err!=nil{return nil,err}
+ if err=l.lockFile(ctx,s.ModelPath,pinned.SHA256,2*1024*1024*1024,true);err!=nil{return nil,err}
  if err=zeusCheckRuntimeInventory(bin);err!=nil{return nil,err}
  return l,nil
 }

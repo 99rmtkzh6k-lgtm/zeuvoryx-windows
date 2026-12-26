@@ -4,6 +4,8 @@ package main
 
 import (
  "context"
+ "errors"
+ "fmt"
  "path/filepath"
  "syscall"
  "unsafe"
@@ -26,11 +28,11 @@ func zeusProgramFiles()(string,error){
 }
 func zeusRuntimeManifestAt(programFiles string)zeuscore.RuntimeManifest{
  root:=filepath.Join(programFiles,"ZEUVORYX","ZeusRuntime","b13689")
+ balanced,_:=zeusRuntimeModelAt(root,zeusBalancedModel)
+ complete,_:=zeusRuntimeModelAt(root,zeusCompleteModel)
  return zeuscore.RuntimeManifest{
   Engine:zeuscore.RuntimeComponent{Path:filepath.Join(root,"bin","llama-server.exe"),SHA256:zeusEngineSHA256,License:"MIT"},
-  Models:map[string]zeuscore.RuntimeComponent{"Qwen2.5-0.5B-Instruct-Q4_K_M":{
-   Path:filepath.Join(root,"model.gguf"),SHA256:zeusBalancedModelSHA256,License:"Apache-2.0",
-  }},
+  Models:map[string]zeuscore.RuntimeComponent{zeusBalancedModel:balanced,zeusCompleteModel:complete},
  }
 }
 
@@ -44,14 +46,26 @@ func newZeusDesktopBridge(ctx context.Context,store zeuscore.KnowledgeStore)(*ze
  m:=zeusRuntimeManifestAt(base)
  b:=newZeusBridgeWithRuntime(ctx,m,zeusRuntimeLauncherAt(m,base),zeuscore.AsyncOptions{},store)
  b.runtimePresent=false
+ // Manifest membership does not prove installed availability.
+ for model:=range b.runtimeModels{b.runtimeModels[model]=false}
  return b,func()error{
-  const model="Qwen2.5-0.5B-Instruct-Q4_K_M"
-  s:=zeuscore.RuntimeSelection{Model:model,EnginePath:m.Engine.Path,ModelPath:m.Models[model].Path}
-  lease,err:=zeusAcquireRuntimeLease(ctx,s,m,base)
-  if err!=nil{return err}
-  if err=lease.Close();err!=nil{return err}
+  verified:=make(map[string]bool,len(m.Models))
+  var failures error
+  for _,model:=range []string{zeusBalancedModel,zeusCompleteModel}{
+   if err:=ctx.Err();err!=nil{return err}
+   s:=zeuscore.RuntimeSelection{Model:model,EnginePath:m.Engine.Path,ModelPath:m.Models[model].Path}
+   lease,err:=zeusAcquireRuntimeLease(ctx,s,m,base)
+   if err==nil{err=lease.Close()}
+   if err!=nil{failures=errors.Join(failures,fmt.Errorf("%s: %w",model,err));continue}
+   verified[model]=true
+  }
   b.mu.Lock();defer b.mu.Unlock()
-  if !b.closed&&ctx.Err()==nil{b.runtimePresent=true;return nil}
-  return zeuscore.ErrAsyncClosed
+  if b.closed||ctx.Err()!=nil{return zeuscore.ErrAsyncClosed}
+  b.runtimeModels=verified
+  b.runtimePresent=len(verified)>0
+  b.applyResources()
+  // A missing/invalid optional model never disables a separately verified one.
+  if b.runtimePresent{return nil}
+  return failures
  }
 }

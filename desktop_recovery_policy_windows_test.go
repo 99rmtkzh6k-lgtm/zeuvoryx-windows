@@ -21,3 +21,15 @@ func TestPA23BudgetStableReset(t *testing.T){
  if got,ok:=b.reserve();!ok||got!=time.Second{t.Fatal("stable budget not reset",got,ok)}
  b.fault()
 }
+
+func TestPA23ClaimedRendererLaterBrowser(t *testing.T){
+ var c desktopProcessEvents
+ c.begin(1)
+ if !c.observe(1,desktopProcessRendererExit)||!c.claimRecovery(1)||!c.claimedReady(1){t.Fatal("renderer claim")}
+ c.observe(1,desktopProcessBrowserFailure)
+ if c.claimedReady(1){t.Fatal("recreation while browser exit pending")}
+ c.observe(1,desktopProcessBrowserExitedFailed)
+ if !c.claimedReady(1)||c.claimRecovery(1){t.Fatal("pair or duplicate claim")}
+ c.observe(1,desktopProcessVoluntary)
+ if c.claimedReady(1){t.Fatal("close ignored during wait")}
+}

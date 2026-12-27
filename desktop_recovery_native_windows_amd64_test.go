@@ -126,9 +126,9 @@ func TestPA23RealWebViewBudgetSafe(t *testing.T){
  t.Log("REAL_SAFE_MODE_BUDGET_3_PASS")
 }
 func TestPA23JobObjectOwnedOnly(t *testing.T){
- exe:=filepath.Join(os.Getenv("SystemRoot"),"System32","cmd.exe")
- cmdline:=`cmd.exe /d /c "ping -n 60 127.0.0.1 >nul"`
- sentinel:=exec.Command(exe,"/d","/c","ping -n 60 127.0.0.1 >nul")
+ exe:=filepath.Join(os.Getenv("SystemRoot"),"System32","ping.exe")
+ cmdline:=`ping.exe -n 60 127.0.0.1`
+ sentinel:=exec.Command(exe,"-n","60","127.0.0.1")
  if e:=sentinel.Start();e!=nil{t.Fatal(e)}
  defer func(){_ = sentinel.Process.Kill();_ = sentinel.Wait()}()
  hSent,e:=windows.OpenProcess(windows.SYNCHRONIZE,false,uint32(sentinel.Process.Pid));if e!=nil{t.Fatal(e)};defer windows.CloseHandle(hSent)
@@ -138,4 +138,22 @@ func TestPA23JobObjectOwnedOnly(t *testing.T){
  st,e:=windows.WaitForSingleObject(windows.Handle(h),10000);if e!=nil||st!=windows.WAIT_OBJECT_0{t.Fatal("owned job child remains",st,e)}
  st,e=windows.WaitForSingleObject(hSent,0);if e!=nil||st!=uint32(windows.WAIT_TIMEOUT){t.Fatal("independent sentinel interfered",st,e)}
  t.Log("REAL_JOB_OWNED_TERMINATED_INDEPENDENT_SENTINEL_ALIVE")
+}
+
+func TestPA23RealCloseDuringBackoff(t *testing.T){
+ s,_,profile:=pa23Fixture(t,0)
+ at:=time.Now();var view webview.RecoveryView;var ready int;var delay bool;var safe bool;var testErr error
+ o:=&desktopSessionOptions{dataPath:profile,onSafe:func(){safe=true}}
+ o.onReady=func(w webview.RecoveryView,g uint64){
+  ready++;view=w
+  if g!=1{testErr=fmt.Errorf("unexpected recreation after close");w.Destroy();return}
+  if _,e:=pa23CrashOwnedBrowser(w,at);e!=nil{testErr=e;w.Destroy()}
+ }
+ o.onEvent=func(g uint64,source string,kind int32){
+  if source=="backoff-ms"{delay=true;view.Destroy()}
+ }
+ runDesktopSession(s,o)
+ if testErr!=nil{t.Fatal(testErr)}
+ if ready!=1||!delay||safe{t.Fatal("close did not cancel wait",ready,delay,safe)}
+ t.Log("REAL_CLOSE_DURING_BACKOFF_NO_RECREATION")
 }

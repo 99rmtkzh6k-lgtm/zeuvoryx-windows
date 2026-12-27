@@ -132,6 +132,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     if w==nil{if closedDuringCreation{return desktopExitVoluntary};return desktopExitFatal}
     managed,ok:=w.(webview.RecoveryView);if !ok{w.Destroy();return desktopExitFatal}
     var closing atomic.Bool
+    var operationGate sync.Mutex
     var policy desktopFailurePolicy
     var crashScanDone chan struct{}
     var crashObserved bool
@@ -140,6 +141,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     var readyCalled bool
     var lastHeartbeat time.Time
     freeze:=func(){
+        closing.Store(true)
         if !crashObserved{
             crashObserved=true
             s.mu.Lock();if s.running{crashScanDone=s.scanDone};s.mu.Unlock()
@@ -177,7 +179,6 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     nativeCtx,stopNative:=context.WithCancel(context.Background())
     defer stopNative()
     native:=d.native
-    var operationGate sync.Mutex
     zeusMemory := &zeusLazyMemory{}
     zeus, probeZeusRuntime := newZeusDesktopBridge(nativeCtx, zeusMemory)
     zeusSecurity := newZeusSecurityGate(zeus)
@@ -531,6 +532,8 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     })
     if userClosed{return desktopExitVoluntary}
     if !alive||!d.events.claimRecovery(id){return desktopExitFatal}
+    operationGate.Lock();operationGate.Unlock()
+    if crashScanDone==nil{s.mu.Lock();if s.running{crashScanDone=s.scanDone};s.mu.Unlock()}
     delay,ok:=d.budget.reserve()
     if !ok{return desktopExitFatal}
     d.record(id,"backoff-ms",int32(delay/time.Millisecond))
@@ -542,9 +545,9 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     }
     // Keep the same host window alive during the wait so a real close can
     // cancel it. The renderer cannot dispatch any new operation.
-    alive=managed.RunManaged(func()bool{return scanFinished()||!time.Now().Before(deadline)})
+    alive=managed.RunManaged(func()bool{now:=time.Now();return scanFinished()||policy.pairTimedOut(now)&&!d.events.claimedReady(id)||!now.Before(deadline)&&d.events.claimedReady(id)})
     if userClosed{return desktopExitVoluntary}
-    if !alive||scanFinished(){return desktopExitFatal}
+    if !alive||scanFinished()||!d.events.claimedReady(id){return desktopExitFatal}
     // Scanner state is never reset. Only the controller is disposed.
     d.recoveryScanDone=crashScanDone
     return desktopExitRecoverable

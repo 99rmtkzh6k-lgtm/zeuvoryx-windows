@@ -40,7 +40,7 @@ func(c *desktopProcessEvents)begin(id uint64)bool{
 // notifications, in either order, without using a PID as authority.
 func(c *desktopProcessEvents)observe(id uint64,event desktopProcessEvent)bool{
  c.mu.Lock();defer c.mu.Unlock()
- if !c.active||id!=c.id||c.terminal||c.claimed{return false}
+ if !c.active||id!=c.id||c.terminal{return false}
  wasReady:=c.readyLocked()
  switch event{
  case desktopProcessVoluntary,desktopProcessFatal:
@@ -74,6 +74,12 @@ func(c *desktopProcessEvents)readyLocked()bool{
 func(c *desktopProcessEvents)claimRecovery(id uint64)bool{
  c.mu.Lock();defer c.mu.Unlock()
  if !c.active||id!=c.id||!c.readyLocked(){return false};c.claimed=true;return true
+}
+// A later browser event can invalidate a claimed renderer recovery while
+// the old generation is still in backoff. Do not recreate until corroborated.
+func(c *desktopProcessEvents)claimedReady(id uint64)bool{
+ c.mu.Lock();defer c.mu.Unlock()
+ return c.active&&c.id==id&&c.claimed&&!c.terminal&&(!c.browserFailure&&!c.browserExitedFailed||c.browserFailure&&c.browserExitedFailed)
 }
 func(c *desktopProcessEvents)retire(id uint64)bool{
  c.mu.Lock();defer c.mu.Unlock()

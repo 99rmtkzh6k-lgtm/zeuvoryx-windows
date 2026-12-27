@@ -1,0 +1,94 @@
+name: LAB internal artifact identity and Authenticode
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map10.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  map:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect retained archives without executing or publishing payloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import os, subprocess as s, hashlib, json, re, pathlib, zipfile, io
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          out=root/'map09'
+          out.mkdir()
+          pe=root/'pe09'
+          pe.mkdir()
+          url='repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts'
+          rows=[]
+          for page in range(1,101):
+              ar=json.loads(s.check_output(['gh','api',url+'?per_page=100&page='+str(page)]))['artifacts']
+              rows.extend([[a['id'],a['name'],a['size_in_bytes'],a['expired'],a['digest'],a['workflow_run']['head_sha'],a['workflow_run']['id']] for a in ar])
+              if len(ar)<100:break
+          (out/'catalog').write_text(json.dumps(rows))
+          markers="""QuickControlled CancelActual QuarantineRoundTrip CurrentWorkers exportEngineReceipts327 exportReport OpenLocalMemory GlobalMemoryStatusEx StartLoopback ZeusSTT.exe llama-server.exe clamscan.exe freshclam.exe MpCmdRun.exe Start-MpScan Get-MpComputerStatus ClassicsRoom.exe guide-robot.webp room-frontal.webp brand-shield.jpg cover-small.jpg panel-small.jpg catalog-data.js gallery/index.html companion.js speechSynthesis robotIdle robotListening ProcessFailed BrowserProcessExited RenderProcessExited WebView2Loader.dll WinVerifyTrust CreateJobObjectW AssignProcessToJobObject Vosk vosk_model_new waveInOpen Q4_K_M ZeusRuntime ZEUVORYX-3.0.27-LAB.exe ZEUVORYX-3.0.26-LAB.exe OlympusGuard GameWindow games314 arcade2048 olympus-game-center""".split()+[f'{i:03}-{x}.jpg' for i,x in enumerate('zeus atena poseidon afrodite hera apolo artemis ares hermes hefesto demeter dionisio'.split(),2)]
+          (out/'markers').write_text(json.dumps(markers))
+          enc=['utf8','utf-16le','utf-16be']
+          patterns={m.encode(e):(m,e) for m in markers for e in enc}
+          search=re.compile(b'|'.join(map(re.escape,patterns)))
+          log=open(out/'objects','w',encoding='utf8')
+          def check(key,b):
+              h=hashlib.sha256(b).hexdigest()
+              hits=[(*patterns[m[0]],m.start()) for m in search.finditer(b)]
+              names=[]
+              if b'\0' not in b[:8192] and len(b)<5000000:
+                  names=sorted(set(x.decode() for x in re.findall(rb'(?m)^\s*(?:func (?:\([^)]*\) )?|(?:async )?function |class |type |(?:public|private) (?:static )?\w+ )([a-zA-Z_]\w*)',b)))
+              if b.startswith(b'MZ'): (pe/(h+'.exe')).write_bytes(b)
+              if b.startswith(b'PK\x03\x04') and '/' not in key:
+                  with zipfile.ZipFile(io.BytesIO(b)) as z:
+                      for i in z.infolist():
+                          if i.file_size and i.file_size<300000000:check(key+'/'+i.filename,z.read(i))
+              assert h==hashlib.sha256(b).hexdigest(),key
+              print(json.dumps([key,len(b),h,hits,names]),file=log)
+              return h
+
+          used=0
+          seen=set()
+          for aid,name,size,expired,digest,sha,run in sorted(rows,key=lambda a:a[0] not in [17589037832,17944158520,17937079412,14960924262,17943059942]):
+              if expired or size<1000000 or size>1800000000 or used+size>5500000000 or digest in seen:continue
+              if re.search('fixture|evidence|screenshot|report|log-only',name,re.I):continue
+              print(aid,size,flush=True)
+              dest=root/'inspect.zip'
+              with dest.open('wb') as f:
+                  if s.run(['gh','api',url+'/'+str(aid)+'/zip'],stdout=f).returncode:continue
+              used+=size
+              def sha256():return 'sha256:'+hashlib.sha256(dest.read_bytes()).hexdigest()
+              assert digest and sha256()==digest,aid
+              with zipfile.ZipFile(dest) as z:
+                  for i in z.infolist():
+                      if i.file_size and i.file_size<300000000 and i.filename.lower().endswith(('.exe','.dll','.msi','.sys','.js','.html','.jpg','.webp','.wav','.png','.ico','.zip')):
+                          check(str(aid)+'/'+i.filename,z.read(i))
+              assert sha256()==digest,aid
+              seen.add(digest)
+              dest.unlink()
+          log.close()
+      - name: Native Authenticode on isolated copies
+        shell: pwsh
+        run: |
+          $rows = @(Get-ChildItem "$env:RUNNER_TEMP/pe09" -File | ForEach-Object {
+            $h=(Get-FileHash -LiteralPath $_.FullName).Hash
+            if($h -ne $_.BaseName){throw 'hash before'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $v=$_.VersionInfo
+            if((Get-FileHash -LiteralPath $_.FullName).Hash -ne $h){throw 'hash after'}
+            [pscustomobject]@{sha=$h;status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject;version=$v.FileVersion;name=$v.OriginalFilename}
+          })
+          ConvertTo-Json -InputObject $rows | Set-Content "$env:RUNNER_TEMP/map09/auth.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-identities-only
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3

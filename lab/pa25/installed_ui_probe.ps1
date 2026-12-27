@@ -80,6 +80,34 @@ function Read-Authenticated($name) {
 function Read-Events {
  if(Test-Path -LiteralPath $auditDir){@(Get-ChildItem -LiteralPath $auditDir -Filter 'event-*.json' -File|ForEach-Object {Read-Authenticated $_.FullName})}
 }
+# Native CLI of the same installed application: exact 100 ordinary files/bytes and 3 benign IOC matches.
+$cliDir=Join-Path $temp ($tag+'-cli')
+[IO.Directory]::CreateDirectory($cliDir)|Out-Null
+$cliBytes=0;$cliIOC=@()
+for($i=0;$i -lt 100;$i++){
+ $path=Join-Path $cliDir ('{0:D3}.txt' -f $i)
+ [IO.File]::WriteAllText($path,('PA25 benign controlled file '+$tag+' '+$i))
+ $cliBytes+=(Get-Item -LiteralPath $path).Length
+ if($i -lt 3){$cliIOC+=((Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()+' PA25 benign test')}
+}
+$iocFile=Join-Path $temp ($tag+'-ioc.txt')
+$cliIOC|Set-Content -LiteralPath $iocFile -Encoding ascii
+$report=& $app -scan $cliDir -ioc $iocFile|ConvertFrom-Json
+if($LASTEXITCODE -ne 0 -or $report.files -ne 100 -or $report.bytes -ne $cliBytes -or $report.cancelled -or $report.skipped -ne 0 -or $report.error_count -ne 0 -or $report.ioc_matches -ne 3 -or @($report.findings|Where-Object {$_.evidence -eq 'ioc_match'}).Count -ne 3){throw 'Installed CLI exact count/byte/IOC regression failed'}
+Write-Host "PA25_PRODUCT_CLI_100_FILES_3_IOC_PASS bytes=$cliBytes"
+function Find-RowAction($window,[string]$path,[string[]]$names){
+ $nodes=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+ $labels=@($nodes|Where-Object {$_.Current.Name -ceq $path})
+ if($labels.Count -ne 1){return $null}
+ $walker=[System.Windows.Automation.TreeWalker]::ControlViewWalker
+ $parent=$labels[0]
+ for($i=0;$i -lt 5;$i++){
+  $parent=$walker.GetParent($parent)
+  if(!$parent){return $null}
+  $b=Find-AS01Control $parent '' $names ([System.Windows.Automation.ControlType]::Button)
+  if($b){return $b}
+ }
+}
 $process=Start-Process -FilePath $app -WorkingDirectory $root -PassThru
 try{
  $pr=Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)"
@@ -122,6 +150,13 @@ try{
  $scanRoot=Join-Path $downloads $tag;[IO.Directory]::CreateDirectory($scanRoot)|Out-Null
  $bytes=New-Object byte[] (1MB)
  for($i=0;$i -lt 1024;$i++){[IO.File]::WriteAllBytes((Join-Path $scanRoot ('{0:D5}.bin' -f $i)),$bytes)}
+ $quarantineTarget=Join-Path $scanRoot ($tag+'-benign-ioc.txt')
+ [IO.File]::WriteAllText($quarantineTarget,'ZEUVORYX benign UI quarantine '+$tag)
+ $targetHash=(Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant()
+ Invoke-Button $w '' @('Inteligência de ameaças','Threat intelligence','Inteligencia de amenazas')
+ Set-AS01Value $w 'intelList' @() ($targetHash+' PA25 benign quarantine fixture')
+ Invoke-Button $w 'intelImport' @()
+ $null=Wait-AS01 {if((Read-AS01Text $w) -match 'Indicadores novos: 1'){$true}} 15 'actual local IOC import'
  Invoke-Button $w '' @('Visão geral','Overview','Vista general')
  $baseline=@(Read-Events)
  Invoke-Button $w 'quick' @('Varredura rápida','Quick scan','Análisis rápido')
@@ -151,6 +186,46 @@ try{
  $saved=Read-Authenticated (Join-Path $auditDir ("report-"+$started.ScanID+".json"))
  if(@($relevant|Where-Object {$_.Kind -eq 'scan_started'}).Count -ne 1 -or $relevant.Count -ne 2 -or $finished.Cancelled -or $saved.scan_id -cne $started.ScanID -or $finished.Files -lt 1024){throw 'Scan receipt continuity not established'}
  Write-Host "PA25_PRODUCT_RECOVERY_RECEIPTS_PASS id=$($started.ScanID) files=$($finished.Files) bytes=$($finished.Bytes)"
+ # The actual alert and quarantine UI must operate on precisely the unique benign file.
+ if(@($saved.findings|Where-Object {$_.path -ieq $quarantineTarget -and $_.evidence -eq 'ioc_match' -and $_.quarantine_eligible}).Count -ne 1){throw 'Expected benign IOC finding absent'}
+ Invoke-Button $w '' @('Alertas','Alerts','Alertas')
+ $isolate=Wait-AS01 {Find-RowAction $w $quarantineTarget @('Isolar arquivo','Isolate file','Aislar archivo')} 20 'exact benign alert action'
+ Invoke-AS01Control $isolate
+ Invoke-Button $w 'yes' @('Confirmar','Confirm')
+ $null=Wait-AS01 {if(!(Test-Path -LiteralPath $quarantineTarget)){$true}} 20 'actual quarantine move'
+ $meta=@(Get-ChildItem -LiteralPath $qdir -File -Filter '*.json'|ForEach-Object {Get-Content -LiteralPath $_.FullName -Raw|ConvertFrom-Json}|Where-Object {$_.original -ieq $quarantineTarget})
+ if($meta.Count -ne 1 -or $meta[0].sha256 -cne $targetHash){throw 'Quarantine metadata identity mismatch'}
+ $binary=Join-Path $qdir ($meta[0].id+'.bin')
+ if((Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant() -cne $targetHash){throw 'Quarantine bytes differ'}
+ Invoke-Button $w '' @('Quarentena','Quarantine','Cuarentena')
+ $restore=Wait-AS01 {Find-RowAction $w $quarantineTarget @('Restaurar','Restore')} 20 'exact quarantine restore action'
+ Invoke-AS01Control $restore
+ Invoke-Button $w 'yes' @('Confirmar','Confirm')
+ $null=Wait-AS01 {if((Test-Path -LiteralPath $quarantineTarget -PathType Leaf) -and !(Test-Path -LiteralPath $binary)){$true}} 20 'actual quarantine restore'
+ if((Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant() -cne $targetHash){throw 'Restored bytes differ'}
+ Write-Host 'PA25_PRODUCT_QUARANTINE_ROUNDTRIP_PASS'
+ Invoke-Button $w '' @('Visão geral','Overview','Vista general')
+ $previous=@(Read-Events)
+ Invoke-Button $w 'quick' @('Varredura rápida','Quick scan','Análisis rápido')
+ $second=Wait-AS01 {
+  $v=@(Read-Events|Where-Object {$_.Kind -eq 'scan_started' -and $_.ID -notin $previous.ID})
+  if($v.Count -eq 1){$v[0]}
+ } 15 'second actual scan'
+ $cancel=Wait-AS01 {
+  $control=Find-AS01Control $w 'stop' @('Cancelar','Cancel') $buttonType
+  if($control -and $control.Current.IsEnabled){$control}
+ } 15 'actual cancel enabled'
+ if(@(Read-Events|Where-Object {$_.ScanID -eq $second.ScanID -and $_.Kind -eq 'scan_finished'}).Count){throw 'Second scan already finished'}
+ $timer=[Diagnostics.Stopwatch]::StartNew()
+ Invoke-AS01Control $cancel
+ $done=$null
+ while($timer.ElapsedMilliseconds -le 2000){
+  $v=@(Read-Events|Where-Object {$_.ScanID -eq $second.ScanID -and $_.Kind -eq 'scan_finished'})
+  if($v.Count -eq 1){$done=$v[0];break}
+  Start-Sleep -Milliseconds 20
+ }
+ if(!$done -or !$done.Cancelled -or $timer.ElapsedMilliseconds -gt 2000){throw 'Installed actual cancellation <=2s not established'}
+ Write-Host "PA25_PRODUCT_CANCEL_ACTUAL_PASS milliseconds=$($timer.ElapsedMilliseconds)"
  # Real installed Zeus UI. Its process must be measured, not inferred from a test bridge.
  Confirm-AS01InstalledConversation $process.MainWindowHandle
  $runtime=@(Sample-Own|Where-Object {$_.name -ieq 'llama-server.exe' -and $_.path -and $_.path.StartsWith($root+'\ZeusRuntime\',[StringComparison]::OrdinalIgnoreCase)})

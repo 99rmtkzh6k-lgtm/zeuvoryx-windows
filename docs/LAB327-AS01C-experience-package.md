@@ -25,3 +25,7 @@ Windows Edge DOM proof (native response stubs) is the next gate. No new physical
 microphone evidence. Cumulative installed hybrid EXE proof and visual owner
 acceptance are still required before fast-forward; no change to MAIN or
 recovery branch, no release authorization.
+
+
+### Gate Windows concluído — 26/12/2026
+Commit funcional 9e0c89aa0721c31fdc41b55ab7ed0bbb52fb89cb; run 52043500768, job 160917534225, SUCCESS 13/13. Logs: 85/85 regressões do assistente, 6/6 foco Classics, galeria 12 JPEGs, geometria/estados/cancelamento/rejeição tardia/redução de movimento/viewport estreito em Edge com os callbacks nativos simulados, fixture desktop gerada e identidade Classics PT/EN/ES. Artefato 17948339437, AS01C-edge-dom-evidence-LAB, SHA256 publicado bb3ae0be88e822b1d320858b4f1afe0bf7f76be89f0bd603e9d4137be3752aac (81.760 bytes; digest do GitHub, não recalculado). Gate DOM verde, sem comprovação no EXE instalado nem aceite visual físico. Próximo gate: reconstruir EXE híbrido com runtime autenticado e prova cumulativa instalada, preservar ícone, galeria, Classics e runtime/voz; somente após sucesso avaliar fast-forward. MAIN e recovery intactas. Sem release.

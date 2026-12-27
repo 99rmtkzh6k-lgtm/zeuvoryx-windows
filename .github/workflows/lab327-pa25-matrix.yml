@@ -1,3 +1,4 @@
+# One authorized cumulative rerun after native probe fix 82071b290155a33165c3e1f3e2ba976ad805af8b; no installer export.
 name: LAB327 P-A.2 Item 5 single installed artifact matrix
 on:
   push:

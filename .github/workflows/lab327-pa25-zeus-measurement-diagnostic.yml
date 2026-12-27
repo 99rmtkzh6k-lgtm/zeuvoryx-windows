@@ -37,7 +37,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          $base='f849cede5924f518b6b2eb81e89f6fe5fd330cb6'
+          $base='0671ae7109530a65cac23b3ee3acb3ff7aca8595'
           if($env:GITHUB_RUN_ATTEMPT -cne '1'){throw 'Diagnostic retry not authorized'}
           if((git rev-parse HEAD^) -cne $base){throw 'Unexpected diagnostic parent'}
           git merge-base --is-ancestor $base HEAD

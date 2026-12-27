@@ -18,8 +18,8 @@ if($approvedQProbeHash -cne 'aa51e5d09355e85bcc48b0eb0ab8db2430f875b90e4efce57b5
 Write-Host "PA25_PRODUCT_APPROVED_QUARANTINE_PROBE_SHA256=$approvedQProbeHash"
 . $approvedQProbe
 
-# Diagnostic entry only. Default cumulative probe is unchanged.
-function Invoke-PA25ZeusMeasurementOnly {
+# Shared real installed runtime measurement; isolated entry or existing cumulative app.
+function Invoke-PA25ZeusMeasurementOnly([Diagnostics.Process]$ExistingProcess) {
  Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -46,7 +46,7 @@ public static class ZvxMeasureNative {
 }
 '@
  $clock=[Diagnostics.Stopwatch]::StartNew()
- $state=[hashtable]::Synchronized(@{stop=$false;phase='before_conversation';completed=0;fatal=$null;seen_during=0;seen_qualified_during=0;post_absent=0})
+ $state=[hashtable]::Synchronized(@{stop=$false;phase='before_conversation';completed=0;fatal=$null;seen_during=0;seen_qualified_during=0;qualified_snapshots=0;post_absent=0;post_present=0;peak_working_set=0L;max_handles=0})
  $queue=[Collections.Concurrent.ConcurrentQueue[string]]::new()
  function Drain-Measurement {
   $line=$null
@@ -59,7 +59,9 @@ public static class ZvxMeasureNative {
   if($state.fatal){throw "Sampler failed: $($state.fatal)"}
  }
  Write-Host ('PA25_ZEUS_SESSION '+([ordered]@{sid=$ExpectedSid;admin=$false;session_id=(Get-Process -Id $PID).SessionId;probe_pid=$PID;ps_version=$PSVersionTable.PSVersion.ToString();ps_edition=$PSVersionTable.PSEdition;is_64bit_process=[Environment]::Is64BitProcess;is_64bit_os=[Environment]::Is64BitOperatingSystem;architecture=[ZvxMeasureNative]::Architecture([uint32]$PID)}|ConvertTo-Json -Compress))
- $process=Start-Process -FilePath $app -WorkingDirectory $root -PassThru
+ $launchHere=$null -eq $ExistingProcess
+ $installRoot=Split-Path -Parent $app
+ $process=if($launchHere){Start-Process -FilePath $app -WorkingDirectory $installRoot -PassThru}else{$ExistingProcess}
  $procId=$process.Id
  $sampler=[PowerShell]::Create()
  $async=$null
@@ -117,12 +119,22 @@ public static class ZvxMeasureNative {
        if([Math]::Abs(([DateTime]::Parse($fields.StartTime.value).ToUniversalTime()-$r.CreationDate.ToUniversalTime()).TotalSeconds) -le 1){'start_time_matches'}else{'start_time_differs'}
       }else{'not_verified'}
       $owned=@($chain|Where-Object {$_.state -eq 'observed' -and $_.pid -eq $productId}).Count -gt 0
-      $qual=$owned -and $identity -eq 'start_time_matches' -and $path.state -eq 'ok' -and $path.value.StartsWith(($installRoot+'\ZeusRuntime\'),[StringComparison]::OrdinalIgnoreCase) -and $fields.HandleCount.state -eq 'ok' -and $fields.HandleCount.value -gt 0 -and $fields.WorkingSet64.state -eq 'ok' -and $fields.WorkingSet64.value -gt 0
-      if($phase -eq 'generation_in_flight'){$state.seen_during++;if($qual){$state.seen_qualified_during++}}
+      $qual=$owned -and ([int]$r.ParentProcessId -eq $productId) -and $identity -eq 'start_time_matches' -and $path.state -eq 'ok' -and $path.value.StartsWith(($installRoot+'\ZeusRuntime\'),[StringComparison]::OrdinalIgnoreCase) -and $fields.HandleCount.state -eq 'ok' -and $fields.HandleCount.value -gt 0 -and $fields.WorkingSet64.state -eq 'ok' -and $fields.WorkingSet64.value -gt 0 -and $fields.HasExited.state -eq 'ok' -and $fields.HasExited.value -eq $false
+      if($phase -eq 'generation_in_flight'){
+       $state.seen_during++
+       if($qual){
+        $state.seen_qualified_during++
+        $state.peak_working_set=[Math]::Max([long]$state.peak_working_set,[long]$fields.WorkingSet64.value)
+        $state.max_handles=[Math]::Max([int]$state.max_handles,[int]$fields.HandleCount.value)
+       }
+      }
       if($p){$p.Dispose()}
       [ordered]@{name=$r.Name;pid=$r.ProcessId;parent_pid=$r.ParentProcessId;session_id=$r.SessionId;created=(DateValue $r.CreationDate);cim_path=$path;parent_chain=$chain;owned_chain=$owned;get_process=$get;refresh=$refresh;properties=$fields;identity=$identity;architecture=$arch;any_job=$job;qualified=$qual}
      })
-     if($phase -eq 'after_generation_response' -and !$candidates.Count){$state.post_absent++}
+     if($phase -eq 'generation_in_flight' -and @($result|Where-Object {$_.qualified}).Count){$state.qualified_snapshots++}
+     if($phase -eq 'after_generation_response'){
+      if(!$candidates.Count){$state.post_absent++}else{$state.post_present++}
+     }
      $mem=Observe {$m=[ZvxAS01Memory]::Read();@{total=$m.Total;available=$m.Available;load=$m.Load}}
      $queue.Enqueue('PA25_ZEUS_SAMPLE '+([ordered]@{phase=$phase;start_ms=$start;end_ms=$clock.ElapsedMilliseconds;utc=[DateTime]::UtcNow.ToString('o');enumeration='complete';candidate_count=$candidates.Count;absence_confirmed=(!$candidates.Count);memory=$mem;candidates=$result}|ConvertTo-Json -Compress -Depth 12))
      $state.completed++
@@ -132,7 +144,7 @@ public static class ZvxMeasureNative {
     $state.fatal=$_.Exception.Message
     $queue.Enqueue('PA25_ZEUS_SAMPLER_ERROR '+([ordered]@{phase=$state.phase;elapsed_ms=$clock.ElapsedMilliseconds;error=$_.Exception.Message;id=$_.FullyQualifiedErrorId}|ConvertTo-Json -Compress))
    }
-  }).AddArgument($state).AddArgument($queue).AddArgument($clock).AddArgument($procId).AddArgument($root)
+  }).AddArgument($state).AddArgument($queue).AddArgument($clock).AddArgument($procId).AddArgument($installRoot)
   $async=$sampler.BeginInvoke()
   $limit=$clock.ElapsedMilliseconds+15000
   while($state.completed -lt 1 -and !$state.fatal -and $clock.ElapsedMilliseconds -lt $limit){Start-Sleep -Milliseconds 100}
@@ -203,18 +215,19 @@ public static class ZvxMeasureNative {
   $null=$sampler.EndInvoke($async);$async=$null
   Drain-Measurement
   if($state.fatal){throw "Sampler failed: $($state.fatal)"}
-  Write-Host ('PA25_ZEUS_MEASUREMENT_SUMMARY '+([ordered]@{snapshots=$state.completed;during_candidates=$state.seen_during;during_qualified=$state.seen_qualified_during;post_absent=$state.post_absent;matrix_executed=$false}|ConvertTo-Json -Compress))
-  if(!$state.seen_during){throw 'No llama-server process captured during generation'}
-  if(!$state.seen_qualified_during){throw 'No fully qualified installed llama-server sample during generation; inspect individual property states'}
-  if(!$state.post_absent){throw 'No confirmed candidate absence after generation'}
+  $summary=[ordered]@{snapshots=$state.completed;during_candidates=$state.seen_during;during_qualified=$state.seen_qualified_during;qualified_snapshots=$state.qualified_snapshots;post_absent=$state.post_absent;post_present=$state.post_present;peak_working_set_bytes=$state.peak_working_set;max_handles=$state.max_handles;matrix_executed=(!$launchHere)}
+  Write-Host ('PA25_ZEUS_MEASUREMENT_SUMMARY '+($summary|ConvertTo-Json -Compress))
+  if($state.qualified_snapshots -lt 2){throw 'Fewer than two fully qualified installed llama-server snapshots during generation'}
+  if($state.post_absent -lt 2 -or $state.post_present -ne 0){throw 'Runtime absence not sustained after generation; inspect post-response snapshots'}
+  Write-Host ('PA25_PRODUCT_RUNTIME_RESOURCES '+($summary|ConvertTo-Json -Compress))
   Write-Host 'PA25_ZEUS_MEASUREMENT_DIAGNOSTIC_COMPLETE'
  }finally{
   $state.stop=$true
   if($async){try{$null=$sampler.EndInvoke($async)}catch{Write-Host ('PA25_ZEUS_SAMPLER_END_ERROR '+$_.Exception.Message)}}
   Drain-Measurement
   $sampler.Dispose()
-  # No forced process stop. Disposable runner ends after diagnostic.
-  $process.Dispose()
+  # Never stop the model to satisfy measurement. The cumulative caller owns its app handle.
+  if($launchHere){$process.Dispose()}
  }
 }
 if($ZeusMeasurementOnly){
@@ -486,10 +499,7 @@ try{
  if(!$done -or !$done.Cancelled -or $timer.ElapsedMilliseconds -gt 2000){throw 'Installed actual cancellation <=2s not established'}
  Write-Host "PA25_PRODUCT_CANCEL_ACTUAL_PASS milliseconds=$($timer.ElapsedMilliseconds)"
  # Real installed Zeus UI. Its process must be measured, not inferred from a test bridge.
- Confirm-AS01InstalledConversation $process.MainWindowHandle
- $runtime=@(Sample-Own|Where-Object {$_.name -ieq 'llama-server.exe' -and $_.path -and $_.path.StartsWith($root+'\ZeusRuntime\',[StringComparison]::OrdinalIgnoreCase)})
- if(!$runtime.Count -or @($runtime|Where-Object {$_.handles -le 0 -or $_.working_set -le 0}).Count){throw 'No measured installed llama-server'}
- Write-Host ('PA25_PRODUCT_RUNTIME_RESOURCES '+($runtime|ConvertTo-Json -Compress -Depth 4))
+ Invoke-PA25ZeusMeasurementOnly -ExistingProcess $process
  $null=Sample-Own
  if(!$process.CloseMainWindow()){throw 'Voluntary close not accepted'}
  if(!$process.WaitForExit(30000) -or $process.ExitCode -ne 0){throw 'Product normal close failed'}

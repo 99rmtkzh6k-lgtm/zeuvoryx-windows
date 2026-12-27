@@ -5,6 +5,7 @@ on:
     paths:
       - 'maintenance_pa2_windows*.go'
       - 'desktop_windows.go'
+      - 'desktop_process_events_windows*.go'
       - 'desktop.html'
       - '.github/workflows/lab327-pa2.yml'
 permissions:
@@ -35,7 +36,7 @@ jobs:
       - name: Existing generation and recovery controls (not actual browser crash proof)
         shell: pwsh
         run: |
-          go test -v desktop_generation_windows.go desktop_generation_windows_test.go desktop_recovery_windows.go desktop_recovery_windows_test.go desktop_lifecycle_windows.go
+          go test -v desktop_generation_windows.go desktop_generation_windows_test.go desktop_recovery_windows.go desktop_recovery_windows_test.go desktop_lifecycle_windows.go desktop_process_events_windows.go desktop_process_events_windows_test.go
           if ($LASTEXITCODE -ne 0) { throw 'Desktop lifecycle controls failed' }
       - name: Materialize frozen experience and compile desktop regression
         shell: pwsh

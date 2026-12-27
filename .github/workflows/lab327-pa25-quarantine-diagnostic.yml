@@ -272,7 +272,9 @@ jobs:
           $password=ConvertTo-SecureString ('Zvx!9a'+[Guid]::NewGuid().ToString('N')) -AsPlainText -Force
           $log=Join-Path $work 'quarantine-diagnostic.log'
           try{
-            $user=New-LocalUser -Name $name -Password $password -Description 'Ephemeral PA25 isolated quarantine diagnostic user'
+            $description='ZEUVORYX temp diag'
+            if($description.Length -lt 1 -or $description.Length -gt 48 -or $description -cmatch '[^\x20-\x7E]'){throw 'Invalid local user description: expected 1-48 printable ASCII characters'}
+            $user=New-LocalUser -Name $name -Password $password -Description $description
             if(!(Get-LocalGroupMember -Group $users.Name|Where-Object {$_.SID -eq $user.SID})){Add-LocalGroupMember -Group $users.Name -Member $user}
             Invoke-NativeProfileProbe -User $name -Password $password -Sid $user.SID.Value -Probe $entry -Log $log -Timeout 420000
             $raw=Get-Content -LiteralPath $log -Raw

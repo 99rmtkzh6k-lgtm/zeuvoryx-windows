@@ -1,0 +1,58 @@
+name: LAB compare missing receipt dependencies to pinned upstream archives
+on:
+  push:
+    branches: [lab-327-video-09-10-100012d]
+    paths: [.github/workflows/lab327-map-deps.yml]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: python {0}
+        run: |
+          from pathlib import Path
+          import os,subprocess,json,zipfile,hashlib
+          root=Path(os.environ['RUNNER_TEMP'])
+          pe=root/'pe09'
+          pe.mkdir()
+          out=root/'map09'
+          out.mkdir()
+          rt=json.load(open('zeuscore/lab-runtime-manifest.json'))['runtime']
+          cl=json.load(open('lab/as00_product/pa1-clamav-pin.json'))
+          log=open(out/'deps','w')
+          for url,pin in [(rt['url'],rt['sha256']),(cl['source'],cl['archive_sha256'])]:
+              dst=root/'dependency.zip'
+              subprocess.run(['curl.exe','--fail','--location','--silent','--show-error','--max-time','600','--output',str(dst),url],check=True)
+              def digest():return hashlib.sha256(dst.read_bytes()).hexdigest()
+              assert digest()==pin
+              with zipfile.ZipFile(dst) as z:
+                  for f in z.infolist():
+                      if not f.filename.lower().endswith(('.exe','.dll')):continue
+                      b=z.read(f)
+                      h=hashlib.sha256(b).hexdigest()
+                      if b.startswith(b'MZ'):(pe/(h+'.exe')).write_bytes(b)
+                      assert h==hashlib.sha256(b).hexdigest()
+                      print(json.dumps([pin,f.filename,h]),file=log)
+              assert digest()==pin
+          log.close()
+      - name: Native Authenticode on isolated copies
+        shell: pwsh
+        run: |
+          $rows = @(Get-ChildItem "$env:RUNNER_TEMP/pe09" -File | ForEach-Object {
+            $h=(Get-FileHash -LiteralPath $_.FullName).Hash
+            if($h -ne $_.BaseName){throw 'hash before'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $v=$_.VersionInfo
+            if((Get-FileHash -LiteralPath $_.FullName).Hash -ne $h){throw 'hash after'}
+            [pscustomobject]@{sha=$h;status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject;version=$v.FileVersion;name=$v.OriginalFilename}
+          })
+          ConvertTo-Json -InputObject $rows | Set-Content "$env:RUNNER_TEMP/map09/auth.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pinned-dependency-identities
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3

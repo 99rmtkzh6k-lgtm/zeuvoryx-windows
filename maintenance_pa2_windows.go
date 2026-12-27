@@ -47,7 +47,7 @@ func pa2Open(path string, access, share uint32) (syscall.Handle,syscall.ByHandle
  // Verify the resolved name as well as the attributes; fail closed for aliases.
  var buf [32768]uint16
  n,_,_:=pa2FinalPath.Call(uintptr(h),uintptr(unsafe.Pointer(&buf[0])),uintptr(len(buf)),0)
- if n==0||n>=uintptr(len(buf))||!strings.EqualFold(syscall.UTF16ToString(buf[:n]),"\\\\?\\"+path){syscall.CloseHandle(h);return 0,info,fmt.Errorf("caminho resolvido divergente")}
+ if n==0||n>=uintptr(len(buf))||!strings.EqualFold(syscall.UTF16ToString(buf[:n]),"\\\\?\\"+path){syscall.CloseHandle(h);return 0,info,fmt.Errorf("caminho resolvido divergente (%q != %q)",syscall.UTF16ToString(buf[:]),path)}
  return h,info,nil
 }
 

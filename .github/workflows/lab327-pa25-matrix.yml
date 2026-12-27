@@ -1,4 +1,6 @@
-# One authorized cumulative rerun after native probe fix 82071b290155a33165c3e1f3e2ba976ad805af8b; no installer export.
+# One authorized cumulative run from badab58 after the real isolated refusal (52134187185).
+# No previous verdict substitutes for this matrix; legacy run 52133577104 is excluded.
+# No final executable, release, matrix retry or gate decision.
 name: LAB327 P-A.2 Item 5 single installed artifact matrix
 on:
   push:
@@ -31,6 +33,17 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
+      - name: Verify the authorized checkpoint and one-attempt matrix-only diff
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $base='badab58d5fab303fa4bf3d3f97a64fd8245b58c2'
+          if($env:GITHUB_RUN_ATTEMPT -cne '1'){throw 'Matrix retry not authorized'}
+          if((git rev-parse HEAD^) -cne $base){throw 'Unexpected cumulative matrix parent'}
+          git diff --exit-code $base -- . ':(exclude).github/workflows/lab327-pa25-matrix.yml'
+          if($LASTEXITCODE -ne 0){throw 'Unauthorized path differs from approved checkpoint'}
+          Write-Host "PA25_CUMULATIVE_AUTHORIZED_CHECKPOINT=$base"
+          Write-Host "PA25_CUMULATIVE_RUN_ID=$env:GITHUB_RUN_ID"
       - name: Observe baseline protection without changing any setting
         shell: pwsh
         run: |

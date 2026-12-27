@@ -286,8 +286,10 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         if running||native.status().Running{return nil,fmt.Errorf("Aguarde a operação atual")}
         cleanupPlan=nil
         root,e:=pa2TempRoot();if e!=nil{return nil,e}
-        if pa2Overlap(root,s.quarantine.Dir){return nil,fmt.Errorf("Raiz temporária coincide com a quarentena")}
-        p,e:=pa2PlanTemp(root,time.Now());if e!=nil{return nil,e}
+        audit,e:=pa2OpenLocalAudit();if e!=nil{return nil,fmt.Errorf("Auditoria local indisponível; limpeza bloqueada")}
+        defer audit.Close()
+        if pa2Overlap(root,s.quarantine.Dir){if e:=audit.Record(root,"quarantine_overlap","preview",time.Now());e!=nil{return nil,fmt.Errorf("Auditoria local indisponível; limpeza bloqueada")};return nil,fmt.Errorf("Raiz temporária coincide com a quarentena")}
+        p,e:=pa2PlanTempLogged(root,time.Now(),audit.Record);if e!=nil{return nil,e}
         cleanupPlan=p
         return map[string]any{"files":len(p.files),"bytes":p.bytes,"token":p.token},nil
     }) { return }
@@ -300,16 +302,23 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         // Run the native modal outside the WebView2 callback; no JavaScript boolean authorizes deletion.
         w.Dispatch(func(){
             finish:=func(result map[string]any){cleanupMu.Lock();defer cleanupMu.Unlock();cleanupResult=result;cleanupPending=false}
-            if closing.Load()||!time.Now().Before(p.expires){finish(map[string]any{"error":"Prévia vencida ou interface encerrando"});return}
+            audit,e:=pa2OpenLocalAudit();if e!=nil{finish(map[string]any{"error":"Auditoria local indisponível; limpeza bloqueada"});return}
+            defer audit.Close()
+            refuseAll:=func(reason string)bool{
+                for _,v:=range p.files{if e:=audit.Record(filepath.Join(p.root,v.name),reason,"consent",time.Now());e!=nil{finish(map[string]any{"error":"Auditoria local indisponível; limpeza bloqueada"});return false}}
+                return true
+            }
+            if closing.Load()||!time.Now().Before(p.expires){if refuseAll("expired_or_closing"){finish(map[string]any{"error":"Prévia vencida ou interface encerrando"})};return}
             msg,_:=syscall.UTF16PtrFromString(fmt.Sprintf("Remover até %d arquivos .tmp antigos (%d bytes), somente em %s? Não inclui pastas, quarentena ou dados do Zeus.",len(p.files),p.bytes,p.root))
             title,_:=syscall.UTF16PtrFromString("ZEUVORYX — Confirmar limpeza")
             answer,_,_:=desktopUser.NewProc("MessageBoxW").Call(uintptr(w.Window()),uintptr(unsafe.Pointer(msg)),uintptr(unsafe.Pointer(title)),0x134)
             alive,_,_:=desktopUser.NewProc("IsWindow").Call(uintptr(w.Window()))
-            if answer!=6||alive==0||closing.Load()||!time.Now().Before(p.expires){finish(map[string]any{"cancelled":true});return}
-            if !operationGate.TryLock(){finish(map[string]any{"error":"Operação em andamento"});return};defer operationGate.Unlock()
+            if answer!=6||alive==0||closing.Load()||!time.Now().Before(p.expires){if refuseAll("consent_not_granted_or_expired"){finish(map[string]any{"cancelled":true})};return}
+            if !operationGate.TryLock(){if refuseAll("operation_busy"){finish(map[string]any{"error":"Operação em andamento"})};return};defer operationGate.Unlock()
             s.mu.Lock();defer s.mu.Unlock()
-            if s.running||native.status().Running||closing.Load(){finish(map[string]any{"error":"Operação em andamento"});return}
-            n,b,skip:=pa2ApplyTemp(p,time.Now())
+            if s.running||native.status().Running||closing.Load(){if refuseAll("operation_busy"){finish(map[string]any{"error":"Operação em andamento"})};return}
+            n,b,skip,e:=pa2ApplyTempLogged(p,time.Now(),audit.Record)
+            if e!=nil{finish(map[string]any{"error":fmt.Sprintf("Auditoria local falhou; limpeza interrompida. Removidos: %d; bytes lógicos: %d; recusados: %d",n,b,skip)});return}
             finish(map[string]any{"files":n,"bytes":b,"skipped":skip})
         })
         return true,nil

@@ -151,7 +151,10 @@ func runDesktop(s *State, _ bool) {
         ok,e:=startLocal(":quick:");return ok&&e==nil
     })}()
     var cleanupMu sync.Mutex
-    var cleanupPlan []tempCandidate
+    var cleanupPlan *pa2Plan
+    var cleanupPending bool
+    var cleanupResult map[string]any
+    var cleanupResultToken string
 	bind := func(name string, fn any) bool {
 		if e := w.Bind(name, fn); e != nil {
 			desktopError(e.Error())
@@ -192,16 +195,47 @@ func runDesktop(s *State, _ bool) {
 	if !bind("minimizeApp", func() bool { w.Dispatch(func(){desktopUser.NewProc("ShowWindow").Call(uintptr(w.Window()),6)}); return true }) { return }
     if !bind("setMonitor", func(enabled bool) bool { monitorEnabled.Store(enabled); return enabled }) { return }
     if !bind("previewCleanup", func() (map[string]any,error) {
-        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return nil,fmt.Errorf("Aguarde a varredura") }
         cleanupMu.Lock(); defer cleanupMu.Unlock()
-        p,e:=planTemp(os.TempDir(),time.Now()); if e!=nil{return nil,e}; cleanupPlan=p
-        var bytes int64; for _,v:=range p { bytes+=v.info.Size() }; return map[string]any{"files":len(p),"bytes":bytes},nil
+        if cleanupPending||closing.Load(){return nil,fmt.Errorf("Aguarde a operação atual")}
+        if !operationGate.TryLock(){return nil,fmt.Errorf("Aguarde a operação atual")};defer operationGate.Unlock()
+        s.mu.Lock();running:=s.running;s.mu.Unlock()
+        if running||native.status().Running{return nil,fmt.Errorf("Aguarde a operação atual")}
+        cleanupPlan=nil
+        root,e:=pa2TempRoot();if e!=nil{return nil,e}
+        if pa2Overlap(root,s.quarantine.Dir){return nil,fmt.Errorf("Raiz temporária coincide com a quarentena")}
+        p,e:=pa2PlanTemp(root,time.Now());if e!=nil{return nil,e}
+        cleanupPlan=p
+        return map[string]any{"files":len(p.files),"bytes":p.bytes,"token":p.token},nil
     }) { return }
-    if !bind("applyCleanup", func() (map[string]any,error) {
-        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return nil,fmt.Errorf("Aguarde a varredura") }
-        cleanupMu.Lock(); defer cleanupMu.Unlock(); p:=cleanupPlan; cleanupPlan=nil
-        n,b,skip:=cleanTemp(p);return map[string]any{"files":n,"bytes":b,"skipped":skip},nil
+    if !bind("applyCleanup", func(token string) (bool,error) {
+        cleanupMu.Lock();defer cleanupMu.Unlock()
+        if cleanupPending||closing.Load(){return false,fmt.Errorf("Aguarde a operação atual")}
+        p,e:=pa2Consume(&cleanupPlan,token,time.Now());if e!=nil{return false,e}
+        if len(p.files)==0{return false,fmt.Errorf("Nenhum arquivo elegível")}
+        cleanupPending=true;cleanupResult=nil;cleanupResultToken=token
+        // Run the native modal outside the WebView2 callback; no JavaScript boolean authorizes deletion.
+        w.Dispatch(func(){
+            finish:=func(result map[string]any){cleanupMu.Lock();defer cleanupMu.Unlock();cleanupResult=result;cleanupPending=false}
+            if closing.Load()||!time.Now().Before(p.expires){finish(map[string]any{"error":"Prévia vencida ou interface encerrando"});return}
+            msg,_:=syscall.UTF16PtrFromString(fmt.Sprintf("Remover até %d arquivos .tmp antigos (%d bytes), somente em %s? Não inclui pastas, quarentena ou dados do Zeus.",len(p.files),p.bytes,p.root))
+            title,_:=syscall.UTF16PtrFromString("ZEUVORYX — Confirmar limpeza")
+            answer,_,_:=desktopUser.NewProc("MessageBoxW").Call(uintptr(w.Window()),uintptr(unsafe.Pointer(msg)),uintptr(unsafe.Pointer(title)),0x134)
+            alive,_,_:=desktopUser.NewProc("IsWindow").Call(uintptr(w.Window()))
+            if answer!=6||alive==0||closing.Load()||!time.Now().Before(p.expires){finish(map[string]any{"cancelled":true});return}
+            if !operationGate.TryLock(){finish(map[string]any{"error":"Operação em andamento"});return};defer operationGate.Unlock()
+            s.mu.Lock();defer s.mu.Unlock()
+            if s.running||native.status().Running||closing.Load(){finish(map[string]any{"error":"Operação em andamento"});return}
+            n,b,skip:=pa2ApplyTemp(p,time.Now())
+            finish(map[string]any{"files":n,"bytes":b,"skipped":skip})
+        })
+        return true,nil
     }) { return }
+    if !bind("cleanupStatus",func(token string)(map[string]any,error){
+        cleanupMu.Lock();defer cleanupMu.Unlock()
+        if token==""||token!=cleanupResultToken{return nil,fmt.Errorf("Identificador de limpeza inválido")}
+        if cleanupPending{return map[string]any{"pending":true},nil}
+        return cleanupResult,nil
+    }){return}
     if !bind("deleteQuarantined", func(id string) (bool,error) {
         s.mu.Lock(); defer s.mu.Unlock(); if s.running { return false,fmt.Errorf("Aguarde a varredura") }
         e:=deleteIsolated(s.quarantine.Dir,id);return e==nil,e

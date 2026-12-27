@@ -1,0 +1,65 @@
+name: LAB327 AS01C experience and immutable patrimony
+on:
+  push:
+    branches: [lab-327-as01c-experience]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  experience:
+    if: github.ref == 'refs/heads/lab-327-as01c-experience'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reject any change to original Classics and visual or audio assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git diff --exit-code a3f443a51ecc8c04ba5e32598a4ae0c877758e1f -- lab/nova-sala lab/room-host '*.jpg' '*.jpeg' '*.png' '*.webp' '*.ico' '*.gif' '*.bmp' '*.wav' '*.mp3' '*.ogg'
+          if ($LASTEXITCODE -ne 0) { throw 'Historical patrimony differs' }
+          $catalog = Get-Content -Raw lab/nova-sala/catalog.json | ConvertFrom-Json
+          if ($catalog.Count -ne 100 -or @($catalog.id | Sort-Object -Unique).Count -ne 100) { throw 'Classics catalog differs' }
+          if (@(Get-ChildItem lab/nova-sala/gallery/art -Filter '*.jpg' -File).Count -ne 12) { throw 'Gallery count differs' }
+          if ((git hash-object lab/nova-sala/assets/guide-robot.webp) -cne '4d02e94914680139a7be3017f3ee274889f8d198') { throw 'Original portrait differs' }
+      - name: Cumulative assistant and companion 3D lifecycle tests
+        shell: pwsh
+        run: |
+          node --test assistant_lab/core.test.cjs assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/local-profile.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant regression failed' }
+          node lab/nova-sala/gallery/smoke.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Gallery smoke failed' }
+          node --test lab/nova-sala/tunnel-focus.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Classics focus regression failed' }
+      - name: Materialize production assistant and desktop markup
+        shell: pwsh
+        run: |
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics materialization failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide materialization failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Companion materialization failed' }
+      - name: Prove real Edge DOM geometry and original portrait and existing companion experience
+        shell: pwsh
+        run: |
+          python -m pip install playwright
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright unavailable' }
+          python assistant_lab/test_robot3d_browser.py --evidence-dir "$env:RUNNER_TEMP/as01c-evidence"
+          if ($LASTEXITCODE -ne 0) { throw '3D DOM proof failed' }
+          python assistant_lab/test_companion_browser.py
+          if ($LASTEXITCODE -ne 0) { throw 'Generated desktop or Classics experience regression failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AS01C-edge-dom-evidence-LAB
+          path: ${{ runner.temp }}/as01c-evidence
+          if-no-files-found: error

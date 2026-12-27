@@ -247,6 +247,7 @@ function install(doc,win,core,articles){
  const style=E('style','zCompanionCSS');style.textContent='#zCompanion{margin:10px 0;padding:10px;overflow-wrap:anywhere}#zCompanionTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#zCompanionTop h2{margin:0;flex:1;font-size:1rem}#zCompanionFace{width:92px;height:124px;display:grid;place-items:center;position:relative;flex:none}#zCompanionPortrait{width:100%;height:100%;object-fit:contain;transform-origin:50% 96%;filter:drop-shadow(0 2px 3px #0005)}#zCompanionFace.speaking #zCompanionPortrait{animation:zCompanionSpeak .8s ease-in-out infinite alternate}@keyframes zCompanionSpeak{to{transform:rotate(2deg) translateY(-2px)}}@media(prefers-reduced-motion:reduce){#zCompanionFace.speaking #zCompanionPortrait{animation:none}}#zCompanionDetails[hidden],#zCompanionIdentity[hidden],#zCompanionConfirm[hidden]{display:none!important}#zCompanionDetails input[type=text],#zCompanionDetails input[type=search]{max-width:100%;min-width:140px}#zCompanionDetails .zCompanionRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}#zCompanionEvents{max-height:110px;overflow:auto;margin:4px 0;padding-left:1.25rem}#zCompanionDetails label{margin:5px 0;display:block}';
  doc.head.append(style);
  const top=E('div','zCompanionTop'),face=E('div','zCompanionFace');face.setAttribute('aria-hidden','true');const portrait=E('img','zCompanionPortrait');portrait.alt='';if(typeof win.ZvxCompanionRobot==='string'&&win.ZvxCompanionRobot.startsWith('data:image/webp;base64,')){portrait.src=win.ZvxCompanionRobot;face.append(portrait)}else face.hidden=true;
+ let robot3D=null;try{robot3D=win.ZvxRobot3D?.mount(doc)||null}catch{}
  const title=E('h2','zCompanionTitle'),toggle=B('zCompanionToggle');toggle.setAttribute('aria-controls','zCompanionDetails');
  const greeting=E('p','zCompanionGreeting');greeting.setAttribute('role','status');
  const scanStatus=E('p','zCompanionStatus');scanStatus.setAttribute('role','status');
@@ -273,11 +274,12 @@ function install(doc,win,core,articles){
  let prof=core.profile({}),confirmed=false,persisted=false,busy=false,chatBusy=false,conversationEpoch=0,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='',activeCreation=null,creationLanguage='';
  let nativeAudio=null,nativePending=false,queuedVoice='',voiceLanguage=lang();
  let micID=0,micActive=null;
+ function syncRobot(){if(robot3D){try{robot3D.setState(doc.hidden||details.hidden?'idle':micActive?'listening':face.classList.contains('speaking')?'speaking':chatBusy?'processing':'idle')}catch{}}}
  const micCopy=()=>STT_COPY[lang()]||STT_COPY.pt;
  const voiceEnabled=()=>confirmed&&v.checked&&!details.hidden&&!doc.hidden&&!micActive;
  function stopMic(show=true){
   const current=micActive;if(!current)return;
-  micActive=null;clearTimeout(current.timer);micCancel.hidden=true;mic.disabled=false;
+  micActive=null;syncRobot();clearTimeout(current.timer);micCancel.hidden=true;mic.disabled=false;
   try{Promise.resolve(win.zvxAssistantSTTCancel(current.id)).catch(()=>{})}catch{}
   if(show)micState.textContent=micCopy().cancelled;
  }
@@ -288,7 +290,7 @@ function install(doc,win,core,articles){
   if(typeof win.zvxAssistantSTTStart!=='function'||typeof win.zvxAssistantSTTPoll!=='function'||typeof win.zvxAssistantSTTCancel!=='function'){micState.textContent=t.unavailable;return}
   stopVoice();
   const current={id:++micID,language:lang(),epoch:conversationEpoch,draft:q.value};
-  micActive=current;mic.disabled=true;micCancel.hidden=false;micState.textContent=t.wait;
+  micActive=current;syncRobot();mic.disabled=true;micCancel.hidden=false;micState.textContent=t.wait;
   const valid=()=>micActive===current&&current.language===lang()&&current.epoch===conversationEpoch&&!details.hidden&&!doc.hidden&&confirmed;
   const deadline=Date.now()+47000;
   // A separate deadline works even if a renderer binding never resolves.
@@ -310,7 +312,7 @@ function install(doc,win,core,articles){
    }
    if(valid()){stopMic(false);micState.textContent=t.unavailable}
   }catch{if(valid()){stopMic(false);micState.textContent=t.unavailable}}
-  finally{clearTimeout(timer);if(micActive===current){micActive=null;micCancel.hidden=true;mic.disabled=false}}
+  finally{clearTimeout(timer);if(micActive===current){micActive=null;syncRobot();micCancel.hidden=true;mic.disabled=false}}
  }
  const voiceVolume=()=>Math.max(0,Math.min(1,Number(volume.value)/100||0));
  function voice(text){
@@ -327,7 +329,7 @@ function install(doc,win,core,articles){
     if(!voiceEnabled())return;
     if(!r||r.status!=='ready'||typeof r.wav!=='string'||r.wav.length>2800000||!/^[A-Za-z0-9+/]+={0,2}$/.test(r.wav)||String(r.language||'').toLowerCase().split('-')[0]!==lang()){browserVoice(spoken,ticket);return}
     const a=new win.Audio('data:audio/wav;base64,'+r.wav);nativeAudio=a;a.volume=voiceVolume();
-    a.onplaying=()=>{if(ticket===speakTicket&&voiceEnabled())face.classList.add('speaking')};
+    a.onplaying=()=>{if(ticket===speakTicket&&voiceEnabled()){face.classList.add('speaking');syncRobot()}};
     a.onended=()=>finishVoice(ticket);
     a.onerror=()=>{if(ticket===speakTicket){nativeAudio=null;browserVoice(spoken,ticket)}};
     Promise.resolve(a.play()).catch(()=>{if(ticket===speakTicket&&nativeAudio===a){nativeAudio=null;browserVoice(spoken,ticket)}});
@@ -338,7 +340,7 @@ function install(doc,win,core,articles){
  }
  function finishVoice(ticket){
   if(ticket!==speakTicket)return;
-  face.classList.remove('speaking');ownUtterance=null;nativeAudio=null;nativePending=false;
+  face.classList.remove('speaking');syncRobot();ownUtterance=null;nativeAudio=null;nativePending=false;
   const next=queuedVoice;queuedVoice='';if(next&&voiceEnabled())voice(next);
  }
  function browserVoice(text,ticket){
@@ -348,16 +350,16 @@ function install(doc,win,core,articles){
   const now=Date.now();
   try {const compatible=win.speechSynthesis.getVoices().filter(x=>x.localService===true&&typeof x.lang==='string'&&x.lang.toLowerCase().split('-')[0]===lang());const local=compatible.find(x=>/Francisca|Jenny|Dalia|Luciana|Joana|Maria|Michelle|Samantha|Zira|Monica|Paulina|Helena|Ava|Aria|Sonia|Elvira/i.test(x.name))||compatible[0];if(!local){voiceState.textContent=tr().voicefail;finishVoice(ticket);return}
    const u=new win.SpeechSynthesisUtterance(text);u.voice=local;u.lang=local.lang;u.volume=voiceVolume();
-   u.onstart=()=>{if(ticket===speakTicket&&voiceEnabled())face.classList.add('speaking')};u.onend=()=>finishVoice(ticket);u.onerror=()=>{if(ticket===speakTicket){voiceState.textContent=tr().voicefail;finishVoice(ticket)}};
+   u.onstart=()=>{if(ticket===speakTicket&&voiceEnabled()){face.classList.add('speaking');syncRobot()}};u.onend=()=>finishVoice(ticket);u.onerror=()=>{if(ticket===speakTicket){voiceState.textContent=tr().voicefail;finishVoice(ticket)}};
    lastVoice=now;ownUtterance=u;win.speechSynthesis.speak(u);
   }catch{voiceState.textContent=tr().voicefail;finishVoice(ticket)}
  }
- function stopVoice(){const prior=speakTicket++;queuedVoice='';nativePending=false;if(typeof win.zvxAssistantVoiceCancel==='function'&&prior>0){try{Promise.resolve(win.zvxAssistantVoiceCancel(prior)).catch(()=>{})}catch{}}if(nativeAudio){const a=nativeAudio;nativeAudio=null;a.onended=null;a.onerror=null;a.onplaying=null;try{a.pause();a.removeAttribute?.('src');a.load?.()}catch{}}if(ownUtterance){ownUtterance=null;try{win.speechSynthesis.cancel()}catch{}}face.classList.remove('speaking')}
+ function stopVoice(){const prior=speakTicket++;queuedVoice='';nativePending=false;if(typeof win.zvxAssistantVoiceCancel==='function'&&prior>0){try{Promise.resolve(win.zvxAssistantVoiceCancel(prior)).catch(()=>{})}catch{}}if(nativeAudio){const a=nativeAudio;nativeAudio=null;a.onended=null;a.onerror=null;a.onplaying=null;try{a.pause();a.removeAttribute?.('src');a.load?.()}catch{}}if(ownUtterance){ownUtterance=null;try{win.speechSynthesis.cancel()}catch{}}face.classList.remove('speaking');syncRobot()}
  // Reset interactive identity state without cancelling or changing the scanner itself.
- function resetConversation(){stopMic(false);micState.textContent='';if(activeCreation){activeCreation.cancel();activeCreation=null}creationStatus.textContent='';creationCancel.hidden=true;conversationEpoch++;chatBusy=false;lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
+ function resetConversation(){stopMic(false);micState.textContent='';if(activeCreation){activeCreation.cancel();activeCreation=null}creationStatus.textContent='';creationCancel.hidden=true;conversationEpoch++;chatBusy=false;syncRobot();lastQuestion='';q.value='';answer.textContent='';source.textContent='';history=[];renderEvents();stopVoice();lastVoice=0;voiceState.textContent='';}
  function paintWelcome(say=false){const w=core.welcome(prof,lang(),new Date(),confirmed);greeting.textContent=w.text;identity.hidden=!!prof.name;confirm.hidden=!prof.name||confirmed;forget.hidden=!prof.name;change.hidden=!prof.name;save.hidden=!persisted||!confirmed||prof.name!==storedName;if(say)voice(w.text)}
  function translate(){if(voiceLanguage!==lang()){stopMic(false);micState.textContent='';stopVoice();voiceLanguage=lang()}const t=tr();mic.textContent=micCopy().start;micCancel.textContent=micCopy().stop;volumeText.textContent=({pt:'Volume',en:'Volume',es:'Volumen'})[lang()]||'Volume';const cc=CREATIVE_COPY[lang()]||CREATIVE_COPY.pt;if(activeCreation&&creationLanguage!==lang()){activeCreation.cancel();creationStatus.textContent=cc.cancelled}creationHint.textContent=cc.hint;creationCancel.textContent=cc.stop;title.textContent=t.title;toggle.textContent=details.hidden?t.toggle:t.close;toggle.setAttribute('aria-expanded',String(!details.hidden));nameLabel.textContent=t.name;rText.textContent=t.remember;use.textContent=t.use;yes.textContent=t.yes;change.textContent=t.change;forget.textContent=t.forget;vText.textContent=t.voice;save.textContent=t.save;privacy.textContent=t.privacy;qLabel.textContent=t.q;q.placeholder=t.q;ask.textContent=t.ask;guide.textContent=t.guide;eventTitle.textContent=t.status;paintWelcome();if(!lastSnapshot)scanStatus.textContent=t.idle}
- function open(){details.hidden=!details.hidden;if(details.hidden){stopMic();stopVoice()}translate()}
+ function open(){details.hidden=!details.hidden;if(details.hidden){stopMic();stopVoice()}syncRobot();translate()}
  async function persist(){if(busy)return;busy=true;try{const saved=await win.zvxAssistantProfileSave({name:prof.name,voice:v.checked,reminders:prof.reminders});prof=core.profile(saved);persisted=true;storedName=prof.name;pState.textContent=tr().saved}catch{pState.textContent=tr().unsaved}finally{busy=false;paintWelcome()}}
  async function enter(){if(busy)return;const p=core.profile({name:name.value,voice:v.checked,reminders:true});if(!p.name){pState.textContent=tr().bad;return}resetConversation();prof=p;confirmed=true;name.value='';pState.textContent='';if(remember.checked)await persist();paintWelcome(true)}
  function renderEvents(){events.replaceChildren(...history.map(e=>E('li',null,e.text)))}
@@ -371,7 +373,7 @@ function install(doc,win,core,articles){
  }
  // The host invokes only after a successful native getScanState response.
  win.zvxAssistantObserve=observe;
- top.append(face,title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
+ top.append(face);if(robot3D)top.append(robot3D.element);top.append(title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
  const settings=row();settings.append(vLabel,volumeLabel,save,change,forget);
  const qr=row();qr.append(q,ask,guide,mic,micCancel);form.append(qLabel,qr,micState,creationHint,creationStatus,creationCancel);
  details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);
@@ -385,14 +387,14 @@ function install(doc,win,core,articles){
  mic.onclick=startMic;micCancel.onclick=()=>stopMic();doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){stopMic();stopVoice()}});win.addEventListener?.('pagehide',()=>{stopMic();stopVoice()});win.addEventListener?.('blur',()=>{stopMic();stopVoice()});
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
  creationCancel.onclick=()=>{if(activeCreation){activeCreation.userCancelled=true;activeCreation.cancel();creationStatus.textContent=(CREATIVE_COPY[lang()]||CREATIVE_COPY.pt).cancelled}};
- form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;stopMic();const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;
+ form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;stopMic();const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;syncRobot();try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;
  if(!fact&&creativeRequest(question,lang())){
   const language=lang(),cc=CREATIVE_COPY[language],c=creativeControl(win);activeCreation=c;creationLanguage=language;creationStatus.textContent=cc.wait;creationCancel.hidden=false;
   try{a=await queryLocalCreation(win,question,language,c);if(epoch!==conversationEpoch||language!==lang())return;
    if(!a){creationStatus.textContent=c.stopped&&c.userCancelled?cc.cancelled:cc.unavailable;return}
    creationStatus.textContent='';
   }finally{if(activeCreation===c){activeCreation=null;creationCancel.hidden=true}}
- }else a=fact||answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(!fact&&lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(!fact&&audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch)chatBusy=false}};
+ }else a=fact||answerWithGuide(question,lang(),core,items,win.zvxGuideRequest,true);if(!fact&&lang()==='pt'&&/lent[oa]|lentid|mem[oó]ria|\bram\b|\bcpu\b|disco|armazenamento/i.test(question)){try{const m=await win.zvxAssistantSystemMetrics();const gib=n=>(n/1073741824).toFixed(2)+' GiB';const facts=[];if(Number.isFinite(m.cpu))facts.push('CPU: '+m.cpu.toFixed(1)+'%');if(m.ram_total>0)facts.push('RAM disponível: '+gib(m.ram_available)+' de '+gib(m.ram_total));if(m.disk_total>0)facts.push('Disco '+m.disk_root+': '+gib(m.disk_free)+' livres de '+gib(m.disk_total));a.text+=' '+(facts.length?'Medições locais ('+m.at+'): '+facts.join('; ')+'.':'Medições indisponíveis.');}catch{a.text+=' Consulta nativa indisponível.'}}if(epoch!==conversationEpoch)return;if(!fact&&audioIntent(question,lang())){a.text+=' '+await queryAudio(win,undefined,lang())}if(epoch!==conversationEpoch)return;answer.textContent=(answer.textContent?answer.textContent+'\n\n':'')+'Você: '+question+'\nZeus: '+a.text;answer.textContent=answer.textContent.slice(-12000);source.textContent=a.source?tr().source+': '+a.source:'';voice(a.text)}finally{if(epoch===conversationEpoch){chatBusy=false;syncRobot()}}};
  guide.onclick=()=>{const question=q.value.trim()||lastQuestion;if(question&&typeof win.zvxGuideRequest==='function'){win.zvxGuideRequest(question)}else{const b=doc.getElementById('zGuideOpen');if(b)b.focus();answer.textContent=tr().noanswer}};
  const observer=new win.MutationObserver(translate);observer.observe(doc.documentElement,{attributes:true,attributeFilter:['lang']});translate();
  // No profile voice is activated until a person confirms identity.

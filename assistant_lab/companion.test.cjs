@@ -99,15 +99,15 @@ test('ordinary virus information is not classified as a user-reported detection'
 });
 
 // Minimal DOM and native boundary stubs exercise the real install handlers.
-function profileFixture(saved={name:'Maria',voice:false,reminders:true}){
+function profileFixture(saved={name:'Maria',voice:false,reminders:true},withRobot=false){
  class Element{
-  constructor(){this.children=[];this.style={};this._text='';this.value='';this.hidden=false;this.checked=false;this.classList={add(){},remove(){}};}
+  constructor(){this.children=[];this.style={setProperty(k,v){this[k]=v}};this.attrs={};this._text='';this.value='';this.hidden=false;this.checked=false;const classes=new Set();this.classList={add(k){classes.add(k)},remove(k){classes.delete(k)},contains(k){return classes.has(k)}};}
   get textContent(){return this._text+this.children.map(c=>c.textContent).join('');}
   set textContent(v){this._text=String(v);this.children=[];}
   append(...nodes){this.children.push(...nodes);}
   replaceChildren(...nodes){this.children=nodes;this._text='';}
   after(...nodes){this.append(...nodes);}
-  setAttribute(){} addEventListener(){} focus(){}
+  setAttribute(k,v){this.attrs[k]=v} addEventListener(){} focus(){}
  }
  const nodes=[];const header=new Element();const doc={head:new Element(),documentElement:{lang:'pt'},querySelector:()=>header,getElementById:id=>nodes.find(n=>n.id===id),createElement:()=>{const n=new Element();nodes.push(n);return n}};
  let store=saved, guideCalls=[], audioResolve, voiceCancels=0;
@@ -119,6 +119,7 @@ function profileFixture(saved={name:'Maria',voice:false,reminders:true}){
   SpeechSynthesisUtterance:class{constructor(text){this.text=text;}},
   speechSynthesis:{speaking:false,pending:false,getVoices:()=>[{localService:true,lang:'pt-BR',name:'Maria'}],speak(){},cancel(){voiceCancels++}}
  };
+ if(withRobot)win.ZvxRobot3D=require('./robot3d.js');
  require('./companion.js').install(doc,win,core,{pt:[]});
  const el=id=>doc.getElementById('zCompanion'+id);
  return {win,el,document:doc,guideCalls,store:()=>store,voiceCancels:()=>voiceCancels,resolveAudio:()=>audioResolve({status:'observed',endpoints:[]}),
@@ -494,4 +495,26 @@ test('unavailable and silence retain the typed draft without automatic submissio
   await f.el('Mic').onclick();assert.equal(f.el('Question').value,'texto existente');assert.equal(f.el('Answer').textContent,'');
   assert.match(f.el('MicState').textContent,/fala identificada|indisponível/);
  }
+});
+
+test('AS01C real companion controls drive procedural 3D states without native side effects',async()=>{
+ const f=profileFixture({name:'Maria',voice:false,reminders:true},true);await f.ready();f.el('Yes').onclick();
+ const robot=f.el('Robot3D'),state=()=>robot.attrs['data-state'];
+ assert.equal(state(),'idle');
+ let resolveMic;f.win.zvxAssistantSTTStart=async()=>true;
+ f.win.zvxAssistantSTTPoll=()=>new Promise(r=>{resolveMic=r});
+ f.win.zvxAssistantSTTCancel=async()=>true;
+ const capture=f.el('Mic').onclick();await f.ready();assert.equal(state(),'listening');
+ f.el('MicCancel').onclick();assert.equal(state(),'idle');
+ resolveMic({status:'ready',text:'late'});await capture;assert.equal(f.el('Question').value,'');
+ const pending=f.submit('O meu microfone funciona?');assert.equal(state(),'processing');
+ await f.ready();f.resolveAudio();await pending;assert.equal(state(),'idle');
+ let spoken;f.win.speechSynthesis.speak=u=>{spoken=u};
+ f.el('Voice').checked=true;f.el('Voice').onchange();assert.equal(state(),'idle');
+ spoken.onstart();assert.equal(state(),'speaking');spoken.onend();assert.equal(state(),'idle');
+ f.el('Voice').checked=false;f.el('Voice').onchange();assert.equal(state(),'idle');
+ const all=(n)=>[n,...n.children.flatMap(all)];
+ assert.equal(all(robot).filter(n=>n.className==='zr-box').length,11);
+ assert.equal(all(robot).filter(n=>n.className?.split(' ').includes('zr-face')).length,66);
+ assert.equal(f.el('Portrait').id,'zCompanionPortrait');
 });

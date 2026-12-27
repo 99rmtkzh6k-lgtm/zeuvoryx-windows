@@ -18,7 +18,7 @@ def bundle():
     art=Path("lab/nova-sala/assets/guide-robot.webp").read_bytes()
     if len(art)>512*1024 or art[:4]!=b"RIFF" or art[8:12]!=b"WEBP":raise ValueError("original robot asset unavailable")
     robot=json.dumps("data:image/webp;base64,"+base64.b64encode(art).decode("ascii"))
-    js="window.ZvxCompanionRobot="+robot+";\n"+"(function(){\n"+core+"\n})();\nwindow.ZvxCompanionHelp="+helpdata+";\n"+(root/"companion.js").read_text(encoding="utf-8")
+    js="window.ZvxCompanionRobot="+robot+";\n"+"(function(){\n"+core+"\n})();\nwindow.ZvxCompanionHelp="+helpdata+";\n"+(root/"robot3d.js").read_text(encoding="utf-8")+"\n"+(root/"companion.js").read_text(encoding="utf-8")
     return safe_script(js)
 def attach(html,js):
     if "id=\"zCompanion\"" in html or "window.ZvxCompanionCore=" in html:raise ValueError("already attached")

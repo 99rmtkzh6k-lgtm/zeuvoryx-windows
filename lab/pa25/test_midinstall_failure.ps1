@@ -22,6 +22,62 @@ Save-Proof
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ZvxCancelNative {
+  public class Item {
+    public long Handle; public long Parent; public int Pid; public int Session;
+    public string ClassName; public string Text; public bool Enabled; public bool Visible;
+  }
+  private delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder t, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, StringBuilder t, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, StringBuilder l, uint f, uint ms, out UIntPtr r);
+  [DllImport("user32.dll", EntryPoint="PostMessageW", SetLastError=true)] private static extern bool PostClick(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] private static extern bool IsChild(IntPtr p, IntPtr h);
+  [DllImport("kernel32.dll")] private static extern bool ProcessIdToSessionId(uint p, out uint s);
+  private static Item Read(IntPtr h, IntPtr parent) {
+    uint pid, sid; GetWindowThreadProcessId(h,out pid); ProcessIdToSessionId(pid,out sid);
+    var cls=new StringBuilder(256); GetClassName(h,cls,cls.Capacity);
+    var txt=new StringBuilder(2048);
+    if(parent==IntPtr.Zero) GetWindowText(h,txt,txt.Capacity);
+    else { UIntPtr ignored; SendMessageTimeout(h,0x000D,(IntPtr)txt.Capacity,txt,2,150,out ignored); }
+    return new Item {Handle=h.ToInt64(),Parent=parent.ToInt64(),Pid=(int)pid,Session=(int)sid,ClassName=cls.ToString(),Text=txt.ToString(),Enabled=IsWindowEnabled(h),Visible=IsWindowVisible(h)};
+  }
+  public static Item[] Snapshot(int[] pids) {
+    var set=new HashSet<int>(pids); var list=new List<Item>();
+    EnumWindows((h,l)=> {
+      uint p; GetWindowThreadProcessId(h,out p);
+      if(!set.Contains((int)p)) return true;
+      var top=Read(h,IntPtr.Zero); list.Add(top);
+      if(!top.Visible) return true;
+      EnumChildWindows(h,(c,unused)=>{
+        uint cp; GetWindowThreadProcessId(c,out cp);
+        if(set.Contains((int)cp)) list.Add(Read(c,h)); return true;
+      },IntPtr.Zero);
+      return true;
+    },IntPtr.Zero);
+    return list.ToArray();
+  }
+  public static bool Click(Item item, int[] pids) {
+    uint pid; var h=new IntPtr(item.Handle); var parent=new IntPtr(item.Parent);
+    GetWindowThreadProcessId(h,out pid);
+    if(item.Parent==0 || item.Pid!=(int)pid || Array.IndexOf(pids,(int)pid)<0 || !IsChild(parent,h)) return false;
+    var current=Read(h,parent);
+    if(!current.Enabled || !current.Visible || current.Text!=item.Text ||
+       current.ClassName.IndexOf("button",StringComparison.OrdinalIgnoreCase)<0) return false;
+    return PostClick(h,0x00F5,IntPtr.Zero,IntPtr.Zero);
+  }
+}
+'@
+Add-Type -TypeDefinition @'
+using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,6 +122,26 @@ try {
   $rows=@(Get-CimInstance Win32_Process)
   do{$n=$owned.Count;foreach($r in $rows){if($owned.Contains([int]$r.ParentProcessId)){[void]$owned.Add([int]$r.ProcessId)}}}while($owned.Count -ne $n)
   if($inserted -and !$clicked){
+   # The first run proved the real OS error but UIA could not acknowledge its dialog.
+   # Reuse the prior proven Win32 observer confined to this setup process tree.
+   $ids=[int[]]@($owned)
+   $nativeRows=@([ZvxCancelNative]::Snapshot($ids))
+   $proof.last_native_windows=@($nativeRows|Where-Object {$_.Visible}|Select-Object Handle,Parent,Pid,ClassName,Text,Enabled)
+   foreach($top in @($nativeRows|Where-Object {$_.Parent -eq 0 -and $_.Visible})){
+    $children=@($nativeRows|Where-Object {$_.Parent -eq $top.Handle -and $_.Visible})
+    $context=($top.Text+' '+(($children|Where-Object {$_.ClassName -notmatch 'button'}|ForEach-Object {$_.Text}) -join ' '))
+    if($context -notmatch '(?i)product-composition\.json'){continue}
+    $targets=@($children|Where-Object {$_.Enabled -and $_.ClassName -match 'button' -and $_.Text.Replace('&','').Trim() -in @('Abort','Abortar','Anular','Cancelar')})
+    if($targets.Count -ne 1){continue}
+    if(!(Test-Path -LiteralPath $collision -PathType Container) -or @(Get-ChildItem -LiteralPath $collision -Force).Count -ne 0){throw 'Injected directory changed'}
+    $proof.error_dialog=$context
+    $proof.error_button=$targets[0].Text
+    [IO.Directory]::Delete($collision,$false)
+    $proof.external_obstruction_removed=$true;Save-Proof
+    if(![ZvxCancelNative]::Click($targets[0],$ids)){throw 'Native abort invocation refused'}
+    $clicked=$true;break
+   }
+   if($clicked){continue}
    $windows=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition)
    foreach($w in $windows){
     try {
@@ -102,5 +178,5 @@ try {
  if((Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $proof.installer_sha256){throw 'Installer bytes changed'}
  $proof.status='PASS_REAL_MIDINSTALL_FAILURE_ROLLBACK';Save-Proof
  Write-Host 'PA25_REAL_MIDINSTALL_FAILURE_ROLLBACK_PASS'
-}catch{$proof.status='FAIL';$proof.error=$_.Exception.Message;Save-Proof;throw}
+}catch{$proof.status='FAIL';$proof.error=$_.Exception.Message;Save-Proof;if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 45|Write-Host};throw}
 finally{$p.Dispose()}

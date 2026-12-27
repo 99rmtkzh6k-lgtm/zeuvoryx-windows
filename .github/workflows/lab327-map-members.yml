@@ -1,0 +1,84 @@
+name: LAB complete archive membership and complementary markers
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map-members.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  members:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0,1,2,3]
+    steps:
+      - name: Complete file hashes and extra markers without exporting payloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ matrix.part }}
+        shell: python {0}
+        run: |
+          import hashlib,os,io,json,subprocess,zipfile,concurrent.futures
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          part=int(os.environ['PART'])
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          def get(i,h):
+              b=subprocess.check_output(['gh','api','repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts/'+str(i)+'/zip'])
+              assert 'sha256:'+sha(b)==h,i
+              return b
+          data=get(18002636241,'sha256:3132b244127b9fcc7549bb0bf2b222f97d57aa8a5a934e3ef33bfd6382dde9b7')
+          with zipfile.ZipFile(io.BytesIO(data)) as z:
+              catalog=json.loads(z.read('catalog'))
+              existing={json.loads(line)[0] for line in z.read('files').splitlines()}
+              original=json.loads(z.read('markers'))
+          assert 'sha256:'+sha(data)=='sha256:3132b244127b9fcc7549bb0bf2b222f97d57aa8a5a934e3ef33bfd6382dde9b7'
+          markers=["AssignProcessToJobObject","BrowserProcessExited","CancelActual","CreateJobObjectW","CurrentWorkers","GameWindow","GlobalMemoryStatusEx","OlympusGuard","ProcessFailed","QuarantineRoundTrip","QuickControlled","RenderProcessExited","Vosk","WinVerifyTrust","ZEUVORYX-3.0.26-LAB.exe","ZEUVORYX-3.0.27-LAB.exe","arcade2048","companion.js","exportReport","games314","olympus-game-center","robotIdle","robotListening"]
+          def process(row):
+              i,name,n,expired,digest,*_=row
+              b=get(i,digest)
+              result=[]
+              def walk(z,key,depth):
+                  for it in z.infolist():
+                      if it.is_dir():continue
+                      p=key+'/'+it.filename
+                      if it.file_size>600000000:
+                          result.append([p,it.file_size,None,[], 'oversize']);continue
+                      raw=z.read(it)
+                      h=sha(raw)
+                      flag=''
+                      hits=[]
+                      low=it.filename.lower()
+                      if raw.startswith(b'MZ'):
+                          flag='PE' if p in existing else 'PE-extra'
+                      if low.endswith(('.exe','.js','.html','.css','.go','.py','.ps1')) or flag=='PE-extra':
+                          prev=low.endswith('.exe') and any(s in low.split('/')[-1] for s in ('zeu','classics')) and p in existing
+                          for m in markers+([] if prev else original):
+                              for e in ('utf8','utf-16le','utf-16be'):
+                                  q=m.encode(e)
+                                  j=raw.find(q)
+                                  while j!=-1:
+                                      hits.append([m,e,j])
+                                      j=raw.find(q,j+len(q))
+                      if raw.startswith(b'PK\x03\x04') and zipfile.is_zipfile(io.BytesIO(raw)):
+                          if depth<3:
+                              with zipfile.ZipFile(io.BytesIO(raw)) as sub:walk(sub,p,depth+1)
+                          else:flag='nesting-limit'
+                      assert h==sha(raw),p
+                      result.append([p,len(raw),h,hits,flag])
+              with zipfile.ZipFile(io.BytesIO(b)) as z:walk(z,str(i),0)
+              assert 'sha256:'+sha(b)==digest,i
+              return result
+          rows=sorted([a for a in catalog if a[2]>=100000 and a[0] not in (18001871797,17941431523,17941158737,17939215280,17938620085)],key=lambda a:-a[2])[part::4]
+          with (root/'members.jsonl').open('w') as out,concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+              for group in pool.map(process,rows):
+                  for rec in group:print(json.dumps(rec),file=out)
+          print('archives',len(rows))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: members-${{ matrix.part }}
+          path: ${{ runner.temp }}/members.jsonl
+          retention-days: 3

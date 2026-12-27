@@ -1,5 +1,5 @@
 ﻿# Actual installed EXE only. External UI Automation; no test binary, CDP, test DLL or app flags.
-param([Parameter(Mandatory=$true)][string]$ExpectedSid,[switch]$ConsentOnly)
+param([Parameter(Mandatory=$true)][string]$ExpectedSid,[switch]$ConsentOnly,[switch]$ZeusMeasurementOnly)
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSEdition -ne 'Desktop' -or ![Environment]::Is64BitProcess){throw 'Expected Windows PowerShell x64 native profile'}
 # The parent CI launcher supplies a fresh native profile, not the runner environment.
@@ -17,6 +17,211 @@ $approvedQProbeHash=(Get-FileHash -LiteralPath $approvedQProbe -Algorithm SHA256
 if($approvedQProbeHash -cne 'aa51e5d09355e85bcc48b0eb0ab8db2430f875b90e4efce57b56932a235f4670'){throw 'Approved quarantine probe SHA-256 mismatch'}
 Write-Host "PA25_PRODUCT_APPROVED_QUARANTINE_PROBE_SHA256=$approvedQProbeHash"
 . $approvedQProbe
+
+# Diagnostic entry only. Default cumulative probe is unchanged.
+function Invoke-PA25ZeusMeasurementOnly {
+ Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ZvxMeasureNative {
+ [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool CloseHandle(IntPtr h);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsWow64Process2(IntPtr h,out ushort process,out ushort native);
+ [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr h,IntPtr job,out bool result);
+ static IntPtr Open(uint pid) {
+  IntPtr h=OpenProcess(0x1000,false,pid);
+  if(h==IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+  return h;
+ }
+ public static string Architecture(uint pid) {
+  IntPtr h=Open(pid);
+  try { ushort p,n; if(!IsWow64Process2(h,out p,out n)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()); return String.Format("process_machine=0x{0:X4};native_machine=0x{1:X4}",p,n); }
+  finally { CloseHandle(h); }
+ }
+ public static bool JobMembership(uint pid) {
+  IntPtr h=Open(pid);
+  try { bool b; if(!IsProcessInJob(h,IntPtr.Zero,out b)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()); return b; }
+  finally { CloseHandle(h); }
+ }
+}
+'@
+ $clock=[Diagnostics.Stopwatch]::StartNew()
+ $state=[hashtable]::Synchronized(@{stop=$false;phase='before_conversation';completed=0;fatal=$null;seen_during=0;seen_qualified_during=0;post_absent=0})
+ $queue=[Collections.Concurrent.ConcurrentQueue[string]]::new()
+ function Drain-Measurement {
+  $line=$null
+  while($queue.TryDequeue([ref]$line)){Write-Host $line; $line=$null}
+ }
+ function Mark-Measurement([string]$phase) {
+  $state.phase=$phase
+  Write-Host ('PA25_ZEUS_TIMING '+([ordered]@{phase=$phase;elapsed_ms=$clock.ElapsedMilliseconds;utc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json -Compress))
+  Drain-Measurement
+  if($state.fatal){throw "Sampler failed: $($state.fatal)"}
+ }
+ Write-Host ('PA25_ZEUS_SESSION '+([ordered]@{sid=$ExpectedSid;admin=$false;session_id=(Get-Process -Id $PID).SessionId;probe_pid=$PID;ps_version=$PSVersionTable.PSVersion.ToString();ps_edition=$PSVersionTable.PSEdition;is_64bit_process=[Environment]::Is64BitProcess;is_64bit_os=[Environment]::Is64BitOperatingSystem;architecture=[ZvxMeasureNative]::Architecture([uint32]$PID)}|ConvertTo-Json -Compress))
+ $process=Start-Process -FilePath $app -WorkingDirectory $root -PassThru
+ $procId=$process.Id
+ $sampler=[PowerShell]::Create()
+ $async=$null
+ try {
+  $null=$sampler.AddScript({
+   param($state,$queue,$clock,$productId,$installRoot)
+   $ErrorActionPreference='Stop'
+   function Observe([scriptblock]$Read) {
+    try {
+     $v=& $Read
+     if($null -eq $v){return @{state='null';value=$null}}
+     if(($v -is [ValueType]) -and $v -isnot [bool] -and $v -eq 0){return @{state='zero';value=$v}}
+     return @{state='ok';value=$v}
+    } catch {return @{state='error';value=$null;error=$_.Exception.Message;type=$_.Exception.GetType().FullName;id=$_.FullyQualifiedErrorId}}
+   }
+   function DateValue($v){if($null -ne $v){$v.ToUniversalTime().ToString('o')}}
+   try {
+    while(!$state.stop){
+     $start=$clock.ElapsedMilliseconds
+     $phase=$state.phase
+     $rows=@(Get-CimInstance -Query 'SELECT ProcessId,ParentProcessId,Name,SessionId,CreationDate,ExecutablePath FROM Win32_Process' -ErrorAction Stop)
+     $byId=@{}; foreach($r in $rows){$byId[[int]$r.ProcessId]=$r}
+     $candidates=@($rows|Where-Object {$_.Name -ieq 'llama-server.exe'})
+     $result=@(foreach($r in $candidates){
+      $chain=@();$cursor=$r;$visited=@{}
+      while($null -ne $cursor){
+       $id=[int]$cursor.ProcessId
+       if($visited.ContainsKey($id)){ $chain+=@{state='cycle';pid=$id};break }
+       $visited[$id]=$true
+       $chain+=@{state='observed';pid=$id;parent_pid=$cursor.ParentProcessId;name=$cursor.Name;created=(DateValue $cursor.CreationDate);session_id=$cursor.SessionId;path=$cursor.ExecutablePath}
+       $parent=[int]$cursor.ParentProcessId
+       if($parent -eq 0){break}
+       if(!$byId.ContainsKey($parent)){ $chain+=@{state='parent_not_in_snapshot';pid=$parent};break }
+       $next=$byId[$parent]
+       if($next.CreationDate -and $cursor.CreationDate -and $next.CreationDate -gt $cursor.CreationDate){$chain+=@{state='parent_pid_reused';pid=$parent};break}
+       $cursor=$next
+      }
+      $p=$null
+      $get=Observe {Get-Process -Id ([int]$r.ProcessId) -ErrorAction Stop}
+      if($get.state -eq 'ok'){$p=$get.value;$get.value=$true}
+      $refresh=if($p){Observe {$p.Refresh();$true}}else{@{state='not_collected';reason='Get-Process failed'}}
+      $fields=[ordered]@{}
+      foreach($name in @('HandleCount','WorkingSet64','PrivateMemorySize64','CPU','Path','MainModule','SessionId','StartTime','HasExited')){
+       if(!$p -or $refresh.state -ne 'ok'){$fields[$name]=@{state='not_collected';reason='Refresh or process lookup failed'};continue}
+       $fields[$name]=Observe {
+        if($name -eq 'MainModule'){$m=$p.MainModule;if($m){$m.FileName}}
+        elseif($name -eq 'StartTime'){DateValue $p.StartTime}
+        else{$p.$name}
+       }
+      }
+      $arch=Observe {[ZvxMeasureNative]::Architecture([uint32]$r.ProcessId)}
+      $job=Observe {[ZvxMeasureNative]::JobMembership([uint32]$r.ProcessId)}
+      $path=Observe {$r.ExecutablePath}
+      $identity=if($fields.StartTime.state -eq 'ok' -and $r.CreationDate){
+       if([Math]::Abs(([DateTime]::Parse($fields.StartTime.value).ToUniversalTime()-$r.CreationDate.ToUniversalTime()).TotalSeconds) -le 1){'start_time_matches'}else{'start_time_differs'}
+      }else{'not_verified'}
+      $owned=@($chain|Where-Object {$_.state -eq 'observed' -and $_.pid -eq $productId}).Count -gt 0
+      $qual=$owned -and $identity -eq 'start_time_matches' -and $path.state -eq 'ok' -and $path.value.StartsWith(($installRoot+'\ZeusRuntime\'),[StringComparison]::OrdinalIgnoreCase) -and $fields.HandleCount.state -eq 'ok' -and $fields.HandleCount.value -gt 0 -and $fields.WorkingSet64.state -eq 'ok' -and $fields.WorkingSet64.value -gt 0
+      if($phase -eq 'generation_in_flight'){$state.seen_during++;if($qual){$state.seen_qualified_during++}}
+      if($p){$p.Dispose()}
+      [ordered]@{name=$r.Name;pid=$r.ProcessId;parent_pid=$r.ParentProcessId;session_id=$r.SessionId;created=(DateValue $r.CreationDate);cim_path=$path;parent_chain=$chain;owned_chain=$owned;get_process=$get;refresh=$refresh;properties=$fields;identity=$identity;architecture=$arch;any_job=$job;qualified=$qual}
+     })
+     if($phase -eq 'after_generation_response' -and !$candidates.Count){$state.post_absent++}
+     $mem=Observe {$m=[ZvxAS01Memory]::Read();@{total=$m.Total;available=$m.Available;load=$m.Load}}
+     $queue.Enqueue('PA25_ZEUS_SAMPLE '+([ordered]@{phase=$phase;start_ms=$start;end_ms=$clock.ElapsedMilliseconds;utc=[DateTime]::UtcNow.ToString('o');enumeration='complete';candidate_count=$candidates.Count;absence_confirmed=(!$candidates.Count);memory=$mem;candidates=$result}|ConvertTo-Json -Compress -Depth 12))
+     $state.completed++
+     Start-Sleep -Milliseconds 250
+    }
+   } catch {
+    $state.fatal=$_.Exception.Message
+    $queue.Enqueue('PA25_ZEUS_SAMPLER_ERROR '+([ordered]@{phase=$state.phase;elapsed_ms=$clock.ElapsedMilliseconds;error=$_.Exception.Message;id=$_.FullyQualifiedErrorId}|ConvertTo-Json -Compress))
+   }
+  }).AddArgument($state).AddArgument($queue).AddArgument($clock).AddArgument($procId).AddArgument($root)
+  $async=$sampler.BeginInvoke()
+  $limit=$clock.ElapsedMilliseconds+15000
+  while($state.completed -lt 1 -and !$state.fatal -and $clock.ElapsedMilliseconds -lt $limit){Start-Sleep -Milliseconds 100}
+  if($state.fatal -or $state.completed -lt 1){throw 'No successful baseline process snapshot'}
+  Mark-Measurement 'before_conversation'
+  $w=Wait-AS01 {
+   if($state.fatal){throw "Sampler failed: $($state.fatal)"}
+   $process.Refresh()
+   if($process.HasExited){throw 'Product exited before Zeus diagnostic'}
+   if($process.MainWindowHandle -ne 0 -and $process.MainWindowTitle.StartsWith('ZEUVORYX | 3.0.27 LAB')){[System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)}
+  } 45 'installed product window'
+  Write-Host "PA25_ZEUS_APP_PID=$procId"
+  # Same approved conversation routine; timestamps at request and response boundaries.
+    $root = $w
+    $buttonType = [System.Windows.Automation.ControlType]::Button
+    $null = Wait-AS01 { Find-AS01Control $root 'zCompanionToggle' @('Conversar','Talk') $buttonType } 25 'actual Zeus toggle'
+    # First-opening overlay can exist on a fresh profile. Dismiss its own explicit button only.
+    $intro = Find-AS01Control $root '' @('ENTENDI, PODE ABRIR','I UNDERSTAND, OPEN','ENTENDIDO, ABRIR') $buttonType
+    if ($intro) { Invoke-AS01Control $intro }
+    Expand-AS01Target $root 'zCompanionToggle'
+    Set-AS01Value $root 'zCompanionName' @('Como devo chamar você?','What should I call you?','¿Cómo debo llamarte?') 'LAB AS01A'
+    Invoke-AS01Target $root 'zCompanionUse' @('Continuar','Continue')
+    $questionNames = @('Converse com Zeus','Ask about a feature','Pregunta sobre una función')
+    $ask = Wait-AS01 { Find-AS01Control $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar') $buttonType } 10 'ask button'
+    $language = switch ($ask.Current.Name) { 'Ask' {'en'} 'Preguntar' {'es'} 'Perguntar' {'pt'} default { throw "AS01 unexpected locale: $($ask.Current.Name)" } }
+    $prompts = (@{
+        pt=@('Qual é a capital do Brasil?','Escreva uma saudação curta e amigável em português.','Criação local não verificada','A geração local não está disponível agora')
+        en=@('What is the capital of Brazil?','Write a short and friendly greeting in English.','Unverified local creation','Local generation is unavailable now')
+        es=@('¿Cuál es la capital de Brasil?','Escribe un saludo breve y amable en español.','Creación local no verificada','La generación local no está disponible ahora')
+    })[$language]
+    Set-AS01Value $root 'zCompanionQuestion' $questionNames $prompts[0]
+    Mark-Measurement 'fact_request'
+    Invoke-AS01Target $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar')
+    $fact = Wait-AS01 {
+        if($state.fatal){throw "Sampler failed: $($state.fatal)"}
+        $text = Read-AS01Text $root
+        if ($text.Contains($prompts[0]) -and $text -match '(?i)Bras[ií]lia' -and $text.Contains('https://www.ibge.gov.br/biblioteca/visualizacao/livros/liv64824_transparencia_mapa_limite_uf.pdf')) { $text }
+    } 15 'verified fact and exact source'
+    Write-Host "AS01A_INSTALLED_TEXT_PASS language=$language fact=Brasilia source=IBGE"
+    Mark-Measurement 'fact_response'
+    $before = [ZvxAS01Memory]::Read()
+    Set-AS01Value $root 'zCompanionQuestion' $questionNames $prompts[1]
+    Mark-Measurement 'generation_in_flight'
+    Invoke-AS01Target $root 'zCompanionAsk' @('Perguntar','Ask','Preguntar')
+    Write-Host ('PA25_ZEUS_INVOKE_RETURN_MS='+$clock.ElapsedMilliseconds)
+    $creation = Wait-AS01 {
+        if($state.fatal){throw "Sampler failed: $($state.fatal)"}
+        $text = Read-AS01Text $root
+        if (($text.Contains($prompts[2]) -and $text.Contains('unverified-local-generation')) -or $text.Contains($prompts[3])) { $text }
+    } 45 'real generation or explicit resource fallback'
+    Mark-Measurement 'after_generation_response'
+    $after = [ZvxAS01Memory]::Read()
+    $firstPolicy = Get-AS01Policy $before
+    $lastPolicy = Get-AS01Policy $after
+    Write-Host "AS01A_RESOURCE_OBSERVED total=$($before.Total) available_before=$($before.Available) available_after=$($after.Available) profiles=$firstPolicy,$lastPolicy"
+    if ($creation.Contains($prompts[2]) -and $creation.Contains('unverified-local-generation')) {
+        # Actual production UIA only: require the question and a nonempty answer after the label.
+        if (!$creation.Contains($prompts[1]) -or $creation -notmatch ('(?s)' + [regex]::Escape($prompts[2]) + '[^\r\n]{0,140}\.\s+\S+')) { throw 'AS01 generated response not observed in accessibility text' }
+        $excerpt = [regex]::Match($creation,('(?s)' + [regex]::Escape($prompts[2]) + '[^\r\n]{0,700}')).Value
+        Write-Host ("AS01A_INSTALLED_GENERATION_PASS profiles=$firstPolicy,$lastPolicy response_accessibility=" + $excerpt)
+    } elseif ($creation.Contains($prompts[3]) -and $firstPolicy -eq 'eco' -and $lastPolicy -eq 'eco') {
+        # Both eligible models must be in this installer; ECO still fails closed.
+        throw "ECO fallback: generation not demonstrated, profiles=$firstPolicy,$lastPolicy"
+    } else { throw 'AS01 eligible or changing resources but generation not demonstrated; inspect actual runner' }
+  $postDeadline=$clock.ElapsedMilliseconds+3000
+  while($clock.ElapsedMilliseconds -lt $postDeadline){Drain-Measurement;if($state.fatal){throw "Sampler failed: $($state.fatal)"};Start-Sleep -Milliseconds 100}
+  $state.stop=$true
+  $null=$sampler.EndInvoke($async);$async=$null
+  Drain-Measurement
+  if($state.fatal){throw "Sampler failed: $($state.fatal)"}
+  Write-Host ('PA25_ZEUS_MEASUREMENT_SUMMARY '+([ordered]@{snapshots=$state.completed;during_candidates=$state.seen_during;during_qualified=$state.seen_qualified_during;post_absent=$state.post_absent;matrix_executed=$false}|ConvertTo-Json -Compress))
+  if(!$state.seen_during){throw 'No llama-server process captured during generation'}
+  if(!$state.seen_qualified_during){throw 'No fully qualified installed llama-server sample during generation; inspect individual property states'}
+  if(!$state.post_absent){throw 'No confirmed candidate absence after generation'}
+  Write-Host 'PA25_ZEUS_MEASUREMENT_DIAGNOSTIC_COMPLETE'
+ }finally{
+  $state.stop=$true
+  if($async){try{$null=$sampler.EndInvoke($async)}catch{Write-Host ('PA25_ZEUS_SAMPLER_END_ERROR '+$_.Exception.Message)}}
+  Drain-Measurement
+  $sampler.Dispose()
+  # No forced process stop. Disposable runner ends after diagnostic.
+  $process.Dispose()
+ }
+}
+if($ZeusMeasurementOnly){
+ Invoke-PA25ZeusMeasurementOnly
+ return
+}
+
 $profile=[Environment]::GetFolderPath('UserProfile')
 $local=[Environment]::GetFolderPath('LocalApplicationData')
 $roaming=[Environment]::GetFolderPath('ApplicationData')

@@ -1,0 +1,78 @@
+name: LAB verify remaining small evidence archives and speech fixtures
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map-small.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  map:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect retained archives without executing or publishing payloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import os, subprocess as s, hashlib, json, re, pathlib, zipfile, io
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          out=root/'map09'
+          out.mkdir()
+          pe=root/'pe09'
+          pe.mkdir()
+          url='repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts'
+          rows=[]
+          for page in range(1,101):
+              ar=json.loads(s.check_output(['gh','api',url+'?per_page=100&page='+str(page)]))['artifacts']
+              rows.extend([[a['id'],a['name'],a['size_in_bytes'],a['expired'],a['digest'],a['workflow_run']['head_sha'],a['workflow_run']['id']] for a in ar])
+              if len(ar)<100:break
+          (out/'catalog').write_text(json.dumps(rows))
+          import concurrent.futures, threading
+          lock=threading.Lock()
+          log=open(out/'small','w')
+          def scan(a):
+              aid,name,size,expired,digest,sha,run=a
+              if expired or not digest or (size>=100000 and aid not in [17941431523,17941158737,17939215280,17938620085]):return
+              r=s.run(['gh','api',url+'/'+str(aid)+'/zip'],stdout=s.PIPE)
+              if r.returncode:return
+              raw=r.stdout
+              assert 'sha256:'+hashlib.sha256(raw).hexdigest()==digest,aid
+              files=[]
+              with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                  for i in z.infolist():
+                      if i.is_dir() or i.file_size>50000000:continue
+                      b=z.read(i)
+                      h=hashlib.sha256(b).hexdigest()
+                      if b.startswith(b'MZ') or i.filename.lower().endswith('.msi'):
+                          with lock:(pe/(h+('.msi' if i.filename.lower().endswith('.msi') else '.exe'))).write_bytes(b)
+                      assert h==hashlib.sha256(b).hexdigest(),i.filename
+                      files.append((i.filename,len(b),h))
+              assert 'sha256:'+hashlib.sha256(raw).hexdigest()==digest,aid
+              with lock:print(json.dumps([aid,files]),file=log)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              list(pool.map(scan,rows))
+          log.close()
+      - name: Native Authenticode on isolated copies
+        shell: pwsh
+        run: |
+          $rows = @(Get-ChildItem "$env:RUNNER_TEMP/pe09" -File | ForEach-Object {
+            $h=(Get-FileHash -LiteralPath $_.FullName).Hash
+            if($h -ne $_.BaseName){throw 'hash before'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $v=$_.VersionInfo
+            if((Get-FileHash -LiteralPath $_.FullName).Hash -ne $h){throw 'hash after'}
+            [pscustomobject]@{sha=$h;status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject;version=$v.FileVersion;name=$v.OriginalFilename}
+          })
+          ConvertTo-Json -InputObject $rows | Set-Content "$env:RUNNER_TEMP/map09/auth.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: small-identities-only
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3

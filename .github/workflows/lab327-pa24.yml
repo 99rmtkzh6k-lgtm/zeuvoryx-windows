@@ -1,0 +1,29 @@
+name: LAB327 PA2 item 4 Windows negative proof
+on:
+  push:
+    branches: [lab-327-execucao-pa-pd]
+    paths:
+      - 'pa2_item4_windows_test.go'
+      - '.github/workflows/lab327-pa24.yml'
+permissions:
+  contents: read
+jobs:
+  negatives:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Only item 4 real Windows negative tests
+        shell: pwsh
+        run: |
+          go test -count=1 -v -run '^TestPA24(SharingViolation|OutsideSymlink)$' maintenance_pa2_windows.go maintenance_pa2_windows_test.go pa2_item4_windows_test.go
+          if ($LASTEXITCODE -ne 0) { throw 'Item 4 negative proof failed' }

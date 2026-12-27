@@ -48,7 +48,13 @@ function Assert-FileAcl([string]$Path,[bool]$Root) {
  if (!$adminFull -or !$systemFull -or !$userRead){throw 'Required installation ACL missing'}
 }
 function Assert-MarkerAcl {
- $acl=Get-Acl -LiteralPath $marker
+ $baseKey=[Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,[Microsoft.Win32.RegistryView]::Registry64)
+ $key=$null
+ try{
+  $key=$baseKey.OpenSubKey('SOFTWARE\ZEUVORYX\LAB327-PA25',$false)
+  if($null -eq $key){throw 'Ownership marker unavailable in HKLM64'}
+  $acl=$key.GetAccessControl()
+ }finally{if($null -ne $key){$key.Dispose()};$baseKey.Dispose()}
  foreach($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
   if ($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow) {
    $rights=[int64]$rule.RegistryRights

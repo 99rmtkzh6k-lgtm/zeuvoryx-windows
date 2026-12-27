@@ -1,5 +1,6 @@
-# Authorized diagnostic-only reconstruction; no cumulative matrix and no native consent action.
-name: LAB327 P-A.2 consent diagnostic only
+# Authorized isolated refusal only; no cumulative matrix, no positive consent, no final EXE.
+# Legacy automatic P-A.1 run 52133577104 is excluded entirely; no artifact or verdict from it is used.
+name: LAB327 P-A.2 isolated native consent refusal
 on:
   push:
     branches: [lab-327-execucao-pa-pd]
@@ -12,7 +13,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  observe-consent:
+  refuse-consent:
     if: github.ref == 'refs/heads/lab-327-execucao-pa-pd'
     runs-on: windows-latest
     timeout-minutes: 75
@@ -31,15 +32,20 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
-      - name: Verify unchanged product revision and diagnostic syntax
+      - name: Verify authorized YAML-only diff and both unchanged probe scripts
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          git diff --exit-code d8cdfe47fa5b4b4c1ad7ca50e3aa3c08a91229f6 -- . ':(exclude)docs/LAB327-PA25-RESULTADO-MATRIZ-52106225559.md' ':(exclude)lab/pa25/observe_consent_ui.ps1' ':(exclude).github/workflows/lab327-pa25-consent-diagnostic.yml'
-          if($LASTEXITCODE -ne 0){throw 'Product source or installer contract differs'}
-          $tokens=$null;$errors=$null
-          $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'lab/pa25/observe_consent_ui.ps1').Path,[ref]$tokens,[ref]$errors)
-          if($errors.Count){$errors|Out-Host;throw 'Consent observer syntax failed'}
+          $base='042012f1b9bb6c1f146644d28ef18c36ac5b2b4d'
+          if((git rev-parse HEAD^) -cne $base){throw 'Unexpected proof parent'}
+          git diff --exit-code $base -- . ':(exclude).github/workflows/lab327-pa25-consent-diagnostic.yml'
+          if($LASTEXITCODE -ne 0){throw 'Unauthorized path differs from approved probe checkpoint'}
+          foreach($path in @('lab/as00_product/prove_zeus_uia.ps1','lab/pa25/installed_ui_probe.ps1')){
+            $tokens=$null;$errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $path).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|Out-Host;throw "Consent probe syntax failed: $path"}
+            Write-Host "PA25_REFUSAL_PARSE_PASS $path"
+          }
       - name: Observe baseline protection without changing any setting
         shell: pwsh
         run: |
@@ -218,46 +224,88 @@ jobs:
           Write-Host "INTERNAL_INSTALLER_SHA256"
           Write-Host $sha
           & lab/as00_product/verify_product_identity.ps1 -Installer $setup -Evidence (Join-Path $work 'installer-identity-preflight.json')
-      - name: Install solely for read-only native consent diagnostic in one standard profile
+      - name: Install before refusal and prove only real native No in one standard profile
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $work="$env:RUNNER_TEMP/pa25-product"
           $setup=Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB.exe'
           $sha=(Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          if($sha -cne (Get-Content -LiteralPath "$work/installer-sha256.txt" -Raw).Trim()){throw 'Diagnostic installer identity differs'}
+          if($sha -cne (Get-Content -LiteralPath "$work/installer-sha256.txt" -Raw).Trim()){throw 'Refusal installer identity differs'}
           $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
           if(Test-Path -LiteralPath $root){throw 'Pre-existing product root'}
-          $args=@('/SP-','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+(Join-Path $work 'diagnostic-install.log')+'"'))
+          $args=@('/SP-','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+(Join-Path $work 'refusal-install.log')+'"'))
           $install=Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
-          if($install.ExitCode -ne 0){throw "Diagnostic installation failed: $($install.ExitCode)"}
+          if($install.ExitCode -ne 0){throw "Refusal precondition installation failed: $($install.ExitCode)"}
           $app=Join-Path $root 'ZEUVORYX-3.0.27-LAB.exe'
           $appSha=(Get-FileHash -LiteralPath $app -Algorithm SHA256).Hash.ToLowerInvariant()
           $manifest=Get-Content -LiteralPath (Join-Path $root 'product-composition.json') -Raw|ConvertFrom-Json
-          if($appSha -cne $manifest.identity_exe_sha256){throw 'Diagnostic installed executable differs'}
-          [ordered]@{scope='diagnostic only; no matrix; no criterion approved';source_commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;installer_sha256=$sha;installed_exe_sha256=$appSha;installer_bytes=(Get-Item -LiteralPath $setup).Length;release_authorized=$false}|ConvertTo-Json|Set-Content -LiteralPath "$work/diagnostic-identity.json" -Encoding utf8
-          Write-Host 'PA25_DIAGNOSTIC_INSTALLER_SHA256'
+          if($appSha -cne $manifest.identity_exe_sha256){throw 'Refusal installed executable differs'}
+          $identity=[ordered]@{scope='isolated native refusal only; no matrix or gate decision';source_commit=$env:GITHUB_SHA;run_id=$env:GITHUB_RUN_ID;run_attempt=$env:GITHUB_RUN_ATTEMPT;installer_sha256=$sha;installed_exe_sha256=$appSha;installer_bytes=(Get-Item -LiteralPath $setup).Length;install_exit_code=$install.ExitCode;legacy_run_excluded=52133577104;release_authorized=$false}
+          $identity|ConvertTo-Json|Set-Content -LiteralPath "$work/refusal-identity.json" -Encoding utf8
+          Write-Host 'PA25_REFUSAL_INSTALLER_SHA256'
           Write-Host $sha
-          Write-Host 'PA25_DIAGNOSTIC_INSTALLED_EXE_SHA256'
+          Write-Host 'PA25_REFUSAL_INSTALLED_EXE_SHA256'
           Write-Host $appSha
-          $probeRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ('ZEUVORYX-PA25-DIAG-'+[Guid]::NewGuid().ToString('N'))
+          $probeRoot=Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) ('ZEUVORYX-PA25-REFUSAL-'+[Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $probeRoot|Out-Null
-          # Same isolated ephemeral probe directory ACL as prior test; never modify product DACLs.
+          # Unchanged temporary probe-directory access contract; no product DACL or protection changes.
           & icacls.exe $probeRoot /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX'|Out-Host
           if($LASTEXITCODE -ne 0){throw 'Probe directory ACL failed'}
-          Copy-Item -LiteralPath 'lab/pa25/observe_consent_ui.ps1' -Destination $probeRoot
-          Copy-Item -LiteralPath 'lab/as00_product/prove_zeus_uia.ps1' -Destination $probeRoot
+          foreach($path in @('lab/pa25/installed_ui_probe.ps1','lab/as00_product/prove_zeus_uia.ps1')){
+            $dest=Join-Path $probeRoot (Split-Path -Leaf $path)
+            Copy-Item -LiteralPath $path -Destination $dest
+            $sourceHash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            $copyHash=(Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant()
+            if($sourceHash -cne $copyHash){throw 'Copied approved probe bytes differ'}
+            $identity[(Split-Path -Leaf $path)+'_sha256']=$copyHash
+            Write-Host "PA25_REFUSAL_PROBE $path"
+            Write-Host $copyHash
+          }
+          $identity|ConvertTo-Json|Set-Content -LiteralPath "$work/refusal-identity.json" -Encoding utf8
+          # The existing launcher passes only ExpectedSid. This temporary entrypoint
+          # forwards ConsentOnly to the unmodified probe and reads its real audit receipt.
+          $entry=Join-Path $probeRoot 'consent-only-entry.ps1'
+          @'
+          param([Parameter(Mandatory=$true)][string]$ExpectedSid)
+          $ErrorActionPreference='Stop'
+          & (Join-Path $PSScriptRoot 'installed_ui_probe.ps1') -ExpectedSid $ExpectedSid -ConsentOnly
+          $audit=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'ZEUVORYX\CleanupAudit'
+          $records=@(Get-ChildItem -LiteralPath $audit -Filter 'cleanup-refusals-*.jsonl' -File | ForEach-Object {Get-Content -LiteralPath $_.FullName} | Where-Object {$_} | ForEach-Object {$_|ConvertFrom-Json})
+          $receipt=@($records|Where-Object {$_.reason -ceq 'consent_not_granted_or_expired' -and $_.phase -ceq 'consent' -and $_.time -and [IO.Path]::GetFileName([string]$_.path) -cmatch '^pa25-[a-f0-9]{32}-old\.tmp$'})
+          if($receipt.Count -ne 1 -or !(Test-Path -LiteralPath $receipt[0].path -PathType Leaf)){throw 'Real individual refusal receipt absent or controlled file no longer exists'}
+          Write-Host 'PA25_REFUSAL_RECEIPT_BEGIN'
+          Write-Host ($receipt[0]|ConvertTo-Json -Depth 4)
+          Write-Host 'PA25_REFUSAL_RECEIPT_END'
+          exit 0
+          '@ | Set-Content -LiteralPath $entry -Encoding UTF8
           . lab/as00_product/native_profile_launch.ps1
           $users=Get-LocalGroup -SID 'S-1-5-32-545'
           $name='ZvxLab'+[Guid]::NewGuid().ToString('N').Substring(0,10)
           $password=ConvertTo-SecureString ('Zvx!9a'+[Guid]::NewGuid().ToString('N')) -AsPlainText -Force
           try{
-            $user=New-LocalUser -Name $name -Password $password -Description 'Ephemeral PA25 consent diagnostic user'
+            $user=New-LocalUser -Name $name -Password $password -Description 'Ephemeral PA25 isolated refusal user'
             if(!(Get-LocalGroupMember -Group $users.Name|Where-Object {$_.SID -eq $user.SID})){Add-LocalGroupMember -Group $users.Name -Member $user}
-            Invoke-NativeProfileProbe -User $name -Password $password -Sid $user.SID.Value -Probe (Join-Path $probeRoot 'observe_consent_ui.ps1') -Log (Join-Path $work 'consent-diagnostic.log') -Timeout 300000
-            if((Get-Content -LiteralPath "$work/consent-diagnostic.log" -Raw) -notmatch 'PA25_DIAG_FINISHED'){throw 'Observer did not complete'}
+            $log=Join-Path $work 'refusal-probe.log'
+            Invoke-NativeProfileProbe -User $name -Password $password -Sid $user.SID.Value -Probe $entry -Log $log -Timeout 300000
+            # NativeProfileLaunch throws unless the actual process exit code is zero.
+            $raw=Get-Content -LiteralPath $log -Raw
+            foreach($marker in @('PA25_CONSENT_FOCUS_BEFORE','PA25_CONSENT_BEFORE_SPACE','PA25_CONSENT_KEYBOARD_RETURN','PA25_PRODUCT_NATIVE_CONSENT_DENIED_AND_LOGGED','PA25_CONSENT_ONLY_PASS','PA25_REFUSAL_RECEIPT_BEGIN','consent_not_granted_or_expired','PA25_REFUSAL_RECEIPT_END')){
+              if(!$raw.Contains($marker)){throw "Missing required refusal marker: $marker"}
+            }
+            if($raw -match 'choice=yes|PA25_PRODUCT_CLEANUP_CONSENT_PROTECTED_DIRECTORIES|PA25_PRODUCT_CLI_100_FILES|PA25_PRODUCT_RECOVERY_RECEIPTS|PA25_PRODUCT_QUARANTINE_ROUNDTRIP|PA25_PRODUCT_CANCEL_ACTUAL'){throw 'Prohibited positive action or cumulative matrix marker'}
+            $identity['native_probe_exit_code']=0
+            $identity['controlled_files_preserved']=$true
+            $identity['native_refusal_verified']=$true
+            $identity['probe_log_sha256']=(Get-FileHash -LiteralPath $log -Algorithm SHA256).Hash.ToLowerInvariant()
+            $identity['matrix_executed']=$false
+            $identity['gate_decision']='not made'
+            $identity|ConvertTo-Json|Set-Content -LiteralPath "$work/refusal-identity.json" -Encoding utf8
+            Write-Host 'PA25_ISOLATED_REFUSAL_VERIFIED_EXIT_0'
+            Write-Host 'PA25_REFUSAL_PROBE_LOG_SHA256'
+            Write-Host $identity['probe_log_sha256']
           }finally{$password.Dispose()}
-          # Deliberately no further product actions, no consent click, no matrix or uninstall proof.
+          # No product installation, cleanup, positive consent, shutdown test, or matrix after refusal.
       - name: Observe final protection without changing any setting
         if: always()
         shell: pwsh
@@ -266,14 +314,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: LAB327-PA25-consent-diagnostic-evidence-only
+          name: LAB327-PA25-isolated-refusal-evidence-only
           path: |
             ${{ runner.temp }}/pa25-build-pin.json
             ${{ runner.temp }}/pa25-run-protections-*.json
             ${{ runner.temp }}/pa25-product/product-composition.json
             ${{ runner.temp }}/pa25-product/installer-sha256.txt
             ${{ runner.temp }}/pa25-product/installer-identity-*.json
-            ${{ runner.temp }}/pa25-product/diagnostic-identity.json
-            ${{ runner.temp }}/pa25-product/diagnostic-install.log
-            ${{ runner.temp }}/pa25-product/consent-diagnostic.log
+            ${{ runner.temp }}/pa25-product/refusal-identity.json
+            ${{ runner.temp }}/pa25-product/refusal-install.log
+            ${{ runner.temp }}/pa25-product/refusal-probe.log
           if-no-files-found: warn

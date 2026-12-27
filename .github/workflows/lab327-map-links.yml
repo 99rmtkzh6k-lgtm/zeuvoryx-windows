@@ -1,0 +1,141 @@
+name: LAB historical links and retained product executables
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map-links.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  map:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Inspect retained archives without executing or publishing payloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import os, subprocess as s, hashlib, json, re, pathlib, zipfile, io
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          out=root/'map09'
+          out.mkdir()
+          pe=root/'pe09'
+          pe.mkdir()
+          url='repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts'
+          rows=[]
+          for page in range(1,101):
+              ar=json.loads(s.check_output(['gh','api',url+'?per_page=100&page='+str(page)]))['artifacts']
+              rows.extend([[a['id'],a['name'],a['size_in_bytes'],a['expired'],a['digest'],a['workflow_run']['head_sha'],a['workflow_run']['id']] for a in ar])
+              if len(ar)<100:break
+          (out/'catalog').write_text(json.dumps(rows))
+          markers="""zCompanionRobot3D zCompanionRobot zvxAssistantAudioInventory registerZeusCoreBindings pa2ApplyTempLogged validateReportJSON315 AwaitResultContext TestBuild48CancelActual verifyVideo exportEngineReceipts327 OpenLocalMemory StartLoopback ZeusSTT.exe llama-server.exe clamscan.exe freshclam.exe MpCmdRun.exe Start-MpScan Get-MpComputerStatus ClassicsRoom.exe guide-robot.webp room-frontal.webp brand-shield.jpg cover-small.jpg panel-small.jpg catalog-data.js gallery/index.html speechSynthesis WebView2Loader.dll vosk_model_new waveInOpen Q4_K_M ZeusRuntime createOscillator AudioContext backgroundMusic ambientMusic soundtrack mythological trilha música .wav .ogg .mp3 .m4a .flac .opus""".split()+[f'{i:03}-{x}.jpg' for i,x in enumerate('zeus atena poseidon afrodite hera apolo artemis ares hermes hefesto demeter dionisio'.split(),2)]
+          (out/'markers').write_text(json.dumps(markers))
+          enc=['utf8','utf-16le','utf-16be']
+          patterns={m.encode(e):(m,e) for m in markers for e in enc}
+          log=open(out/'links','w')
+          def check(k,b):
+              h=hashlib.sha256(b).hexdigest()
+              hits=[]
+              for q,(m,e) in patterns.items():
+                  i=b.find(q)
+                  while i!=-1:
+                      hits.append((m,e,i))
+                      i=b.find(q,i+len(q))
+              assert h==hashlib.sha256(b).hexdigest(),k
+              print(json.dumps([k,len(b),h,hits]),file=log)
+              return h
+          items=[x.split() for x in s.check_output(['git','cat-file','--batch-all-objects','--batch-check']).splitlines() if b' blob ' in x]
+          proc=s.Popen(['git','cat-file','--batch'],stdin=s.PIPE,stdout=s.PIPE)
+          for oid,_,size in items:
+              proc.stdin.write(oid+b'\n');proc.stdin.flush()
+              assert proc.stdout.readline().split()==[oid,b'blob',size]
+              b=proc.stdout.read(int(size))
+              assert len(b)==int(size) and proc.stdout.read(1)==b'\n'
+              assert hashlib.sha1(b'blob '+size+b'\0'+b).hexdigest().encode()==oid
+              check(oid.decode(),b)
+          proc.stdin.close()
+          assert proc.wait()==0
+          log.flush()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-links
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3
+      - name: Inventory executables across retained Windows product archives
+        shell: python {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import os, subprocess as s, hashlib, json, re, pathlib, zipfile, io
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          out=root/'map09'
+          pe=root/'pe09'
+          url='repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts'
+          rows=json.loads((out/'catalog').read_text())
+          markers=json.loads((out/'markers').read_text())
+          log=open(out/'files','w')
+          def inspect(k,z):
+              for i in z.infolist():
+                  if i.is_dir():continue
+                  name=i.filename.lower()
+                  key=k+'/'+i.filename
+                  if name.endswith(('.exe','.dll','.sys','.msi','.zip','.msix','.scr','.ocx','.com')) and i.file_size<600000000:
+                      b=z.read(i)
+                      h=hashlib.sha256(b).hexdigest()
+                      hits=[]
+                      if b.startswith(b'MZ') or name.endswith('.msi'):
+                          ext='.msi' if name.endswith('.msi') else '.exe'
+                          path=pe/(h+ext)
+                          if not path.exists():path.write_bytes(b)
+                      if name.endswith('.exe') and ('zeu' in name.split('/')[-1] or 'classics' in name.split('/')[-1]):
+                          for m in markers:
+                              for e in ['utf8','utf-16le','utf-16be']:
+                                  q=m.encode(e)
+                                  j=b.find(q)
+                                  while j!=-1:
+                                      hits.append([m,e,j])
+                                      j=b.find(q,j+len(q))
+                      if name.endswith(('.zip','.msix')) and k.isdigit() and zipfile.is_zipfile(io.BytesIO(b)):
+                          with zipfile.ZipFile(io.BytesIO(b)) as sub:inspect(key,sub)
+                      assert h==hashlib.sha256(b).hexdigest(),key
+                      print(json.dumps([key,len(b),h,hits]),file=log)
+          seen=set()
+          for aid,name,size,expired,digest,sha,run in sorted(rows,key=lambda a:a[0] not in [17589037832,17944158520,17937079412,14960924262,17943059942]):
+              if expired or size<100000 or digest in seen or not digest:continue
+              if re.search('fixture|screenshot|log-only|gguf|model-only|evidence-only|inventory-only|source-links',name,re.I):continue
+              dest=root/'inspect.zip'
+              with dest.open('wb') as f:
+                  if s.run(['gh','api',url+'/'+str(aid)+'/zip'],stdout=f).returncode:continue
+              def sha256():
+                  with dest.open('rb') as f:return 'sha256:'+hashlib.file_digest(f,'sha256').hexdigest()
+              assert sha256()==digest,aid
+              with zipfile.ZipFile(dest) as z:inspect(str(aid),z)
+              assert sha256()==digest,aid
+              print(json.dumps([str(aid),size,digest,[]]),file=log)
+              seen.add(digest)
+              dest.unlink()
+          log.close()
+      - name: Native Authenticode on isolated copies
+        shell: pwsh
+        run: |
+          $rows = @(Get-ChildItem "$env:RUNNER_TEMP/pe09" -File | ForEach-Object {
+            $h=(Get-FileHash -LiteralPath $_.FullName).Hash
+            if($h -ne $_.BaseName){throw 'hash before'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $v=$_.VersionInfo
+            if((Get-FileHash -LiteralPath $_.FullName).Hash -ne $h){throw 'hash after'}
+            [pscustomobject]@{sha=$h;status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject;version=$v.FileVersion;name=$v.OriginalFilename}
+          })
+          ConvertTo-Json -InputObject $rows | Set-Content "$env:RUNNER_TEMP/map09/auth.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: product-identities-only
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3

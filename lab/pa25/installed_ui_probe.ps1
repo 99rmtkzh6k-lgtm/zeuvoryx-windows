@@ -1,5 +1,5 @@
 ﻿# Actual installed EXE only. External UI Automation; no test binary, CDP, test DLL or app flags.
-param([Parameter(Mandatory=$true)][string]$ExpectedSid)
+param([Parameter(Mandatory=$true)][string]$ExpectedSid,[switch]$ConsentOnly)
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSEdition -ne 'Desktop' -or ![Environment]::Is64BitProcess){throw 'Expected Windows PowerShell x64 native profile'}
 # The parent CI launcher supplies a fresh native profile, not the runner environment.
@@ -55,16 +55,7 @@ function Get-ProductWindow {
 }
 function Invoke-Button($w,[string]$id,[string[]]$names){Invoke-AS01Target $w $id $names}
 function Native-Consent([string]$answer) {
- $target=Wait-AS01 {
-  $windows=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition)
-  foreach($w in $windows){
-   if($w.Current.ProcessId -eq $process.Id -and $w.Current.Name -eq 'ZEUVORYX — Confirmar limpeza'){
-    $names=if($answer -eq 'no'){@('No','Não')}else{@('Yes','Sim')}
-    Find-AS01Control $w '' $names ([System.Windows.Automation.ControlType]::Button)
-   }
-  }
- } 15 "native cleanup consent $answer"
- Invoke-AS01Control $target
+ Invoke-AS01NativeConsent $process $consentOwner $answer
 }
 function Read-Refusals {
  @(Get-ChildItem -LiteralPath $logDir -Filter 'cleanup-refusals-*.jsonl' -File|ForEach-Object {Get-Content -LiteralPath $_.FullName}|Where-Object {$_}|ForEach-Object {$_|ConvertFrom-Json})
@@ -83,6 +74,7 @@ function Read-Authenticated($name) {
 function Read-Events {
  if(Test-Path -LiteralPath $auditDir){@(Get-ChildItem -LiteralPath $auditDir -Filter 'event-*.json' -File|ForEach-Object {Read-Authenticated $_.FullName})}
 }
+if(!$ConsentOnly){
 # Native CLI of the same installed application: exact 100 ordinary files/bytes and 3 benign IOC matches.
 $cliDir=Join-Path $temp ($tag+'-cli')
 [IO.Directory]::CreateDirectory($cliDir)|Out-Null
@@ -119,6 +111,7 @@ foreach($field in @('files','bytes','skipped','error_count','ioc_matches')){
 }
 if($report.files -ne 100 -or $report.bytes -ne $cliBytes -or $report.cancelled -or $report.skipped -ne 0 -or $report.error_count -ne 0 -or $report.ioc_matches -ne 3 -or @($report.findings|Where-Object {$_.evidence -eq 'ioc_match'}).Count -ne 3){throw 'Installed CLI exact count/byte/IOC regression failed'}
 Write-Host "PA25_PRODUCT_CLI_100_FILES_3_IOC_PASS bytes=$cliBytes"
+}
 function Find-RowAction($window,[string]$path,[string[]]$names){
  $nodes=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
  $labels=@($nodes|Where-Object {$_.Current.Name -ceq $path})
@@ -138,19 +131,37 @@ try{
  if(!$pr -or $pr.ExecutablePath -ine $app){throw 'Unexpected application process'}
  $owned[$process.Id]=@{created=$pr.CreationDate;name=$pr.Name;path=$app}
  $w=Wait-AS01 {Get-ProductWindow} 45 'installed product window'
+ $consentOwner=[long]$w.Current.NativeWindowHandle
+ if($consentOwner -eq 0){throw 'Installed main window has no HWND'}
  $buttonType=[System.Windows.Automation.ControlType]::Button
  $intro=Find-AS01Control $w '' @('ENTENDI, PODE ABRIR','I UNDERSTAND, OPEN','ENTENDIDO, ABRIR') $buttonType
  if($intro){Invoke-AS01Control $intro}
  $null=Sample-Own
  Invoke-Button $w '' @('Ferramentas','Tools','Herramientas')
  Invoke-Button $w 'previewCleanup' @('Examinar temporários')
+ $hashLock=[Security.Cryptography.SHA256]::Create()
+ try{$lock.Position=0;$lockedBefore=[BitConverter]::ToString($hashLock.ComputeHash($lock));$lock.Position=0}finally{$hashLock.Dispose()}
+ $beforeDenial=@{};foreach($file in @($old,$recent,$locked,$replace)+$protected){
+  # The locked fixture cannot be read while its exclusive handle is held.
+  if($file -ne $locked){$beforeDenial[$file]=(Get-FileHash -LiteralPath $file).Hash}
+ }
  Invoke-Button $w 'yes' @('Confirmar','Confirm')
  Native-Consent 'no'
  $null=Wait-AS01 {if((Read-AS01Text $w) -match 'Limpeza cancelada|Cleanup cancelled|Limpieza cancelada'){$true}} 15 'native denial reflected in product'
- foreach($file in @($old,$recent,$locked,$replace)){if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Deletion without consent'}}
+ foreach($file in @($old,$recent,$locked,$replace)+$protected){
+  if(!(Test-Path -LiteralPath $file -PathType Leaf)){throw 'Deletion without consent'}
+  if($file -ne $locked -and (Get-FileHash -LiteralPath $file).Hash -cne $beforeDenial[$file]){throw 'File changed without consent'}
+ }
+ $hashLock=[Security.Cryptography.SHA256]::Create()
+ try{$lock.Position=0;$lockedAfter=[BitConverter]::ToString($hashLock.ComputeHash($lock));$lock.Position=0}finally{$hashLock.Dispose()}
+ if($lockedAfter -cne $lockedBefore){throw 'Locked file changed without consent'}
  $refusals=Read-Refusals
  if(@($refusals|Where-Object {$_.path -ieq $old -and $_.reason -eq 'consent_not_granted_or_expired' -and $_.phase -eq 'consent' -and $_.time}).Count -ne 1){throw 'No individual native denial receipt'}
  Write-Host 'PA25_PRODUCT_NATIVE_CONSENT_DENIED_AND_LOGGED'
+ if($ConsentOnly){
+  Write-Host 'PA25_CONSENT_ONLY_PASS controlled_files_preserved=true;no_positive_consent=true;matrix_executed=false'
+  return
+ }
  Invoke-Button $w 'previewCleanup' @('Examinar temporários')
  # Swap one eligible file only after preview is displayed; junction targets real Documents.
  $null=Wait-AS01 {Find-AS01Control $w 'yes' @('Confirmar','Confirm') $buttonType} 15 'second cleanup preview'
@@ -261,6 +272,9 @@ try{
  $null=Wait-AS01 {if(@(Sample-Own).Count -eq 0){$true}} 30 'zero observed own processes'
  Write-Host ('PA25_PRODUCT_HANDLE_SAMPLES '+($samples|ConvertTo-Json -Compress -Depth 4))
  Write-Host 'PA25_PRODUCT_ZERO_OBSERVED_OWN_PROCESSES_PASS'
+}catch{
+ if('ZvxNativeConsent' -as [type]){Write-AS01NativeConsentDump ([uint32]$process.Id)}
+ throw
 }finally{
  $lock.Dispose()
  # No forced kill on failure is treated as success.

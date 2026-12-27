@@ -203,3 +203,196 @@ function Confirm-AS01InstalledConversation([IntPtr]$Hwnd) {
         Write-Host "AS01A_INSTALLED_RESOURCE_FALLBACK_PASS profiles=$firstPolicy,$lastPolicy positive_installed_generation=NOT_PROVEN"
     } else { throw 'AS01 eligible or changing resources but generation not demonstrated; inspect actual runner' }
 }
+
+
+# Native consent only. The WebView2 helpers above retain their original selectors.
+function Initialize-AS01NativeConsent {
+    if ('ZvxNativeConsent' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class ZvxNativeConsent {
+    public class Window {
+        public long Handle, Owner, Parent; public uint Pid, Thread;
+        public string ClassName, Title; public int Id;
+        public bool Visible, Enabled, Readable;
+    }
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll",SetLastError=true)] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,StringBuilder s,uint flags,uint timeout,out UIntPtr result);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h,uint cmd);
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent,IntPtr child);
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int left,top,right,bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct GuiInfo {
+        public uint size, flags; public IntPtr active, focus, capture, menuOwner, moveSize, caret; public Rect rect;
+    }
+    [DllImport("user32.dll",SetLastError=true)] static extern bool GetGUIThreadInfo(uint thread,ref GuiInfo info);
+    public static long Foreground() { return GetForegroundWindow().ToInt64(); }
+    static GuiInfo Gui(uint thread) {
+        var i=new GuiInfo(); i.size=(uint)Marshal.SizeOf(typeof(GuiInfo));
+        if(!GetGUIThreadInfo(thread,ref i)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return i;
+    }
+    public static long Focus(uint thread) { return Gui(thread).focus.ToInt64(); }
+    public static long Active(uint thread) { return Gui(thread).active.ToInt64(); }
+    public static bool FocusInside(long owner,uint thread) {
+        var i=Gui(thread); var h=(IntPtr)owner;
+        return i.active==h && (i.focus==h || IsChild(h,i.focus));
+    }
+    static Window Read(IntPtr h,uint expected,bool top) {
+        uint p; uint t=GetWindowThreadProcessId(h,out p);
+        if(t==0 || p!=expected) return null;
+        var cls=new StringBuilder(256); var title=new StringBuilder(512);
+        GetClassName(h,cls,cls.Capacity);
+        bool readable=true;
+        if(top) GetWindowText(h,title,title.Capacity);
+        else if(cls.ToString()=="Button") {
+            UIntPtr result; readable=SendMessageTimeout(h,0x000D,(IntPtr)title.Capacity,title,2,150,out result)!=IntPtr.Zero;
+        }
+        return new Window {Handle=h.ToInt64(),Owner=GetWindow(h,4).ToInt64(),Parent=top?0:GetParent(h).ToInt64(),Pid=p,Thread=t,
+            ClassName=cls.ToString(),Title=title.ToString(),Id=GetDlgCtrlID(h),Visible=IsWindowVisible(h),Enabled=IsWindowEnabled(h),Readable=readable};
+    }
+    public static Window[] Snapshot(uint expected) {
+        var list=new List<Window>();
+        if(!EnumWindows((h,l)=>{var w=Read(h,expected,true);if(w!=null)list.Add(w);return true;},IntPtr.Zero))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return list.ToArray();
+    }
+    public static Window[] Children(long root,uint expected) {
+        var list=new List<Window>();
+        EnumChildWindows((IntPtr)root,(h,l)=>{var w=Read(h,expected,false);if(w!=null)list.Add(w);return true;},IntPtr.Zero);
+        return list.ToArray();
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort vk,scan; public uint flags,time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] struct Mouse { public int x,y; public uint data,flags,time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Explicit)] struct Payload { [FieldOffset(0)] public Key key; [FieldOffset(0)] public Mouse mouse; }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public Payload payload; }
+    [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint n,Input[] input,int size);
+    public static void Press(long dialog,long focus,uint thread,ushort key) {
+        if(key!=9 && key!=32) throw new InvalidOperationException("Only Tab or Space permitted");
+        var info=Gui(thread);
+        if(GetForegroundWindow().ToInt64()!=dialog || info.active.ToInt64()!=dialog || info.focus.ToInt64()!=focus)
+            throw new InvalidOperationException("Foreground or keyboard focus changed");
+        var pair=new Input[2];
+        pair[0].type=1; pair[0].payload.key.vk=key;
+        pair[1].type=1; pair[1].payload.key.vk=key; pair[1].payload.key.flags=2;
+        if(SendInput(2,pair,Marshal.SizeOf(typeof(Input)))!=2)
+            throw new InvalidOperationException("Keyboard input incomplete; no retry");
+    }
+}
+'@
+}
+function Write-AS01NativeConsentDump([uint32]$ProductPid) {
+    try {
+        Write-Host "PA25_CONSENT_DUMP_FOREGROUND=$([ZvxNativeConsent]::Foreground())"
+        foreach($win in [ZvxNativeConsent]::Snapshot($ProductPid)){
+            # Emit only selectors/identity, not document or application content.
+            Write-Host ('PA25_CONSENT_WIN32 '+($win|Select-Object Handle,Owner,Parent,Pid,Thread,ClassName,Id,Visible,Enabled|ConvertTo-Json -Compress))
+            if($win.ClassName -cne '#32770'){continue}
+            Write-Host "PA25_CONSENT_DUMP_MODAL title_matches=$($win.Title -ceq 'ZEUVORYX — Confirmar limpeza') active=$([ZvxNativeConsent]::Active($win.Thread)) focus=$([ZvxNativeConsent]::Focus($win.Thread))"
+            foreach($child in [ZvxNativeConsent]::Children($win.Handle,$ProductPid)){
+                Write-Host ('PA25_CONSENT_WIN32_CHILD '+($child|Select-Object Handle,Owner,Parent,Pid,Thread,ClassName,Id,Visible,Enabled,Readable|ConvertTo-Json -Compress))
+            }
+            $root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$win.Handle)
+            $walker=[System.Windows.Automation.TreeWalker]::RawViewWalker
+            $queue=[Collections.Generic.Queue[object]]::new();$queue.Enqueue($root)
+            $count=0
+            while($queue.Count -and $count -lt 100){
+                $node=$queue.Dequeue();$c=$node.Current
+                $p=$null;$invoke=$node.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$p)
+                Write-Host ('PA25_CONSENT_UIA '+([ordered]@{pid=$c.ProcessId;hwnd=$c.NativeWindowHandle;id=$c.AutomationId;class=$c.ClassName;type=$c.ControlType.ProgrammaticName;name=if($c.Name -cin @('No','Yes','Não','Sim','ZEUVORYX — Confirmar limpeza')){$c.Name}else{'[not emitted]'};enabled=$c.IsEnabled;offscreen=$c.IsOffscreen;focus=$c.HasKeyboardFocus;invoke=$invoke}|ConvertTo-Json -Compress))
+                $child=$walker.GetFirstChild($node)
+                while($child -and $queue.Count -lt 100){$queue.Enqueue($child);$child=$walker.GetNextSibling($child)}
+                $count++
+            }
+        }
+    } catch { Write-Host "PA25_CONSENT_DUMP_ERROR $($_.Exception.GetType().FullName)" }
+}
+function Invoke-AS01NativeConsent($Process,[long]$OwnerHandle,[ValidateSet('no','yes')][string]$Answer) {
+    Initialize-AS01NativeConsent
+    $productPid=[uint32]$Process.Id
+    $title='ZEUVORYX — Confirmar limpeza'
+    try {
+        $dialog=Wait-AS01 {
+            if($Process.HasExited){throw 'Product exited before consent'}
+            $windows=@([ZvxNativeConsent]::Snapshot($productPid))
+            $owners=@($windows|Where-Object {$_.Handle -eq $OwnerHandle -and $_.Title -ceq 'ZEUVORYX | 3.0.27 LAB' -and $_.Visible})
+            if($owners.Count -ne 1){throw 'Native consent owner identity changed'}
+            $found=@($windows|Where-Object {$_.ClassName -ceq '#32770' -and $_.Title -ceq $title})
+            if($found.Count -gt 1){throw 'Ambiguous native consent modal'}
+            if($found.Count -eq 1){
+                if($found[0].Owner -ne $OwnerHandle -or !$found[0].Visible -or !$found[0].Enabled -or $owners[0].Enabled){throw 'Native consent modal/owner state mismatch'}
+                $found[0]
+            }
+        } 15 'Win32 consent modal belonging to actual product'
+        function Read-ConsentButtons {
+            $current=@([ZvxNativeConsent]::Snapshot($productPid)|Where-Object {$_.Handle -eq $dialog.Handle -and $_.Owner -eq $OwnerHandle -and $_.ClassName -ceq '#32770' -and $_.Title -ceq $title -and $_.Visible -and $_.Enabled})
+            if($current.Count -ne 1){throw 'Consent modal changed'}
+            $root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]$dialog.Handle)
+            $rc=$root.Current
+            if($rc.ProcessId -ne $productPid -or $rc.NativeWindowHandle -ne $dialog.Handle -or $rc.ClassName -cne '#32770' -or $rc.Name -cne $title -or !$rc.IsEnabled -or $rc.IsOffscreen){throw 'UIA modal identity mismatch'}
+            $windowPattern=$null
+            if(!$root.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern,[ref]$windowPattern) -or !$windowPattern.Current.IsModal){throw 'UIA modal state absent'}
+            $native=@([ZvxNativeConsent]::Children($dialog.Handle,$productPid)|Where-Object {$_.Parent -eq $dialog.Handle -and $_.ClassName -ceq 'Button'})
+            if($native.Count -ne 2){throw 'Expected exactly two native buttons'}
+            $walker=[System.Windows.Automation.TreeWalker]::RawViewWalker
+            $nodes=@();$node=$walker.GetFirstChild($root)
+            while($node){$nodes+=,$node;$node=$walker.GetNextSibling($node)}
+            $buttons=@{}
+            foreach($choice in @('no','yes')){
+                $id=if($choice -eq 'no'){7}else{6}
+                $names=if($choice -eq 'no'){@('No','Não')}else{@('Yes','Sim')}
+                $n=@($native|Where-Object {$_.Id -eq $id -and $_.Visible -and $_.Enabled -and $_.Readable -and ($_.Title.Replace('&','') -cin $names)})
+                if($n.Count -ne 1){throw "Native consent button mismatch: $choice"}
+                $matches=@($nodes|Where-Object {
+                    $c=$_.Current
+                    $c.ProcessId -eq $productPid -and $c.NativeWindowHandle -eq $n[0].Handle -and $c.AutomationId -ceq [string]$id -and $c.ClassName -ceq 'Button' -and $c.Name.Replace('&','') -cin $names -and $c.IsEnabled -and !$c.IsOffscreen -and
+                    ($c.ControlType -eq [System.Windows.Automation.ControlType]::Pane -or $c.ControlType -eq [System.Windows.Automation.ControlType]::Button)
+                })
+                if($matches.Count -ne 1){throw "UIA consent button mismatch: $choice"}
+                $buttons[$choice]=@{native=$n[0];uia=$matches[0]}
+            }
+            return $buttons
+        }
+        $buttons=Read-ConsentButtons
+        if([ZvxNativeConsent]::Foreground() -ne $dialog.Handle -or [ZvxNativeConsent]::Active($dialog.Thread) -ne $dialog.Handle){throw 'Consent window is not foreground/active'}
+        $focus=[ZvxNativeConsent]::Focus($dialog.Thread)
+        if($focus -ne $buttons['no'].native.Handle -or !$buttons['no'].uia.Current.HasKeyboardFocus){throw 'Expected real default No keyboard focus'}
+        Write-Host "PA25_CONSENT_FOCUS_BEFORE pid=$productPid modal=$($dialog.Handle) focus=$focus default=no"
+        if($Answer -eq 'yes'){
+            [ZvxNativeConsent]::Press($dialog.Handle,$focus,$dialog.Thread,9)
+            $null=Wait-AS01 {
+                if([ZvxNativeConsent]::Foreground() -ne $dialog.Handle){throw 'Foreground changed after Tab'}
+                if([ZvxNativeConsent]::Focus($dialog.Thread) -eq $buttons['yes'].native.Handle){$true}
+            } 3 'keyboard Tab focus on Yes'
+        }
+        $buttons=Read-ConsentButtons
+        $selected=$buttons[$Answer]
+        $focus=[ZvxNativeConsent]::Focus($dialog.Thread)
+        if($focus -ne $selected.native.Handle -or !$selected.uia.Current.HasKeyboardFocus){throw 'Selected decision does not have real keyboard focus'}
+        Write-Host "PA25_CONSENT_BEFORE_SPACE pid=$productPid modal=$($dialog.Handle) focus=$focus choice=$Answer"
+        [ZvxNativeConsent]::Press($dialog.Handle,$focus,$dialog.Thread,32)
+        $null=Wait-AS01 {
+            $windows=@([ZvxNativeConsent]::Snapshot($productPid))
+            if(@($windows|Where-Object {$_.ClassName -ceq '#32770' -and $_.Title -ceq $title}).Count -eq 0){
+                $owner=@($windows|Where-Object {$_.Handle -eq $OwnerHandle -and $_.Title -ceq 'ZEUVORYX | 3.0.27 LAB' -and $_.Enabled -and $_.Visible})
+                if($owner.Count -eq 1 -and [ZvxNativeConsent]::Foreground() -eq $OwnerHandle -and [ZvxNativeConsent]::FocusInside($OwnerHandle,$owner[0].Thread)){$true}
+            }
+        } 10 'consent dismissed and owner active/focused after keyboard'
+        Write-Host "PA25_CONSENT_KEYBOARD_RETURN pid=$productPid owner=$OwnerHandle foreground=$([ZvxNativeConsent]::Foreground()) focus=$([ZvxNativeConsent]::Focus($dialog.Thread)) choice=$Answer"
+    } catch {
+        Write-AS01NativeConsentDump $productPid
+        throw
+    }
+}

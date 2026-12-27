@@ -140,6 +140,14 @@ try {
     $proof.owned_runtime_remaining = @(Get-Process -Name llama-server -ErrorAction SilentlyContinue).Count
     if ($proof.owned_runtime_remaining -ne 0) { throw 'Runtime process remains after standard-user test' }
     Save-Proof
+    if ($null -ne $manifest.pa1) {
+        $proof.pa1_clamav_processes = @(Get-Process -Name clamscan,freshclam,sigtool,clamd -ErrorAction SilentlyContinue).Count
+        if ($proof.pa1_clamav_processes -ne 0) { throw 'P-A.1 complement unexpectedly active' }
+        & (Join-Path $PSScriptRoot 'prove_pa1_acl.ps1') -Work $workPath
+        $proof.pa1_acl = Get-Content -LiteralPath (Join-Path $workPath 'pa1-acl-evidence.json') -Raw | ConvertFrom-Json
+        if ($proof.pa1_acl.status -cne 'PASS_PA1_ACL_ISOLATION') { throw 'P-A.1 ACL proof did not pass' }
+        Save-Proof
+    }
     # Uninstall only the installer-created product directory; no recursive forced deletion.
     $uninstallers = @(Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' -File)
     if ($uninstallers.Count -ne 1) { throw 'Expected one installer-owned uninstaller' }
@@ -147,6 +155,10 @@ try {
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     while ((Test-Path -LiteralPath $root) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
     if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $shortcut) -or (Test-Path -LiteralPath $reg)) { throw 'Product files, shortcut, or registration survive uninstall' }
+    if ($null -ne $manifest.pa1) {
+        $proof.pa1_clamav_processes_after_uninstall = @(Get-Process -Name clamscan,freshclam,sigtool,clamd -ErrorAction SilentlyContinue).Count
+        if ($proof.pa1_clamav_processes_after_uninstall -ne 0) { throw 'P-A.1 complement process after uninstall' }
+    }
     $proof.uninstall = $true
     Save-Proof
     Invoke-StandardProof 'standard-user-after-uninstall' $true 60000 @('AS00_ABSENT_RUNTIME_PASS','--- PASS: TestZeusInstalledRuntimeAbsentAS00LAB')

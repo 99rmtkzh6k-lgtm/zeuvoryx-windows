@@ -107,16 +107,19 @@ try {
             if (!$observed.Contains($marker)) { throw "Missing proof marker: $marker" }
         }
     }
+    $hybridSTT = $STTFixtures -and (Test-Path -LiteralPath (Join-Path $STTFixtures 'hybrid-mode.txt') -PathType Leaf)
     $standardTimeout = if ($STTFixtures) { 660000 } else { 360000 }
     Invoke-StandardProof 'standard-user' $false $standardTimeout @('AS00_PRODUCT_CLI_PASS','AS00_PRODUCT_SCAN_PASS','AS00_PRODUCT_WRITE_DENIED','AS00_MAIN_WINDOW_PASS','AS01A_INSTALLED_TEXT_PASS','AS00_CLASSICS_WINDOW_PASS','AS00_WRITE_DENIED','AS00_COMPLETE_WRITE_DENIED','AS00_DIRECTORY_WRITE_DENIED','--- PASS: TestZeusRealRuntimeBridgeLAB','--- PASS: TestZeusRealCompleteRuntimeBridgeLAB','--- PASS: TestZeusCompleteProvisioningLAB','port_rebind=PASS','job_member_shutdown','AS00_CANCEL_REAL_CHILD','AS00_CANCEL_NATIVE_PASS','--- PASS: TestZeusInstalledRuntimeCancelAS00LAB','--- PASS: TestZeusInstalledCompleteRuntimeCancelAS00LAB')
     $installedUI = Get-Content -LiteralPath (Join-Path $workPath 'standard-user.stdout.log') -Raw
     if ($STTFixtures) {
-        foreach ($marker in @('AS01B_STT_WRITE_DENIED','AS01B_INSTALLED_STT_PT_EN_ES_POSITIVE_PASS','--- PASS: TestZeusInstalledSTTAS01BLAB')) {
+        $sttMarkers = if ($hybridSTT) { @('AS01B_STT_WRITE_DENIED','HYBRID_STANDARD_29_LEASED_PT_EN_ES_POSITIVE_NEGATIVE_CANCEL_PASS','HYBRID_INSTALLED_IDENTITY_AND_STANDARD_PASS','--- PASS: TestZeusProductHybridInstalledLAB') } else { @('AS01B_STT_WRITE_DENIED','AS01B_INSTALLED_STT_PT_EN_ES_POSITIVE_PASS','--- PASS: TestZeusInstalledSTTAS01BLAB') }
+        foreach ($marker in $sttMarkers) {
             if (!$installedUI.Contains($marker)) { throw "Missing STT standard-user marker: $marker" }
         }
         if (@(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count -ne 0) { throw 'STT worker remains' }
         $proof.stt_installed_standard_user = $true
-        $proof.stt_synthetic_speech_pt_en_es = $true
+        if ($hybridSTT) { $proof.stt_hybrid_natural_pt_en_synthetic_es = $true }
+        else { $proof.stt_synthetic_speech_pt_en_es = $true }
         $proof.physical_microphone_verified = $false
         $proof.release_authorized = $false
     }
@@ -149,7 +152,8 @@ try {
     Invoke-StandardProof 'standard-user-after-uninstall' $true 60000 @('AS00_ABSENT_RUNTIME_PASS','--- PASS: TestZeusInstalledRuntimeAbsentAS00LAB')
     if ($STTFixtures) {
         $after = Get-Content -LiteralPath (Join-Path $workPath 'standard-user-after-uninstall.stdout.log') -Raw
-        if (!$after.Contains('AS01B_ABSENT_STT_FALLBACK_PASS') -or !$after.Contains('--- PASS: TestZeusInstalledSTTAbsentAS01BLAB')) { throw 'STT uninstall fallback marker missing' }
+        $fallbackMarkers = if ($hybridSTT) { @('HYBRID_ABSENT_FALLBACK_PASS','--- PASS: TestZeusProductHybridAbsentLAB') } else { @('AS01B_ABSENT_STT_FALLBACK_PASS','--- PASS: TestZeusInstalledSTTAbsentAS01BLAB') }
+        foreach ($marker in $fallbackMarkers) { if (!$after.Contains($marker)) { throw "STT uninstall fallback marker missing: $marker" } }
         $proof.stt_absent_fallback = $true
         $proof.stt_orphans_after_uninstall = @(Get-Process -Name ZeusSTT -ErrorAction SilentlyContinue).Count
         if ($proof.stt_orphans_after_uninstall -ne 0) { throw 'STT orphan after uninstall' }

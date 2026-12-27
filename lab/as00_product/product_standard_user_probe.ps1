@@ -243,7 +243,11 @@ $model = Join-Path $runtime 'model.gguf'
 $completeModel = Join-Path $runtime 'model-complete.gguf'
 $sttFixtures = Join-Path $PSScriptRoot 'stt-fixtures'
 $proveSTT = Test-Path -LiteralPath $sttFixtures -PathType Container
-if ($proveSTT) { $env:ZEUS_AS01B_FIXTURES = $sttFixtures }
+$hybridSTT = $proveSTT -and (Test-Path -LiteralPath (Join-Path $sttFixtures 'hybrid-mode.txt') -PathType Leaf)
+if ($proveSTT) {
+    $env:ZEUS_AS01B_FIXTURES = $sttFixtures
+    if ($hybridSTT) { $env:ZEUS_HYBRID_FIXTURES = $sttFixtures }
+}
 if ($MissingRuntime) {
     if (Test-Path -LiteralPath $runtime) { throw 'Expected runtime to be uninstalled' }
     $env:ZEUS_AS00_MISSING_RUNTIME = '1'
@@ -251,7 +255,8 @@ if ($MissingRuntime) {
     & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledRuntimeAbsentAS00LAB$' '-test.timeout=35s'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($proveSTT) {
-        & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledSTTAbsentAS01BLAB$' '-test.timeout=25s'
+        $test = if ($hybridSTT) { '^TestZeusProductHybridAbsentLAB$' } else { '^TestZeusInstalledSTTAbsentAS01BLAB$' }
+        & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' "-test.run=$test" '-test.timeout=25s'
         exit $LASTEXITCODE
     }
     exit 0
@@ -311,7 +316,8 @@ if ($proveSTT) {
         throw 'Standard user can write installed STT worker'
     } catch [UnauthorizedAccessException] { Write-Host 'AS01B_STT_WRITE_DENIED' }
     Set-Location -LiteralPath $PSScriptRoot
-    & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' '-test.run=^TestZeusInstalledSTTAS01BLAB$' '-test.timeout=260s'
+    $test = if ($hybridSTT) { '^TestZeusProductHybridInstalledLAB$' } else { '^TestZeusInstalledSTTAS01BLAB$' }
+    & (Join-Path $PSScriptRoot 'bridge.test.exe') '-test.v' "-test.run=$test" '-test.timeout=260s'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 $env:ZEUS_REAL_RUNTIME_DIR = $runtime

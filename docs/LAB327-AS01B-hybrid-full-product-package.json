@@ -1,0 +1,15 @@
+{
+  "scope": "internal candidate only; preserve MAIN and original 3.0.26 executable",
+  "approved_hybrid_run": 52029762838,
+  "approved_hybrid_job": 160873117918,
+  "approved_hybrid_receipt": 17943243062,
+  "approved_hybrid_receipt_sha256": "1464aa0f063d3ddcf10467f6d0b555df49b26f5a615115d2e9fba7fa69035aba",
+  "approved_hybrid_runtime": 17943059942,
+  "approved_hybrid_worker_sha256": "93962a68a4cae7470786f51040a66affec417f255e548c2101a5b844e7268a61",
+  "approved_evidence": {"lease_files": 29, "natural_pt_en_exact": 4, "synthetic_es_exact": 1, "real_webview": true, "standard_non_admin": true, "worker_cancel": true, "physical_microphone": false},
+  "mega_package": ["reuse exact proved hybrid runtime without recompilation", "reuse original approved Classics host and 51 room files; preserve 12 gallery images and 100 catalog entries", "compile actual hybrid desktop with exact embedded pins; restore 7 original icon resource frames and FileVersion", "cumulative scanner/native/assistant regression", "compose full dual Qwen offline package", "produce internal Inno installer; test cancellation, refusal of previous installation, exact hashes, shortcuts, standard-user scanner and UI, dual inference, hybrid STT, uninstall and missing-runtime fallback"],
+  "local_preflight": "34 composition and tamper fixtures passed; Windows execution required",
+  "next": "AS01C experience and patrimony, then remaining E2/E3 and final cumulative physical/Defender/signature gates; do not publish before acceptance",
+  "release_authorized": false,
+  "license_review_complete": false
+}

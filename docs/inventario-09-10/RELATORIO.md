@@ -57,6 +57,30 @@ O identificador 7693eef6 é de commit. O ZIP 3.0.26 tem SHA-256 a2523c846814810c
 - identidades.zip contém os recibos da composição, o catálogo, o cruzamento por hash, as assinaturas e os dados internos. Em pe.jsonl, cada linha iniciada por "v" define índice e valor [bytes, SHA-256, ocorrências]. A última linha contém a lista paths. As linhas numéricas são [artefato, índice do caminho, índice do valor], com índices a partir de zero. Em small, cada linha associa artefato aos arquivos internos.
 - A transmissão inicial de objetos.zip sofreu corte no transporte. O blob incompleto foi descartado da árvore. O SHA-256 do ZIP local permaneceu idêntico e o Git confirmou o identificador integral após transferência em partes.
 
-## Pendência de coleta
+## Fechamento do mapa • complementos conferidos
 
-Consultar apenas as execuções 52174235615 e 52176663510 para complementar posições e membros internos. Não repetir a varredura geral. Manter as travas e todas as correções isoladas.
+A execução 52176663510 concluiu as quatro partes com sucesso. Os ZIPs de metadados 18001898967, 18002364333, 18002033073 e 18003025929 conferiram com os SHA-256 do GitHub antes e depois da leitura. Nos 254 pacotes há 65.896 entradas, das quais 52.376 foram classificadas como PE. Todos os 969 hashes PE distintos têm classificação nativa no índice recuperado. Nenhum PE adicional, excesso de tamanho ou limite de aninhamento sinalizado. Os 52.385 caminhos em comum com o índice de 18002636241 coincidem por SHA-256. Os 721 pacotes menores acrescentam 2.100 registros internos. Nenhum arquivo identificado por extensão WAV, MP3, OGG, OPUS, M4A ou FLAC nesses conjuntos. A trilha aprovada continua sem identificação inequívoca.
+
+### Vídeo • dependência ausente na composição
+
+O último pacote com o auxiliar por ID entre 72 ocorrências foi 17505201827, commit 3ebe04db, versão 3.0.25. O fluxo `.github/workflows/zeuvoryx-candidate-326.yml` criado em 3ac5b76e manteve a chamada ao caminho relativo `media-verifier/c2patool.exe`, sem etapa explícita para incluí-lo em dist. Primeiro pacote 3.0.26 observado sem o auxiliar em 17552159669, commit f8addbb1. A composição de 100012d8 no recibo 17987886447 também não lista o auxiliar. A perda ocorreu no empacotamento. A tela permaneceu.
+
+A execução Windows 52176863191, job 161344842081, em lab-327-video-09-10-100012d, commit c4cba891, recuperou o auxiliar apenas em diretório temporário. c2patool 0.29.0, 29.233.152 bytes, SHA-256 `53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1` preservado, Authenticode NotSigned. TestLabVideoNegative passou em 0,01 s. A execução anterior 52176824060 falhou no YAML da sonda. Inclusão permanente e validação positiva de vídeo assinado permanecem sem prova.
+
+### Posições de referência
+
+Primeira posição em bytes a partir de zero, UTF-8, nos EXEs da tabela de identidade. As ocorrências identificam texto no binário, sem garantir execução.
+
+| Marcador | 17589037832 | 17944158520 |
+|---|---:|---:|
+| AssignProcessToJobObject | 4435592 | 7655678 |
+| CreateJobObjectW | 4412944 | 7626516 |
+| CurrentWorkers | 6045188 | 9357342 |
+| GlobalMemoryStatusEx | 4421846 | 7640946 |
+| ProcessFailed | 3688193 | 6651675 |
+| WinVerifyTrust | 4407091 | 7620804 |
+| exportReport | 4401969 | 7614241 |
+
+No EXE 17589037832, validateReportJSON315 aparece em 6218815 e AwaitResultContext em 6221705. No 17944158520, ZEUVORYX-3.0.27-LAB.exe aparece em UTF-16LE em 19772660.
+
+A coleta 52174235615 tem filtros de tamanho e orçamento de leitura mais restritos. Não foi usada como prova de cobertura. Para retomar, preservar os anexos e não repetir jobs. Permanecem pendentes a assinatura do candidato sem bytes disponíveis, os demais casos sem correspondência, a identificação da trilha e a integração do auxiliar de vídeo. Nenhuma promoção autorizada.

@@ -1,0 +1,81 @@
+name: LAB restore pinned historical C2PA in temporary test folder
+on:
+  push:
+    branches: [lab-327-video-09-10-100012d]
+    paths: [.github/workflows/lab327-video-only.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - run: go test -v -count=1 reportfile315.go reportfile315_test.go
+      - run: go test -v -count=1 ./scopeprogress
+      - shell: pwsh
+        run: |
+          foreach($p in 'parallel314_windows.go','lab/parallel314_windows.go.txt'){
+            if((Select-String -Path $p -Pattern 'scopeprogress.AwaitResultContext\(ctx,' -SimpleMatch:$false).Count -ne 3){throw 'missing cancellation'}
+          }
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Verify historical ZIP and stage only the pinned video helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import zipfile,os,subprocess,hashlib,pathlib
+          a=pathlib.Path(os.environ['RUNNER_TEMP'])/'lab-video.zip'
+          with a.open('wb') as f:
+              subprocess.run(['gh','api','repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts/17505201827/zip'],check=True,stdout=f)
+          def digest():
+              with a.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          assert digest()=='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36'
+          with zipfile.ZipFile(a) as z:
+              b=z.read('media-verifier/c2patool.exe')
+              print([i for i in z.namelist() if i.startswith('media-verifier/')])
+          assert digest()=='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36'
+          h='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          assert hashlib.sha256(b).hexdigest()==h
+          p=a.parent/'lab-video'/'media-verifier'/'c2patool.exe'
+          p.parent.mkdir(parents=True)
+          p.write_bytes(b)
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==h
+      - name: Run isolated native video test with no user data
+        shell: pwsh
+        run: |
+          $root="$env:RUNNER_TEMP/lab-video"
+          $tool="$root/media-verifier/c2patool.exe"
+          $before=(Get-FileHash $tool).Hash
+          if ($before -ne '53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'){throw 'Unexpected helper'}
+          (Get-AuthenticodeSignature $tool).Status
+          go test -c -tags labvideo -o "$root/video.test.exe" .
+          if($LASTEXITCODE){throw 'test compile'}
+          & $tool --version
+          if($LASTEXITCODE){throw 'helper version'}
+          & "$root/video.test.exe" -test.v -test.run '^TestLabVideoNegative$'
+          if($LASTEXITCODE){throw 'video regression'}
+          if((Get-FileHash $tool).Hash -ne $before){throw 'hash changed'}

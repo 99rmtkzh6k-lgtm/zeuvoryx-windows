@@ -76,6 +76,11 @@ jobs:
           if($LASTEXITCODE){throw 'test compile'}
           & $tool --version
           if($LASTEXITCODE){throw 'helper version'}
-          & "$root/video.test.exe" -test.v -test.run '^TestLabVideoNegative$'
+          $proof = & "$root/video.test.exe" '-test.v' '-test.run=^TestLabVideoNegative
+          if($LASTEXITCODE){throw 'video regression'}
+          if((Get-FileHash $tool).Hash -ne $before){throw 'hash changed'}
+ | Out-String
+          $proof
+          if ($proof -notmatch '--- PASS: TestLabVideoNegative'){throw 'missing video proof'}
           if($LASTEXITCODE){throw 'video regression'}
           if((Get-FileHash $tool).Hash -ne $before){throw 'hash changed'}

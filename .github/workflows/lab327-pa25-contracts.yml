@@ -1,0 +1,32 @@
+name: LAB327 PA25 contracts preflight (no installer)
+on:
+  push:
+    branches: [lab-327-execucao-pa-pd]
+    paths:
+      - 'lab/pa25/compose.py'
+      - 'lab/pa25/pa25-guard.ps1'
+      - 'lab/pa25/test_contract*'
+      - '.github/workflows/lab327-pa25-contracts.yml'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent pin negative
+        shell: pwsh
+        run: |
+          python -B -m unittest lab.pa25.test_contract -v
+          if ($LASTEXITCODE -ne 0) { throw 'Pin preflight failed' }
+      - name: Real guarded ownership fixture, negatives and positive
+        shell: pwsh
+        run: |
+          & lab/pa25/test_contract.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Ownership guard preflight failed' }

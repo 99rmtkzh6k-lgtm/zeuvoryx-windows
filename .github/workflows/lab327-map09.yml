@@ -1,0 +1,86 @@
+name: Isolated history and PE inventory
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map09.yml]
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read immutable Git objects and identify markers
+        shell: python {0}
+        run: |
+          import os, subprocess as s, hashlib, json, re, pathlib, zipfile, io
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])
+          out=root/'map09'
+          out.mkdir()
+          pe=root/'pe09'
+          pe.mkdir()
+          def git(*a):return s.check_output(['git',*a])
+          assert git('rev-parse','origin/lab-327-execucao-pa-pd').strip()==b'100012d892c7bb5a937b058de200cb7922cfeef6'
+          (out/'refs').write_bytes(git('show-ref'))
+          (out/'history').write_bytes(git('log','--all','--topo-order','--reverse','--format=@%H %P|%as %s','--raw','--no-abbrev','--no-renames','--diff-merges=first-parent','--root'))
+          (out/'head').write_bytes(git('ls-tree','-r','origin/lab-327-execucao-pa-pd'))
+          items=[x.split() for x in git('cat-file','--batch-all-objects','--batch-check').splitlines() if b' blob ' in x]
+          print(len(items),sum(int(x[2]) for x in items),flush=True)
+          markers="""QuickControlled CancelActual QuarantineRoundTrip CurrentWorkers exportEngineReceipts327 exportReport OpenLocalMemory GlobalMemoryStatusEx StartLoopback ZeusSTT.exe llama-server.exe clamscan.exe freshclam.exe MpCmdRun.exe Start-MpScan Get-MpComputerStatus ClassicsRoom.exe guide-robot.webp room-frontal.webp brand-shield.jpg cover-small.jpg panel-small.jpg catalog-data.js gallery/index.html companion.js speechSynthesis robotIdle robotListening ProcessFailed BrowserProcessExited RenderProcessExited WebView2Loader.dll WinVerifyTrust CreateJobObjectW AssignProcessToJobObject Vosk vosk_model_new waveInOpen Q4_K_M ZeusRuntime ZEUVORYX-3.0.27-LAB.exe ZEUVORYX-3.0.26-LAB.exe OlympusGuard GameWindow games314 arcade2048 olympus-game-center""".split()+[f'{i:03}-{x}.jpg' for i,x in enumerate('zeus atena poseidon afrodite hera apolo artemis ares hermes hefesto demeter dionisio'.split(),2)]
+          (out/'markers').write_text(json.dumps(markers))
+          enc=['utf8','utf-16le','utf-16be']
+          patterns={m.encode(e):(m,e) for m in markers for e in enc}
+          search=re.compile(b'|'.join(map(re.escape,patterns)))
+          log=open(out/'objects','w',encoding='utf8')
+          def check(key,b):
+              h=hashlib.sha256(b).hexdigest()
+              hits=[(*patterns[m[0]],m.start()) for m in search.finditer(b)]
+              names=[]
+              if b'\0' not in b[:8192] and len(b)<5000000:
+                  names=sorted(set(x.decode() for x in re.findall(rb'(?m)^\s*(?:func (?:\([^)]*\) )?|(?:async )?function |class |type |(?:public|private) (?:static )?\w+ )([a-zA-Z_]\w*)',b)))
+              if b.startswith(b'MZ'): (pe/(h+'.exe')).write_bytes(b)
+              if b.startswith(b'PK\x03\x04') and '/' not in key:
+                  with zipfile.ZipFile(io.BytesIO(b)) as z:
+                      for i in z.infolist():
+                          if i.file_size and i.file_size<300000000:check(key+'/'+i.filename,z.read(i))
+              assert h==hashlib.sha256(b).hexdigest(),key
+              print(json.dumps([key,len(b),h,hits,names]),file=log)
+              return h
+          for phase in range(2):
+              p=s.Popen(['git','cat-file','--batch'],stdin=s.PIPE,stdout=s.PIPE)
+              for oid,_,size in items:
+                  p.stdin.write(oid+b'\n');p.stdin.flush()
+                  assert p.stdout.readline().split()==[oid,b'blob',size]
+                  b=p.stdout.read(int(size))
+                  assert len(b)==int(size) and p.stdout.read(1)==b'\n'
+                  if not phase:
+                      assert hashlib.sha1(b'blob '+size+b'\0'+b).hexdigest().encode()==oid
+                      if 'hashes' not in globals():hashes={}
+                      hashes[oid]=check(oid.decode(),b)
+                  else: assert hashes[oid]==hashlib.sha256(b).hexdigest(),oid
+              p.stdin.close()
+              assert p.wait()==0
+          log.close()
+          print('Verified',len(items),'PE',len(list(pe.iterdir())))
+      - name: Native Authenticode on isolated copies
+        shell: pwsh
+        run: |
+          $rows = @(Get-ChildItem "$env:RUNNER_TEMP/pe09" -File | ForEach-Object {
+            $h=(Get-FileHash -LiteralPath $_.FullName).Hash
+            if($h -ne $_.BaseName){throw 'hash before'}
+            $sig=Get-AuthenticodeSignature -LiteralPath $_.FullName
+            $v=$_.VersionInfo
+            if((Get-FileHash -LiteralPath $_.FullName).Hash -ne $h){throw 'hash after'}
+            [pscustomobject]@{sha=$h;status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject;version=$v.FileVersion;name=$v.OriginalFilename}
+          })
+          ConvertTo-Json -InputObject $rows | Set-Content "$env:RUNNER_TEMP/map09/auth.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-only
+          path: ${{ runner.temp }}/map09/
+          retention-days: 3

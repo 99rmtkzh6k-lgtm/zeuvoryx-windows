@@ -18,5 +18,24 @@ def main(work):
     icon=c.runtime.ROOT/"lab/as00_identity/ZEUVORYX-original-exe.ico"
     p.build(work,icon,exe_sha=files[c.APP]["sha256"])
     attach_guard(work,c.runtime.digest(receipt))
+    # Diagnosis only: capture the exact pre-existing guard invocation in the disposable fixture.
+    iss=work/"product.iss"
+    script=iss.read_text(encoding="utf-8")
+    old=r"var Code: Integer; Params, ScriptPath: String;"
+    new=r"var Code, I: Integer; Params, ScriptPath, ChildPath: String; Output: TExecOutput;"
+    if script.count(old)!=1: raise ValueError("diagnostic declaration differs")
+    script=script.replace(old,new,1)
+    old=r"  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);"
+    new=r"""  ChildPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Log('PA25_DIAG mode='+Mode+' exe='+ChildPath+' params='+Params);
+  Code := -1;
+  Result := ExecAndCaptureOutput(ChildPath, Params, '', SW_HIDE, ewWaitUntilTerminated, Code, Output);
+  Log('PA25_DIAG child code='+IntToStr(Code));
+  if Result then Log('PA25_DIAG launched=true') else Log('PA25_DIAG launched=false');
+  if Output.Error then Log('PA25_DIAG capture_error=true');
+  for I := 0 to GetArrayLength(Output.StdOut)-1 do Log('PA25_DIAG stdout: '+Output.StdOut[I]);
+  for I := 0 to GetArrayLength(Output.StdErr)-1 do Log('PA25_DIAG stderr: '+Output.StdErr[I]);"""
+    if script.count(old)!=1: raise ValueError("diagnostic invocation differs")
+    iss.write_text(script.replace(old,new,1),encoding="utf-8")
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("work",type=Path);main(a.parse_args().work)

@@ -1,14 +1,18 @@
 """Minimal installer contract fixture only; never a ZEUVORYX product binary."""
-import argparse,json
+import argparse,json,os
 from pathlib import Path
 from lab.as00_product import compose as c, package_product as p
 from lab.pa25.compose import attach_guard
 
-def main(work):
+def main(work, rollback=False):
     payload=work/"payload";payload.mkdir(parents=True,exist_ok=False)
     (payload/c.APP).write_bytes(b"LAB contract fixture; not an executable product")
     (payload/"ClassicsRoom").mkdir()
     (payload/"ClassicsRoom"/"fixture.txt").write_bytes(b"owned fixture")
+    if rollback:
+        # Only the disposable rollback fixture, so the external fault has a deterministic window.
+        with (payload/"rollback-padding.bin").open("xb") as f:
+            for _ in range(64): f.write(os.urandom(1024*1024))
     files=c.inventory(payload)
     meta=dict(result="PASS_COMPOSITION_ONLY",source_run=c.SOURCE_RUN,source_artifact=c.SOURCE_ARTIFACT,
         source_commit=c.SOURCE_COMMIT,identity_exe_sha256=files[c.APP]["sha256"],release_authorized=False,
@@ -38,4 +42,4 @@ def main(work):
     if script.count(old)!=1: raise ValueError("diagnostic invocation differs")
     iss.write_text(script.replace(old,new,1),encoding="utf-8")
 if __name__=="__main__":
-    a=argparse.ArgumentParser();a.add_argument("work",type=Path);main(a.parse_args().work)
+    a=argparse.ArgumentParser();a.add_argument("work",type=Path);a.add_argument("--rollback",action="store_true");args=a.parse_args();main(args.work,args.rollback)

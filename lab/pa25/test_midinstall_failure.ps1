@@ -19,7 +19,6 @@ $proof=[ordered]@{scope='actual intermediate installer I/O failure via external 
 $evidence=Join-Path $work 'midinstall-evidence.json'
 function Save-Proof {$proof|ConvertTo-Json -Depth 8|Set-Content -LiteralPath $evidence -Encoding utf8}
 Save-Proof
-Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -28,7 +27,7 @@ using System.Text;
 public static class ZvxCancelNative {
   public class Item {
     public long Handle; public long Parent; public int Pid; public int Session;
-    public string ClassName; public string Text; public bool Enabled; public bool Visible;
+    public string ClassName; public string Text; public bool Enabled; public bool Visible; public int ControlId;
   }
   private delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc f, IntPtr l);
@@ -42,13 +41,29 @@ public static class ZvxCancelNative {
   [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr h);
   [DllImport("user32.dll")] private static extern bool IsChild(IntPtr p, IntPtr h);
   [DllImport("kernel32.dll")] private static extern bool ProcessIdToSessionId(uint p, out uint s);
+  [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr h);
+  [StructLayout(LayoutKind.Sequential)] private struct RECT { public int left,top,right,bottom; }
+  [StructLayout(LayoutKind.Sequential)] private struct GUI { public uint Size,Flags; public IntPtr Active,Focus,Capture,MenuOwner,MoveSize,Caret; public RECT CaretRect; }
+  [DllImport("user32.dll",SetLastError=true)] private static extern bool GetGUIThreadInfo(uint thread,ref GUI info);
+  public static long Foreground() { return GetForegroundWindow().ToInt64(); }
+  public static bool IsActiveError(Item top,int[] pids) {
+    if(top.Parent!=0 || top.ClassName!="#32770" || top.Text!="Erro") return false;
+    var h=new IntPtr(top.Handle);
+    uint pid; uint tid=GetWindowThreadProcessId(h,out pid);
+    if(tid==0 || pid!=(uint)top.Pid || Array.IndexOf(pids,(int)pid)<0 || GetForegroundWindow()!=h) return false;
+    var current=Read(h,IntPtr.Zero);
+    if(!current.Visible || !current.Enabled || current.ClassName!="#32770" || current.Text!="Erro") return false;
+    var info=new GUI(); info.Size=(uint)Marshal.SizeOf(typeof(GUI));
+    return GetGUIThreadInfo(tid,ref info) && info.Active==h && GetForegroundWindow()==h;
+  }
   private static Item Read(IntPtr h, IntPtr parent) {
     uint pid, sid; GetWindowThreadProcessId(h,out pid); ProcessIdToSessionId(pid,out sid);
     var cls=new StringBuilder(256); GetClassName(h,cls,cls.Capacity);
     var txt=new StringBuilder(2048);
     if(parent==IntPtr.Zero) GetWindowText(h,txt,txt.Capacity);
     else { UIntPtr ignored; SendMessageTimeout(h,0x000D,(IntPtr)txt.Capacity,txt,2,150,out ignored); }
-    return new Item {Handle=h.ToInt64(),Parent=parent.ToInt64(),Pid=(int)pid,Session=(int)sid,ClassName=cls.ToString(),Text=txt.ToString(),Enabled=IsWindowEnabled(h),Visible=IsWindowVisible(h)};
+    return new Item {Handle=h.ToInt64(),Parent=parent.ToInt64(),Pid=(int)pid,Session=(int)sid,ClassName=cls.ToString(),Text=txt.ToString(),Enabled=IsWindowEnabled(h),Visible=IsWindowVisible(h),ControlId=GetDlgCtrlID(h)};
   }
   public static Item[] Snapshot(int[] pids) {
     var set=new HashSet<int>(pids); var list=new List<Item>();
@@ -65,14 +80,17 @@ public static class ZvxCancelNative {
     },IntPtr.Zero);
     return list.ToArray();
   }
-  public static bool Click(Item item, int[] pids) {
-    uint pid; var h=new IntPtr(item.Handle); var parent=new IntPtr(item.Parent);
+  public static bool IsExactCancel(Item item, Item top,int[] pids) {
+    uint pid; var h=new IntPtr(item.Handle); var parent=new IntPtr(top.Handle);
     GetWindowThreadProcessId(h,out pid);
-    if(item.Parent==0 || item.Pid!=(int)pid || Array.IndexOf(pids,(int)pid)<0 || !IsChild(parent,h)) return false;
+    if(item.Parent!=top.Handle || item.Pid!=top.Pid || pid!=(uint)top.Pid || !IsChild(parent,h) || !IsActiveError(top,pids)) return false;
     var current=Read(h,parent);
-    if(!current.Enabled || !current.Visible || current.Text!=item.Text ||
-       current.ClassName.IndexOf("button",StringComparison.OrdinalIgnoreCase)<0) return false;
-    return PostClick(h,0x00F5,IntPtr.Zero,IntPtr.Zero);
+    return current.Enabled && current.Visible && current.Text=="Cancelar instala\u00e7\u00e3o" &&
+           current.ClassName=="Button" && current.ControlId==item.ControlId;
+  }
+  public static bool Click(Item item, Item top, int[] pids) {
+    if(!IsExactCancel(item,top,pids) || !IsActiveError(top,pids)) return false;
+    return PostClick(new IntPtr(item.Handle),0x00F5,IntPtr.Zero,IntPtr.Zero);
   }
 }
 '@
@@ -122,44 +140,38 @@ try {
   $rows=@(Get-CimInstance Win32_Process)
   do{$n=$owned.Count;foreach($r in $rows){if($owned.Contains([int]$r.ParentProcessId)){[void]$owned.Add([int]$r.ProcessId)}}}while($owned.Count -ne $n)
   if($inserted -and !$clicked){
-   # The first run proved the real OS error but UIA could not acknowledge its dialog.
-   # Reuse the prior proven Win32 observer confined to this setup process tree.
    $ids=[int[]]@($owned)
    $nativeRows=@([ZvxCancelNative]::Snapshot($ids))
-   $proof.last_native_windows=@($nativeRows|Where-Object {$_.Visible}|Select-Object Handle,Parent,Pid,ClassName,Text,Enabled)
-   foreach($top in @($nativeRows|Where-Object {$_.Parent -eq 0 -and $_.Visible})){
-    $children=@($nativeRows|Where-Object {$_.Parent -eq $top.Handle -and $_.Visible})
-    $context=($top.Text+' '+(($children|Where-Object {$_.ClassName -notmatch 'button'}|ForEach-Object {$_.Text}) -join ' '))
-    if($context -notmatch '(?i)product-composition\.json'){continue}
-    $targets=@($children|Where-Object {$_.Enabled -and $_.ClassName -match 'button' -and $_.Text.Replace('&','').Trim() -in @('Abort','Abortar','Anular','Cancelar')})
-    if($targets.Count -ne 1){continue}
-    if(!(Test-Path -LiteralPath $collision -PathType Container) -or @(Get-ChildItem -LiteralPath $collision -Force).Count -ne 0){throw 'Injected directory changed'}
-    $proof.error_dialog=$context
-    $proof.error_button=$targets[0].Text
-    [IO.Directory]::Delete($collision,$false)
-    $proof.external_obstruction_removed=$true;Save-Proof
-    if(![ZvxCancelNative]::Click($targets[0],$ids)){throw 'Native abort invocation refused'}
-    $clicked=$true;break
+   $proof.last_native_windows=@($nativeRows|Where-Object {$_.Visible}|Select-Object Handle,Parent,Pid,ClassName,Text,Enabled,ControlId)
+   $proof.last_foreground=[ZvxCancelNative]::Foreground()
+   # DirectUIHWND did not expose the dialog body in native snapshot in run 52102468891.
+   # Require the exact actual setup error from its own log, not wizard progress text.
+   $errorBlock=$null
+   if(Test-Path -LiteralPath $log -PathType Leaf){
+    $stream=[IO.File]::Open($log,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite)
+    try{$reader=[IO.StreamReader]::new($stream);try{$logText=$reader.ReadToEnd()}finally{$reader.Dispose()}}finally{$stream.Dispose()}
+    $at=$logText.LastIndexOf('Message box (Abort/Retry/Ignore):',[StringComparison]::Ordinal)
+    if($at -ge 0){
+     $candidate=$logText.Substring($at)
+     if($candidate.Contains($collision) -and $candidate -match '(?is)MoveFile[^\r\n]*183' -and $candidate -match '(?i)Cannot create a file when that file already exists'){$errorBlock=$candidate}
+    }
    }
-   if($clicked){continue}
-   $windows=[System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children,[System.Windows.Automation.Condition]::TrueCondition)
-   foreach($w in $windows){
-    try {
-     if(!$owned.Contains($w.Current.ProcessId)){continue}
-     $nodes=$w.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
-     $names=@($nodes|ForEach-Object {$_.Current.Name})
-     if(($names -join ' ') -notmatch '(?i)product-composition\.json'){continue}
-     $b=@($nodes|Where-Object {$_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $_.Current.IsEnabled -and $_.Current.Name.Replace('&','').Trim() -in @('Abort','Abortar','Anular','Cancelar')})
-     if($b.Count -ne 1){continue}
-     $pattern=$null
-     if(!$b[0].TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){continue}
-     $proof.error_dialog=$names
+   if($errorBlock){
+    $proof.error_log=$errorBlock
+    foreach($top in @($nativeRows|Where-Object {$_.Parent -eq 0 -and $_.ClassName -ceq '#32770' -and $_.Text -ceq 'Erro' -and $_.Visible -and $_.Enabled})){
+     if(![ZvxCancelNative]::IsActiveError($top,$ids)){continue}
+     $exactLabel='Cancelar instala'+[char]0x00e7+[char]0x00e3+'o'
+     $targets=@($nativeRows|Where-Object {$_.Parent -eq $top.Handle -and $_.Pid -eq $top.Pid -and $_.Visible -and $_.Enabled -and $_.ClassName -ceq 'Button' -and $_.Text -ceq $exactLabel})
+     if($targets.Count -ne 1 -or ![ZvxCancelNative]::IsExactCancel($targets[0],$top,$ids)){continue}
      if(!(Test-Path -LiteralPath $collision -PathType Container) -or @(Get-ChildItem -LiteralPath $collision -Force).Count -ne 0){throw 'Injected directory changed'}
-     # Remove ONLY the external obstruction before acknowledging the actual error.
+     $proof.error_dialog=$top|Select-Object Handle,Pid,ClassName,Text
+     $proof.error_button=$targets[0]|Select-Object Handle,Parent,Pid,ClassName,Text,ControlId
+     $proof.foreground_and_active_verified=$true
      [IO.Directory]::Delete($collision,$false)
      $proof.external_obstruction_removed=$true;Save-Proof
-     $pattern.Invoke();$clicked=$true;break
-    }catch [System.Windows.Automation.ElementNotAvailableException]{}
+     if(![ZvxCancelNative]::Click($targets[0],$top,$ids)){throw 'Exact foreground modal invocation refused'}
+     $clicked=$true; $proof.exact_modal_click_posted=$true;Save-Proof;break
+    }
    }
   }
   $p.Refresh()
@@ -167,6 +179,8 @@ try {
   Start-Sleep -Milliseconds 100
  }
  if(!$p.HasExited){throw 'Setup remained active after intermediate error'}
+ $remaining=@(Get-CimInstance Win32_Process|Where-Object {$owned.Contains([int]$_.ProcessId)})
+ $proof.remaining_setup_processes=@($remaining|Select-Object Name,ProcessId,ParentProcessId)
  $proof.exit_code=$p.ExitCode
  $proof.error_acknowledged=$clicked
  $proof.residual_root=Test-Path -LiteralPath $root
@@ -174,7 +188,7 @@ try {
  $proof.residual_registration=Test-Path -LiteralPath $reg
  $proof.residual_shortcut=Test-Path -LiteralPath $shortcut
  if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 75|Write-Host}
- if(!$inserted -or !$clicked -or $p.ExitCode -notin @(4,5) -or $proof.residual_root -or $proof.residual_marker -or $proof.residual_registration -or $proof.residual_shortcut){throw 'Actual mid-install fault or rollback not established'}
+ if(!$inserted -or !$clicked -or $remaining.Count -ne 0 -or $p.ExitCode -notin @(4,5) -or $proof.residual_root -or $proof.residual_marker -or $proof.residual_registration -or $proof.residual_shortcut){throw 'Actual mid-install fault or rollback not established'}
  if((Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant() -cne $proof.installer_sha256){throw 'Installer bytes changed'}
  $proof.status='PASS_REAL_MIDINSTALL_FAILURE_ROLLBACK';Save-Proof
  Write-Host 'PA25_REAL_MIDINSTALL_FAILURE_ROLLBACK_PASS'

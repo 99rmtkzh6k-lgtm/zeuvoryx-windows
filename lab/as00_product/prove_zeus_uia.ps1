@@ -416,7 +416,12 @@ function Get-AS01QNode($Node) {
         $name=if($c.IsPassword){'[PASSWORD_CONTROL]'}else{$c.Name}
         # The account and all file fixtures are ephemeral. Never emit ValuePattern, tokens, or audit keys.
         if($name -match '(?i)(token|authorization|password|secret|api[-_ ]?key)\s*[:=]'){$name='[REDACTED]'}
-        return [ordered]@{name=$name;automation_id=$c.AutomationId;class=$c.ClassName;control_type=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;hwnd=$c.NativeWindowHandle;runtime_id=@($Node.GetRuntimeId());enabled=$c.IsEnabled;offscreen=$c.IsOffscreen;focus=$c.HasKeyboardFocus;invoke_available=$inv}
+        $rectangle=$null
+        try{
+            $r=$Node.Current.BoundingRectangle
+            $rectangle=if($r.IsEmpty){'Empty'}else{[ordered]@{x=$r.X;y=$r.Y;width=$r.Width;height=$r.Height}}
+        }catch{$rectangle=[ordered]@{unavailable=$_.Exception.GetType().FullName}}
+        return [ordered]@{name=$name;automation_id=$c.AutomationId;class=$c.ClassName;control_type=$c.ControlType.ProgrammaticName;pid=$c.ProcessId;hwnd=$c.NativeWindowHandle;runtime_id=@($Node.GetRuntimeId());enabled=$c.IsEnabled;offscreen=$c.IsOffscreen;bounding_rectangle=$rectangle;focus=$c.HasKeyboardFocus;invoke_available=$inv}
     }catch{return [ordered]@{unavailable=$_.Exception.GetType().FullName}}
 }
 function Get-AS01QAcl([string]$Path,[bool]$Directory) {

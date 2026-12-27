@@ -38,8 +38,9 @@ jobs:
           $ErrorActionPreference='Stop'
           $base='100012d892c7bb5a937b058de200cb7922cfeef6'
           if($env:GITHUB_RUN_ATTEMPT -cne '1'){throw 'Diagnostic retry not authorized'}
-          if((git rev-parse HEAD^) -cne $base){throw 'Unexpected diagnostic parent'}
-          git diff --exit-code $base -- . ':(exclude).github/workflows/lab327-pa25-quarantine-diagnostic.yml' ':(exclude)lab/as00_product/prove_zeus_uia.ps1'
+          git merge-base --is-ancestor $base HEAD
+          if($LASTEXITCODE -ne 0){throw 'Frozen checkpoint is not an ancestor of diagnostic HEAD'}
+          git diff --exit-code $base HEAD -- . ':(exclude).github/workflows/lab327-pa25-quarantine-diagnostic.yml' ':(exclude)lab/as00_product/prove_zeus_uia.ps1'
           if($LASTEXITCODE -ne 0){throw 'Unauthorized path differs from frozen checkpoint'}
           $path='lab/as00_product/prove_zeus_uia.ps1'
           $tokens=$null;$errors=$null

@@ -4,6 +4,8 @@ on:
     branches: [lab-327-execucao-pa-pd]
     paths:
       - 'lab/pa25/installer_fixture.py'
+      - 'lab/pa25/pa25-guard.ps1'
+      - 'lab/pa25/compose.py'
       - 'lab/pa25/test_installer_fixture.ps1'
       - '.github/workflows/lab327-pa25-installer-fixture.yml'
 permissions:

@@ -29,7 +29,14 @@ function Assert-Ordinary([string]$Path,[bool]$Directory) {
  if (($i.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $i.PSIsContainer -ne $Directory) {throw 'Unexpected file type or reparse point'}
 }
 function Assert-FileAcl([string]$Path,[bool]$Root) {
- $acl=Get-Acl -LiteralPath $Path
+ # Read the same Windows owner/group/DACL via .NET Framework, independent of PSModulePath.
+ $sections=[Security.AccessControl.AccessControlSections]::Access -bor [Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group
+ $attributes=[IO.File]::GetAttributes($Path)
+ $acl=if(($attributes -band [IO.FileAttributes]::Directory) -ne 0){
+  [IO.Directory]::GetAccessControl($Path,$sections)
+ }else{
+  [IO.File]::GetAccessControl($Path,$sections)
+ }
  $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
  if ($owner -ne $admins) {throw 'Installation owner not Administrators'}
  if ($Root -and !$acl.AreAccessRulesProtected) {throw 'Installation root ACL not sealed'}

@@ -64,6 +64,11 @@ type webview struct {
 	m          sync.Mutex
 	bindings   map[string]interface{}
 	dispatchq  []func()
+	managed bool
+	rpcSuspended bool
+	managedClosed bool
+	onManagedClose func()
+	recoveryCleanup func() error
 }
 
 type WindowOptions struct {
@@ -154,6 +159,7 @@ type rpcMessage struct {
 func jsString(v interface{}) string { b, _ := json.Marshal(v); return string(b) }
 
 func (w *webview) msgcb(msg string) {
+	if w.rpcSuspended || w.managedClosed { return }
 	d := rpcMessage{}
 	if err := json.Unmarshal([]byte(msg), &d); err != nil {
 		log.Printf("invalid RPC message: %v", err)
@@ -255,6 +261,10 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 				w.browser.Focus()
 			}
 		case w32.WMClose:
+			if w.managed && !w.creating {
+				if w.onManagedClose != nil { w.onManagedClose() }; w.rpcSuspended=true; w.managedClosed=true
+				return 0
+			}
 			if w.creating {
 				w.creationCanceled = true
 				w.browser.CancelInitialization()
@@ -266,7 +276,7 @@ func wndproc(hwnd, msg, wp, lp uintptr) uintptr {
 				w.browser.CancelInitialization()
 				// Wake Embed's GetMessage without leaving WM_QUIT in a caller's STA queue.
 				_, _, _ = w32.User32PostThreadMessageW.Call(w.mainthread, w32.WMApp, 0, 0)
-			} else {
+			} else if !w.managed {
 				w.Terminate()
 			}
 		case w32.WMGetMinMaxInfo:

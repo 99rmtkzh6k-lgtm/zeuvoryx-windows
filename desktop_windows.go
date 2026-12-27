@@ -4,6 +4,7 @@ import (
  "github.com/zeuvoryx/zeuvoryx/audit"
  "github.com/zeuvoryx/zeuvoryx/labcheck"
 	"context"
+    "log"
     "sync"
     "sync/atomic"
 	"bytes"
@@ -72,37 +73,121 @@ func stopDesktopScan(s *State) {
     if done!=nil{<-done}
 }
 
-func runDesktop(s *State, _ bool) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	w, closedDuringCreation := webview.NewWithOptionsStatus(webview.WebViewOptions{Debug: false, AutoFocus: true, WindowOptions: webview.WindowOptions{Title: "ZEUVORYX | 3.0.27 LAB", Width: 920, Height: 650, Center: true}})
-	if w == nil {
-		if closedDuringCreation {
-			return
-		}
-		desktopError("Não foi possível inicializar a interface. Verifique a instalação do Microsoft WebView2 Runtime.")
-		return
-	}
-	defer w.Destroy()
-	defer func() {
-		s.mu.Lock()
-		if s.cancel != nil {
-			s.cancel()
-		}
-		s.mu.Unlock()
-	}()
-	w.SetSize(540, 400, webview.HintMin)
-    desktopUser.NewProc("ShowWindow").Call(uintptr(w.Window()), 3)
-    nativeCtx, stopNative := context.WithCancel(context.Background())
-    defer stopNative()
-    native := &defenderController{ctx:nativeCtx, run:runDefenderOperation}
-    var operationGate sync.Mutex
+// desktopSession holds security state across renderer generations. Test options
+// are native-only (not exposed as bindings, flags, or renderer commands).
+type desktopSessionOptions struct {
+    dataPath string
+    onReady func(webview.RecoveryView,uint64)
+    onEvent func(uint64,string,int32)
+    onSafe func()
+}
+type desktopSession struct {
+    generation desktopGeneration
+    events desktopProcessEvents
+    budget desktopRecoveryBudget
+    native *defenderController
+    monitorEnabled atomic.Bool
+    options *desktopSessionOptions
+    recoveryScanDone chan struct{}
+}
+func (d *desktopSession) record(id uint64,source string,kind int32){
+    log.Printf("desktop recovery generation=%d source=%s kind=%d",id,source,kind)
+    if d.options!=nil&&d.options.onEvent!=nil{d.options.onEvent(id,source,kind)}
+}
+func waitDesktopScanPreserved(s *State){
+    s.mu.Lock();done:=s.scanDone;s.mu.Unlock()
+    if done!=nil{<-done}
+}
+func runDesktop(s *State, _ bool) {runDesktopSession(s,nil)}
+func runDesktopSession(s *State, options *desktopSessionOptions){
+    runtime.LockOSThread()
+    defer runtime.UnlockOSThread()
+    ole:=syscall.NewLazyDLL("ole32.dll");hr,_,_:=ole.NewProc("CoInitializeEx").Call(0,2)
+    if int32(hr)<0{log.Printf("desktop STA initialization failed: 0x%08x",uint32(hr));waitDesktopScanPreserved(s);return};defer ole.NewProc("CoUninitialize").Call()
+    appCtx,stopApp:=context.WithCancel(context.Background());defer stopApp()
+    d:=&desktopSession{native:&defenderController{ctx:appCtx,run:runDefenderOperation},options:options}
+    for{
+        id,ok:=d.generation.begin();if !ok||!d.events.begin(id){waitDesktopScanPreserved(s);return}
+        outcome:=runDesktopInstance(s,d,id)
+        d.events.retire(id)
+        d.generation.observe(id,outcome)
+        reason,_:=d.generation.retire(id)
+        if reason==desktopExitRecoverable{
+            if d.recoveryScanDone==nil{continue};select{case <-d.recoveryScanDone:reason=desktopExitFatal;default:continue}
+        }
+        if reason==desktopExitVoluntary{stopDesktopScan(s);return}
+        // Fail closed: no new bindings/operations, no forced cancel of an
+        // existing scanner, no process enumeration or global termination.
+        d.record(id,"safe-mode",0)
+        if options!=nil&&options.onSafe!=nil{options.onSafe()}else{desktopError("Modo seguro: a interface não pôde ser recuperada. Nenhuma nova operação será iniciada. A varredura em curso e os relatórios serão preservados.")}
+        waitDesktopScanPreserved(s)
+        return
+    }
+}
+func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExitReason){
+    reason=desktopExitFatal
+    options:=webview.WebViewOptions{Debug:false,AutoFocus:true,WindowOptions:webview.WindowOptions{Title:"ZEUVORYX | 3.0.27 LAB",Width:920,Height:650,Center:true}}
+    if d.options!=nil{options.DataPath=d.options.dataPath}
+    w,closedDuringCreation:=webview.NewWithOptionsStatus(options)
+    if w==nil{if closedDuringCreation{return desktopExitVoluntary};return desktopExitFatal}
+    managed,ok:=w.(webview.RecoveryView);if !ok{w.Destroy();return desktopExitFatal}
     var closing atomic.Bool
+    var policy desktopFailurePolicy
+    var crashScanDone chan struct{}
+    var crashObserved bool
+    var browserConfirmed bool
+    var userClosed bool
+    var readyCalled bool
+    var lastHeartbeat time.Time
+    freeze:=func(){
+        if !crashObserved{
+            crashObserved=true
+            s.mu.Lock();if s.running{crashScanDone=s.scanDone};s.mu.Unlock()
+        }
+        closing.Store(true)
+        managed.SuspendRecoveryRPC()
+    }
+    defer func(){
+        if e:=managed.DisposeManaged();e!=nil{
+            log.Printf("desktop recovery generation=%d teardown: %v",id,e)
+            // A confirmed browser-process exit has already closed its native
+            // WebView. Unknown teardown failure cannot authorize recreation.
+            if !browserConfirmed&&reason==desktopExitRecoverable{reason=desktopExitFatal}
+        }
+    }()
+    pid,e:=managed.RecoveryBrowserPID();if e!=nil{return}
+    e=managed.AttachRecovery(func(kind int32){
+        d.record(id,"ProcessFailed",kind)
+        d.budget.fault()
+        event,freezeUI:=policy.process(kind,time.Now())
+        if freezeUI{freeze()}
+        if event!=0{d.events.observe(id,event)}
+    },func(kind int32,exitedPID uint32){
+        d.record(id,"BrowserProcessExited",kind)
+        if exitedPID!=pid||exitedPID==0{d.record(id,"ignored-browser-pid",kind);return}
+        event,freezeUI:=policy.browser(kind,time.Now())
+        if freezeUI{d.budget.fault();freeze();browserConfirmed=true}
+        if event!=0{d.events.observe(id,event)}
+    },func(){
+        userClosed=true;closing.Store(true);d.events.observe(id,desktopProcessVoluntary)
+    })
+    if e!=nil{log.Printf("desktop recovery subscription failed: %v",e);return}
+    w.SetSize(540,400,webview.HintMin)
+    desktopUser.NewProc("ShowWindow").Call(uintptr(w.Window()),3)
+    nativeCtx,stopNative:=context.WithCancel(context.Background())
+    defer stopNative()
+    native:=d.native
+    var operationGate sync.Mutex
     zeusMemory := &zeusLazyMemory{}
     zeus, probeZeusRuntime := newZeusDesktopBridge(nativeCtx, zeusMemory)
     zeusSecurity := newZeusSecurityGate(zeus)
     companionSTT := newZeusDesktopSTTService(nativeCtx,func()bool{status:=zeus.Status();return !status.Closed&&!status.SecurityActive})
     zeusSecurity.cancelSTT=companionSTT.cancelActive
+    s.mu.Lock();activeScan:=s.running;existingDone:=s.scanDone;s.mu.Unlock()
+    if activeScan&&existingDone!=nil{if release,ok:=zeusSecurity.Acquire();ok{go func(){<-existingDone;release()}()}}
+    if native.status().Running{
+        if release,ok:=zeusSecurity.Acquire();ok{go func(){ticker:=time.NewTicker(100*time.Millisecond);defer ticker.Stop();for native.status().Running{select{case <-nativeCtx.Done():return;case <-ticker.C:}};release()}()}
+    }
     defer companionSTT.close()
     zeusDone := make(chan struct{})
     go func() {
@@ -126,7 +211,6 @@ func runDesktop(s *State, _ bool) {
         closing.Store(true)
         stopNative()
         operationGate.Lock();defer operationGate.Unlock()
-        stopDesktopScan(s)
     }()
     startLocal := func(path string) (bool,error) {
         if !operationGate.TryLock(){return false,fmt.Errorf("Aguarde a operação atual")}; defer operationGate.Unlock()
@@ -139,7 +223,7 @@ func runDesktop(s *State, _ bool) {
         if done != nil { go func(){ <-done; release() }() }
         return true,nil
     }
-    var monitorEnabled atomic.Bool
+    monitorEnabled:=&d.monitorEnabled
     monitorCtx, stopMonitor := context.WithCancel(context.Background())
     monitorDone:=make(chan struct{})
     defer func(){stopMonitor();<-monitorDone}()
@@ -185,6 +269,7 @@ func runDesktop(s *State, _ bool) {
     if !bind("diagExport",func()(string,error){return exportDiag(diag.report())}){return}
 	if !bind("zLabCheck", labcheck.Run) { return }
  if !bind("getScanState", func() map[string]any {
+        lastHeartbeat=time.Now();policy.heartbeat();d.budget.heartbeat(lastHeartbeat)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		report,total:=s.reportSnapshotLocked(true)
@@ -267,7 +352,7 @@ func runDesktop(s *State, _ bool) {
     snapshotPath,snapshotErr:=intelSnapshotPath()
     snapshot:=newIntelSnapshot()
     if snapshotErr==nil { snapshot,snapshotErr=loadSnapshot(snapshotPath) }
-    if snapshotErr==nil { merged,e:=mergeIntel(s.scanner.IOC,snapshot.Hashes);snapshotErr=e;if e==nil{s.scanner.IOC=merged} }
+    s.mu.Lock();if snapshotErr==nil&&!s.running { merged,e:=mergeIntel(s.scanner.IOC,snapshot.Hashes);snapshotErr=e;if e==nil{s.scanner.IOC=merged} };s.mu.Unlock()
     var lastIntelSync time.Time
     if !bind("assessLink",func(raw string)(LinkAssessment,error){s.mu.Lock();defer s.mu.Unlock();return assessWithReputation(raw,snapshot.URLs)}){return}
     if !bind("importReputation",func(raw string)(int,error){
@@ -433,8 +518,36 @@ func runDesktop(s *State, _ bool) {
     }) { return }
     localized := strings.Replace(desktopHTML, `data-z-mode="auto" data-z-lang="pt-BR"`, `data-z-mode="`+mode+`" data-z-lang="`+lang+`"`,1)
     w.SetHtml(localized)
-	w.Run()
-    closing.Store(true)
+    // The STA pumps real COM events and normal window messages. No nested
+    // pump from a ProcessFailed callback.
+    alive:=managed.RunManaged(func()bool{
+        if !lastHeartbeat.IsZero()&&!readyCalled{
+            readyCalled=true
+            d.record(id,"ui-heartbeat",0)
+            if d.options!=nil&&d.options.onReady!=nil{d.options.onReady(managed,id)}
+        }
+        if d.events.allowRecovery(id){return true}
+        return policy.pairTimedOut(time.Now())
+    })
+    if userClosed{return desktopExitVoluntary}
+    if !alive||!d.events.claimRecovery(id){return desktopExitFatal}
+    delay,ok:=d.budget.reserve()
+    if !ok{return desktopExitFatal}
+    d.record(id,"backoff-ms",int32(delay/time.Millisecond))
+    w.SetTitle("ZEUVORYX — Recuperando interface")
+    deadline:=time.Now().Add(delay)
+    scanFinished:=func()bool{
+        if crashScanDone==nil{return false}
+        select{case <-crashScanDone:return true;default:return false}
+    }
+    // Keep the same host window alive during the wait so a real close can
+    // cancel it. The renderer cannot dispatch any new operation.
+    alive=managed.RunManaged(func()bool{return scanFinished()||!time.Now().Before(deadline)})
+    if userClosed{return desktopExitVoluntary}
+    if !alive||scanFinished(){return desktopExitFatal}
+    // Scanner state is never reset. Only the controller is disposed.
+    d.recoveryScanDone=crashScanDone
+    return desktopExitRecoverable
 }
 
 // chooseVideo opens the standard Windows file picker; no user text is evaluated as a command.

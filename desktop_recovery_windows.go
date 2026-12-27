@@ -6,11 +6,13 @@ import (
 	"time"
 )
 
-// desktopRecoveryBudget limits recovery for one application lifetime.
-// Successful recreation does not reset the budget or permit an infinite loop.
+// desktopRecoveryBudget limits each fault episode; successful creation alone
+// does not reset the budget. Stability is measured by actual UI heartbeats.
 type desktopRecoveryBudget struct {
 	mu sync.Mutex
 	attempts int
+ stableSince time.Time
+ lastHeartbeat time.Time
 }
 
 const desktopRecoveryMaxAttempts = 3

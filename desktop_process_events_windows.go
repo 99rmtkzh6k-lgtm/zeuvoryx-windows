@@ -5,7 +5,7 @@ import "sync"
 // desktopProcessEvents models the two independent event streams documented by
 // WebView2. It is deliberately independent of COM and does not own or kill
 // processes. A single active generation admits at most one recovery decision.
-// Until native subscriptions and teardown are proven, it is not wired to the UI.
+// Native subscriptions supply observations; only the STA claims recovery.
 type desktopProcessEvents struct {
  mu sync.Mutex
  id uint64

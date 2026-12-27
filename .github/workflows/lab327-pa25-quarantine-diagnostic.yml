@@ -6,6 +6,7 @@ on:
     branches: [lab-327-pa25-quarantine-diagnostic]
     paths:
       - '.github/workflows/lab327-pa25-quarantine-diagnostic.yml'
+      - 'lab/as00_product/prove_zeus_uia.ps1'
 concurrency:
   group: lab327-pa25-quarantine-diagnostic-isolated
   cancel-in-progress: false

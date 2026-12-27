@@ -533,28 +533,101 @@ function Write-AS01QFailure($Control,[string]$Reason,[bool]$EnabledAtGuard) {
     Write-AS01QFileState
 }
 function Find-AS01QRowAction($window,[string]$path,[string[]]$names,[switch]$ObserveOnly){
-    # Exact original Find-RowAction selection logic; deliberately no enabled filter.
+    # Reacquire the exact path and nearest unique matching action; never keep a prior button.
     $ctx=$script:AS01QContext
+    if($ObserveOnly){$ctx['observedRow']=$null;$ctx['observedLabel']=$null}else{$ctx['selectedRow']=$null;$ctx['selectedLabel']=$null}
+    $selection=[ordered]@{label_count=0;expected_path=$path;names=$names;depth=$null;row_label_count=0;action_count=0}
+    if($ObserveOnly){$ctx['lastObservation']=$selection}else{$ctx['rowSelection']=$selection}
     $nodes=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
     $labels=@($nodes|Where-Object {$_.Current.Name -ceq $path})
-    if($ObserveOnly){$ctx['observedRow']=$null;$ctx['observedLabel']=$null}else{$ctx['selectedRow']=$null;$ctx['selectedLabel']=$null}
-    $selection=[ordered]@{label_count=$labels.Count;expected_path=$path;names=$names;depth=$null}
-    if($labels.Count -ne 1){if($ObserveOnly){$ctx['lastObservation']=$selection}else{$ctx['rowSelection']=$selection};return $null}
+    $selection['label_count']=$labels.Count
+    if($labels.Count -ne 1){return $null}
     $walker=[System.Windows.Automation.TreeWalker]::ControlViewWalker
     $parent=$labels[0]
     for($i=0;$i -lt 5;$i++){
         $parent=$walker.GetParent($parent)
         if(!$parent){return $null}
-        $b=Find-AS01Control $parent '' $names ([System.Windows.Automation.ControlType]::Button)
-        if($b){
-            $selection['depth']=$i+1
-            # Preserve references without any extra UIA read before the original invocation guard.
-            if($ObserveOnly){$ctx['lastObservation']=$selection;$ctx['observedRow']=$parent;$ctx['observedLabel']=$labels[0]}
-            else{$ctx['rowSelection']=$selection;$ctx['selectedRow']=$parent;$ctx['selectedLabel']=$labels[0]}
-            return $b
+        $children=$parent.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+        $rowLabels=@($children|Where-Object {$_.Current.Name -ceq $path})
+        $buttons=@($children|Where-Object {$_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and $names -ccontains $_.Current.Name})
+        $selection['depth']=$i+1
+        $selection['row_label_count']=$rowLabels.Count
+        $selection['action_count']=$buttons.Count
+        if($rowLabels.Count -ne 1 -or $buttons.Count -gt 1){return $null}
+        if($buttons.Count -eq 1){
+            if($ObserveOnly){$ctx['observedRow']=$parent;$ctx['observedLabel']=$rowLabels[0]}
+            else{$ctx['selectedRow']=$parent;$ctx['selectedLabel']=$rowLabels[0]}
+            return $buttons[0]
         }
     }
-    if($ObserveOnly){$ctx['lastObservation']=$selection}else{$ctx['rowSelection']=$selection}
+}
+function Get-AS01QReadyCondition($Node,$Selection,$Label,[string]$Path) {
+    if(!$Selection -or $Selection.label_count -ne 1){return 'path_label_not_unique'}
+    if($Selection.row_label_count -ne 1){return 'row_label_not_unique'}
+    if($Selection.action_count -ne 1){return 'row_action_not_unique'}
+    if(!$Node -or !$Label -or $Node.unavailable){return 'element_unavailable'}
+    if($Label.Current.Name -cne $Path){return 'row_label_changed'}
+    if($Node.control_type -cne 'ControlType.Button' -or $Selection.names -cnotcontains $Node.name){return 'action_identity_changed'}
+    if($Node.enabled -ne $true){return 'control_not_enabled'}
+    if($Node.offscreen -ne $false){return 'control_offscreen_or_unknown'}
+    $r=$Node.bounding_rectangle
+    if($r -isnot [System.Collections.IDictionary]){return 'rectangle_empty_or_unknown'}
+    foreach($k in @('x','y','width','height')){
+        if(!$r.Contains($k) -or $null -eq $r[$k] -or [double]::IsNaN([double]$r[$k]) -or [double]::IsInfinity([double]$r[$k])){return 'rectangle_invalid'}
+    }
+    if($r.width -le 0 -or $r.height -le 0){return 'rectangle_nonpositive'}
+    if($Node.invoke_available -ne $true){return 'invoke_pattern_unavailable'}
+    return 'ready'
+}
+function Invoke-AS01QReadyRowAction($window,[string]$path,[string[]]$names,[string]$stage) {
+    $ctx=$script:AS01QContext
+    $timeoutMs=20000;$pollMs=250
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $lastCondition='no_query_completed'
+    Write-AS01QRecord 'PA25_Q_READY_WAIT_BEGIN' ([ordered]@{stage=$stage;timeout_ms=$timeoutMs;poll_ms=$pollMs;expected_path=$path})
+    while($clock.ElapsedMilliseconds -lt $timeoutMs){
+        $button=$null;$snapshot=$null;$pattern=$null;$condition='element_unavailable'
+        try{
+            $button=Find-AS01QRowAction $window $path $names
+            $snapshot=Get-AS01QNode $button
+            $condition=Get-AS01QReadyCondition $snapshot $ctx.rowSelection $ctx.selectedLabel $path
+        }catch [System.Windows.Automation.ElementNotAvailableException]{$condition='element_replaced'}
+        $lastCondition=$condition
+        Write-AS01QRecord 'PA25_Q_READY_SAMPLE' ([ordered]@{stage=$stage;utc=[DateTime]::UtcNow.ToString('o');elapsed_ms=$clock.ElapsedMilliseconds;since_finish_ms=if($ctx.finishClock){$ctx.finishClock.ElapsedMilliseconds}else{$null};condition=$condition;selection=$ctx.rowSelection;control=$snapshot})
+        if($condition -eq 'ready' -and $clock.ElapsedMilliseconds -lt $timeoutMs){
+            # Reacquire immediately before the sole invocation, not from the sampled reference.
+            $button=$null;$snapshot=$null
+            try{
+                $button=Find-AS01QRowAction $window $path $names
+                $snapshot=Get-AS01QNode $button
+                $condition=Get-AS01QReadyCondition $snapshot $ctx.rowSelection $ctx.selectedLabel $path
+                if($condition -eq 'ready' -and !$button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern,[ref]$pattern)){$condition='invoke_pattern_unavailable'}
+            }catch [System.Windows.Automation.ElementNotAvailableException]{$condition='element_replaced'}
+            $lastCondition=$condition
+            Write-AS01QRecord 'PA25_Q_READY_FINAL' ([ordered]@{stage=$stage;elapsed_ms=$clock.ElapsedMilliseconds;condition=$condition;selection=$ctx.rowSelection;control=$snapshot})
+            if($condition -eq 'ready' -and $clock.ElapsedMilliseconds -lt $timeoutMs){
+                # Final current-state read; an exception from Invoke() is never caught/retried here.
+                $current=$null
+                try{
+                    $current=Get-AS01QNode $button
+                    $condition=Get-AS01QReadyCondition $current $ctx.rowSelection $ctx.selectedLabel $path
+                }catch [System.Windows.Automation.ElementNotAvailableException]{$condition='element_replaced'}
+                $lastCondition=$condition
+                if($condition -eq 'ready' -and $clock.ElapsedMilliseconds -lt $timeoutMs){
+                    $ctx['stage']=$stage
+                    $pattern.Invoke()
+                    Write-AS01QRecord 'PA25_Q_READY_INVOKED' ([ordered]@{stage=$stage;elapsed_ms=$clock.ElapsedMilliseconds;invoke_count=1;control=$current;selection=$ctx.rowSelection})
+                    return
+                }
+                Write-AS01QRecord 'PA25_Q_READY_GUARD_REJECTED' ([ordered]@{stage=$stage;elapsed_ms=$clock.ElapsedMilliseconds;condition=$condition;control=$current})
+            }
+        }
+        $remaining=$timeoutMs-$clock.ElapsedMilliseconds
+        if($remaining -gt 0){Start-Sleep -Milliseconds ([int][Math]::Min($pollMs,$remaining))}
+    }
+    if($lastCondition -eq 'ready'){$lastCondition='deadline_elapsed_before_invoke'}
+    Write-AS01QRecord 'PA25_Q_READY_TIMEOUT' ([ordered]@{stage=$stage;timeout_ms=$timeoutMs;elapsed_ms=$clock.ElapsedMilliseconds;condition=$lastCondition;selection=$ctx.rowSelection;invoke_count=0})
+    throw "PA25 quarantine UI timeout: $stage; condition=$lastCondition; no invocation"
 }
 function Invoke-AS01QuarantineDiagnostic([string]$ExpectedSid) {
     # Isolated reproduction of the original installed user's quarantine subsequence only.
@@ -642,8 +715,9 @@ try{
  for($i=0;$i -lt 1024;$i++){[IO.File]::WriteAllBytes((Join-Path $scanRoot ('{0:D5}.bin' -f $i)),$bytes)}
  $quarantineTarget=Join-Path $scanRoot ($tag+'-benign-ioc.txt')
  [IO.File]::WriteAllText($quarantineTarget,'ZEUVORYX benign UI quarantine '+$tag)
- $targetHash=(Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant()
+ $targetHash=(Get-FileHash -LiteralPath $quarantineTarget -Algorithm SHA256).Hash.ToLowerInvariant()
  $ctx['target']=$quarantineTarget;$ctx['targetHash']=$targetHash;$ctx['qdir']=$qdir
+ Write-AS01QRecord 'PA25_Q_HASH_BEFORE' ([ordered]@{path=$quarantineTarget;sha256=$targetHash})
  $ctx['stage']='seed_and_scan'
  Write-AS01QSession
  Invoke-Button $w '' @('Inteligência de ameaças','Threat intelligence','Inteligencia de amenazas')
@@ -687,9 +761,7 @@ try{
  $ctx['stage']='open_alerts'
  Invoke-Button $w '' @('Alertas','Alerts','Alertas')
  $ctx['stage']='select_isolate';$ctx['rowNames']=@('Isolar arquivo','Isolate file','Aislar archivo')
- $isolate=Wait-AS01 {Find-AS01QRowAction $w $quarantineTarget $ctx.rowNames} 20 'exact benign alert action'
- $ctx['stage']='invoke_isolate'
- Invoke-AS01Control $isolate
+ Invoke-AS01QReadyRowAction $w $quarantineTarget $ctx.rowNames 'invoke_isolate'
  $ctx['stage']='confirm_isolate';$ctx['rowNames']=$null
  Invoke-Button $w 'yes' @('Confirmar','Confirm')
  $ctx['stage']='verify_isolate'
@@ -697,19 +769,25 @@ try{
  $meta=@(Get-ChildItem -LiteralPath $qdir -File -Filter '*.json'|ForEach-Object {Get-Content -LiteralPath $_.FullName -Raw|ConvertFrom-Json}|Where-Object {$_.original -ieq $quarantineTarget})
  if($meta.Count -ne 1 -or $meta[0].sha256 -cne $targetHash){throw 'Quarantine metadata identity mismatch'}
  $binary=Join-Path $qdir ($meta[0].id+'.bin')
- if((Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant() -cne $targetHash){throw 'Quarantine bytes differ'}
+ $metadataPath=Join-Path $qdir ($meta[0].id+'.json')
+ $quarantineHash=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+ $originalResidual=Test-Path -LiteralPath $quarantineTarget -PathType Leaf
+ Write-AS01QRecord 'PA25_Q_HASH_DURING' ([ordered]@{original=$quarantineTarget;original_exists=$originalResidual;item_id=$meta[0].id;metadata_sha256=$meta[0].sha256;blob_sha256=$quarantineHash})
+ if($quarantineHash -cne $targetHash -or $originalResidual){throw 'Quarantine bytes or original absence differ'}
  Write-Host 'PA25_Q_ISOLATION_BYTES_CONFIRMED'
  $ctx['stage']='open_quarantine'
  Invoke-Button $w '' @('Quarentena','Quarantine','Cuarentena')
  $ctx['stage']='select_restore';$ctx['rowNames']=@('Restaurar','Restore')
- $restore=Wait-AS01 {Find-AS01QRowAction $w $quarantineTarget $ctx.rowNames} 20 'exact quarantine restore action'
- $ctx['stage']='invoke_restore'
- Invoke-AS01Control $restore
+ Invoke-AS01QReadyRowAction $w $quarantineTarget $ctx.rowNames 'invoke_restore'
  $ctx['stage']='confirm_restore';$ctx['rowNames']=$null
  Invoke-Button $w 'yes' @('Confirmar','Confirm')
  $ctx['stage']='verify_restore'
- $null=Wait-AS01 {if((Test-Path -LiteralPath $quarantineTarget -PathType Leaf) -and !(Test-Path -LiteralPath $binary)){$true}} 20 'actual quarantine restore'
- if((Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant() -cne $targetHash){throw 'Restored bytes differ'}
+ $null=Wait-AS01 {if((Test-Path -LiteralPath $quarantineTarget -PathType Leaf) -and !(Test-Path -LiteralPath $binary) -and !(Test-Path -LiteralPath $metadataPath)){$true}} 20 'actual quarantine restore and removal of blob and metadata'
+ $restoredHash=(Get-FileHash -LiteralPath $quarantineTarget -Algorithm SHA256).Hash.ToLowerInvariant()
+ $blobResidual=Test-Path -LiteralPath $binary
+ $metadataResidual=Test-Path -LiteralPath $metadataPath
+ Write-AS01QRecord 'PA25_Q_HASH_AFTER' ([ordered]@{path=$quarantineTarget;sha256=$restoredHash;blob_exists=$blobResidual;metadata_exists=$metadataResidual})
+ if($restoredHash -cne $targetHash -or $blobResidual -or $metadataResidual){throw 'Restored bytes or residual quarantine state differ'}
  $ctx['stage']='roundtrip_completed'
  Write-AS01QRecord 'PA25_Q_RECOVERY_RECEIPT' $ctx.recoveryReceipt
  Write-AS01QFileState

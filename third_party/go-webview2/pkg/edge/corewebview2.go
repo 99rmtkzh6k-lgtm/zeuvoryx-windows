@@ -409,3 +409,8 @@ func (i *ICoreWebView2) AddNavigationCompleted(eventHandler *ICoreWebView2Naviga
 	}
 	return nil
 }
+
+// ReleaseSettings releases the owned GetSettings reference after initialization.
+func (e *Chromium) ReleaseSettings(settings *ICoreWebViewSettings) {
+ if settings!=nil{settings.vtbl.Release.Call(uintptr(unsafe.Pointer(settings)))}
+}

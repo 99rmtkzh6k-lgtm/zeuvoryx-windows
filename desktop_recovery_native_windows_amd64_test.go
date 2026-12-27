@@ -102,15 +102,15 @@ func TestPA23RealWebViewRecoveryScanner(t *testing.T){
 }
 func TestPA23RealWebViewBudgetSafe(t *testing.T){
  s,root,profile:=pa23Fixture(t,8000)
- at:=time.Now();var ready int;var testErr error;var safe bool;var id string;var delays []int32;var processCount,exitCount int
+ at:=time.Now();var ready int;var testErr error;var safe bool;var id string;var delays []int32;var processCount,exitCount int;var lastWindow uintptr
  options:=&desktopSessionOptions{dataPath:profile,onEvent:func(g uint64,source string,kind int32){
   t.Logf("native generation=%d %s %d",g,source,kind)
   if source=="backoff-ms"{delays=append(delays,kind)}
   if source=="ProcessFailed"&&kind==0{processCount++}
   if source=="BrowserProcessExited"&&kind==1{exitCount++}
- },onSafe:func(){safe=true;same,running,cancelled,_:=pa23Current(s);if same!=id||!running||cancelled{testErr=fmt.Errorf("scanner not preserved at safe-mode entry")}}}
+ },onSafe:func(){safe=true;same,running,cancelled,_:=pa23Current(s);alive,_,_:=desktopUser.NewProc("IsWindow").Call(lastWindow);if same!=id||!running||cancelled||alive!=0{testErr=fmt.Errorf("scanner/window not preserved at safe-mode entry: running=%v live HWND=%d",running,alive)}}}
  options.onReady=func(w webview.RecoveryView,g uint64){
-  ready++
+  ready++;lastWindow=uintptr(w.Window())
   if g>4{testErr=fmt.Errorf("fourth recovery not forbidden");w.Destroy();return}
   if g==4{
    if !s.startScan(root,false){testErr=fmt.Errorf("scanner not admitted");w.Destroy();return}
@@ -156,4 +156,28 @@ func TestPA23RealCloseDuringBackoff(t *testing.T){
  if testErr!=nil{t.Fatal(testErr)}
  if ready!=1||!delay||safe{t.Fatal("close did not cancel wait",ready,delay,safe)}
  t.Log("REAL_CLOSE_DURING_BACKOFF_NO_RECREATION")
+}
+
+func TestPA23RealScanFinishesDuringBackoff(t *testing.T){
+ s,root,profile:=pa23Fixture(t,5000)
+ at:=time.Now();var ready int;var id string;var safe bool;var testErr error;var endedDuringWait,activeAtBackoff bool;var delays []int32
+ o:=&desktopSessionOptions{dataPath:profile,onSafe:func(){safe=true}}
+ o.onReady=func(w webview.RecoveryView,g uint64){
+  ready++
+  if g>3{testErr=fmt.Errorf("new generation after scanner should have completed in backoff");w.Destroy();return}
+  if g==3{
+   if !s.startScan(root,false){testErr=fmt.Errorf("scanner not admitted");w.Destroy();return}
+   var running bool;id,running,_,_=pa23Current(s);if !running{testErr=fmt.Errorf("scanner not active at start");w.Destroy();return}
+  }
+  if _,e:=pa23CrashOwnedBrowser(w,at);e!=nil{testErr=e;w.Destroy()}
+ }
+ o.onEvent=func(g uint64,source string,kind int32){
+  if source=="backoff-ms"{delays=append(delays,kind);if g==3{same,running,cancelled,_:=pa23Current(s);activeAtBackoff=same==id&&running&&!cancelled;t.Logf("SCAN_ACTIVE_AT_BACKOFF=%v id=%s",activeAtBackoff,id)}}
+  if g==3&&source=="scan-finished-during-backoff"{endedDuringWait=true}
+ }
+ runDesktopSession(s,o)
+ if testErr!=nil{t.Fatal(testErr)}
+ if !safe||ready!=3||!endedDuringWait||!activeAtBackoff||fmt.Sprint(delays)!="[1000 2000 4000]"{t.Fatalf("scan completion did not cancel backoff: ready=%d safe=%v ended=%v delays=%v",ready,safe,endedDuringWait,delays)}
+ pa23CheckReceipts(t,s,id)
+ t.Log("REAL_SCAN_COMPLETED_DURING_BACKOFF_NO_RECREATION")
 }

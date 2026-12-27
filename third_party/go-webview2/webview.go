@@ -131,6 +131,7 @@ func NewWithOptionsStatus(options WebViewOptions) (WebView, bool) {
 		return nil, w.creationCanceled
 	}
 	settings, err := chromium.GetSettings()
+	if settings != nil { defer chromium.ReleaseSettings(settings) }
 	if !w.creationCanceled && err == nil && settings != nil {
 		err = settings.PutAreDefaultContextMenusEnabled(options.Debug)
 		if !w.creationCanceled && err == nil {

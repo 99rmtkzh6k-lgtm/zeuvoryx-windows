@@ -136,7 +136,6 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     var policy desktopFailurePolicy
     var crashScanDone chan struct{}
     var crashObserved bool
-    var browserConfirmed bool
     var userClosed bool
     var readyCalled bool
     var lastHeartbeat time.Time
@@ -152,9 +151,8 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     defer func(){
         if e:=managed.DisposeManaged();e!=nil{
             log.Printf("desktop recovery generation=%d teardown: %v",id,e)
-            // A confirmed browser-process exit has already closed its native
-            // WebView. Unknown teardown failure cannot authorize recreation.
-            if !browserConfirmed&&reason==desktopExitRecoverable{reason=desktopExitFatal}
+            // Any unconfirmed COM teardown prevents another generation.
+            if reason==desktopExitRecoverable{reason=desktopExitFatal}
         }
     }()
     pid,e:=managed.RecoveryBrowserPID();if e!=nil{return}
@@ -168,7 +166,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         d.record(id,"BrowserProcessExited",kind)
         if exitedPID!=pid||exitedPID==0{d.record(id,"ignored-browser-pid",kind);return}
         event,freezeUI:=policy.browser(kind,time.Now())
-        if freezeUI{d.budget.fault();freeze();browserConfirmed=true}
+        if freezeUI{d.budget.fault();freeze()}
         if event!=0{d.events.observe(id,event)}
     },func(){
         userClosed=true;closing.Store(true);d.events.observe(id,desktopProcessVoluntary)
@@ -536,9 +534,9 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     if crashScanDone==nil{s.mu.Lock();if s.running{crashScanDone=s.scanDone};s.mu.Unlock()}
     delay,ok:=d.budget.reserve()
     if !ok{return desktopExitFatal}
+    deadline:=time.Now().Add(delay)
     d.record(id,"backoff-ms",int32(delay/time.Millisecond))
     w.SetTitle("ZEUVORYX — Recuperando interface")
-    deadline:=time.Now().Add(delay)
     scanFinished:=func()bool{
         if crashScanDone==nil{return false}
         select{case <-crashScanDone:return true;default:return false}
@@ -547,7 +545,8 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     // cancel it. The renderer cannot dispatch any new operation.
     alive=managed.RunManaged(func()bool{now:=time.Now();return scanFinished()||policy.pairTimedOut(now)&&!d.events.claimedReady(id)||!now.Before(deadline)&&d.events.claimedReady(id)})
     if userClosed{return desktopExitVoluntary}
-    if !alive||scanFinished()||!d.events.claimedReady(id){return desktopExitFatal}
+    if scanFinished(){d.record(id,"scan-finished-during-backoff",0);return desktopExitFatal}
+    if !alive||!d.events.claimedReady(id){return desktopExitFatal}
     // Scanner state is never reset. Only the controller is disposed.
     d.recoveryScanDone=crashScanDone
     return desktopExitRecoverable

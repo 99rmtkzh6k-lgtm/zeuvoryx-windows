@@ -18,6 +18,7 @@ import (
 
 //go:embed lab/as01b_vosk_files.json
 var zeusSTTPinnedInventory []byte
+var zeusSTTPinnedCount = 48
 
 type zeusSTTPinnedFile struct {
  Path string `json:"path"`
@@ -30,7 +31,7 @@ type zeusSTTPinnedFile struct {
 func zeusAcquireSTTLeaseLAB(ctx context.Context, root, workerDigest string) (lease *zeusRuntimeLease, err error) {
  if !zeusLocalPath(root) || len(workerDigest)!=64 {return nil,zeuscore.ErrRuntimePolicy}
  var manifest struct{ Files []zeusSTTPinnedFile `json:"files"` }
- if json.Unmarshal(zeusSTTPinnedInventory,&manifest)!=nil || len(manifest.Files)!=48 {return nil,zeuscore.ErrRuntimeIntegrity}
+ if json.Unmarshal(zeusSTTPinnedInventory,&manifest)!=nil || len(manifest.Files)!=zeusSTTPinnedCount {return nil,zeuscore.ErrRuntimeIntegrity}
  // A worker is compiled in the same trusted CI job; its exact digest is supplied out of band.
  manifest.Files=append(manifest.Files,zeusSTTPinnedFile{Path:"ZeusSTT.exe",Bytes:64*1024*1024,SHA256:workerDigest})
  files:=map[string]bool{}

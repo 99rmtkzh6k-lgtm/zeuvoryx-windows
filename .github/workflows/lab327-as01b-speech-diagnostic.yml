@@ -1,4 +1,4 @@
-name: LAB 327 AS01B natural speech diagnostic
+name: LAB 327 AS01B protected hybrid integration
 on:
   push:
     branches: [lab-327-as01b-natural-speech-diagnostic]
@@ -6,6 +6,8 @@ on:
       - 'lab/as01b_native_whisper/**'
       - 'lab/as01b_native_whisper_worker/**'
       - 'lab/as01b_stt/whisper_windows_amd64.go'
+      - 'zeus_stt_hybrid*'
+      - 'zeus_stt_lease_windows_amd64.go'
       - '.github/workflows/lab327-as01b-speech-diagnostic.yml'
 concurrency:
   group: lab327-as01b-speech-diagnostic
@@ -14,9 +16,9 @@ permissions:
   contents: read
   actions: read
 jobs:
-  native-worker:
+  hybrid-integration:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,6 +36,17 @@ jobs:
           ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315
           path: .upstream-whisper-headers
           persist-credentials: false
+      - name: Preflight hybrid staging and PowerShell syntax
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -m unittest lab.as01b_native_whisper.test_hybrid_stage -v
+          if ($LASTEXITCODE -ne 0) { throw 'Hybrid manifest fixtures failed' }
+          foreach ($f in Get-ChildItem lab/as01b_native_whisper -Filter '*.ps1') {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors.Count -ne 0) { throw ($errors -join '; ') }
+          }
       - name: Compile candidate native bridge and worker before acquiring model
         shell: pwsh
         run: |
@@ -66,21 +79,75 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17941158737" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne 52025035458 -or $a.name -cne 'AS01B-natural-speech-fixtures-diagnostic-only' -or $a.digest -cne 'sha256:5a08b9fc892770900282cf641e4aeca62f8d315d29eaf762c4355466751ca678') { throw 'Original fixture artifact mismatch' }
+          $es = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17941431523" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $es.expired -or $es.workflow_run.id -ne 52022673329 -or $es.name -cne 'AS01B-synthetic-speech-fixtures' -or $es.digest -cne 'sha256:0bff938e7d4be460e0f4a718af068c9f2dd5442ed4a2d13a2eb5262ed67d978c') { throw 'Spanish fixture artifact mismatch' }
       - uses: actions/download-artifact@v4
         with:
           name: AS01B-natural-speech-fixtures-diagnostic-only
           run-id: 52025035458
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/natural-fixtures
-      - name: Run real in-memory native candidate with consent and silence controls
+      - uses: actions/download-artifact@v4
+        with:
+          name: AS01B-synthetic-speech-fixtures
+          run-id: 52022673329
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/spanish-fixtures
+      - name: Stage only proven Vosk ES and Whisper PT EN with build-time manifest
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -B -m lab.as01b_native_whisper.prove "$env:RUNNER_TEMP/natural-fixtures" "$env:RUNNER_TEMP/native-whisper-root" "$env:RUNNER_TEMP/ZeusWhisperBridge.dll" "$env:RUNNER_TEMP/ZeusSTT-native.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'Native proof failed; no desktop integration' }
+          python -B -m lab.as01b_native_whisper.hybrid_stage "$env:RUNNER_TEMP/hybrid-stage" "$env:RUNNER_TEMP/hybrid-acquisition" "$env:RUNNER_TEMP/ZeusWhisperBridge.dll" "$env:RUNNER_TEMP/ZeusSTT-native.exe" 'lab/as01b_native_whisper/hybrid_files.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Hybrid staging failed' }
+          Copy-Item -LiteralPath 'lab/as01b_native_whisper/hybrid_files.json' -Destination "$env:RUNNER_TEMP/hybrid-files.json"
+      - name: Compile real desktop source with hybrid lease and existing WebView bindings
+        shell: pwsh
+        env:
+          CGO_ENABLED: '0'
+          GOARCH: amd64
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          go test -tags zeus_stt_hybrid_lab -c -o "$env:RUNNER_TEMP/hybrid.test.exe" .
+          if ($LASTEXITCODE -ne 0) { throw 'Real hybrid desktop proof compilation failed' }
+      - name: Prove protection, standard-user PT EN ES, cancellation and real WebView
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & lab/as01b_native_whisper/hybrid_secure_gate.ps1
+      - name: Verify exact retained candidate bytes after protected execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -B -c "import json,pathlib; from lab.as01b_stage_protected import inventory,pinned; from lab.as01b_native_whisper.hybrid_stage import manifest_for; p=pathlib.Path(r'$env:RUNNER_TEMP'); assert manifest_for(inventory(p/'hybrid-stage'),pinned())==json.loads((p/'hybrid-files.json').read_text(encoding='utf-8'))"
+          if ($LASTEXITCODE -ne 0) { throw 'Retained candidate inventory differs' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: AS01B-native-whisper-worker-receipt
-          path: ${{ runner.temp }}/native-whisper-proof.json
+          name: AS01B-hybrid-protected-receipts
+          path: |
+            ${{ runner.temp }}/hybrid-files.json
+            ${{ runner.temp }}/hybrid-standard.log
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AS01B-hybrid-protected-runtime-internal-LAB
+          path: ${{ runner.temp }}/hybrid-stage/
+          if-no-files-found: error
+          compression-level: 0

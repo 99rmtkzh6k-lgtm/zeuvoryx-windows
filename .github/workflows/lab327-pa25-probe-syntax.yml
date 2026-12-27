@@ -5,6 +5,8 @@ on:
     paths:
       - 'lab/pa25/installed_ui_probe.ps1'
       - 'lab/pa25/read_protections.ps1'
+      - 'lab/pa25/prove_pa25_lifecycle.ps1'
+      - 'lab/pa25/cross_user_probe.ps1'
       - '.github/workflows/lab327-pa25-probe-syntax.yml'
 permissions:
   contents: read
@@ -20,7 +22,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          foreach($path in @('lab/pa25/installed_ui_probe.ps1','lab/pa25/test_midinstall_failure.ps1','lab/pa25/read_protections.ps1')){
+          foreach($path in @('lab/pa25/installed_ui_probe.ps1','lab/pa25/test_midinstall_failure.ps1','lab/pa25/read_protections.ps1','lab/pa25/prove_pa25_lifecycle.ps1','lab/pa25/cross_user_probe.ps1')){
             $tokens=$null;$errors=$null
             $null=[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $path).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors|Format-List|Out-Host;throw "Parser errors in $path"}

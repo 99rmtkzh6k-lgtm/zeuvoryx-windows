@@ -48,7 +48,9 @@ def verify_prior_base(receipt, prior):
     if prior.get("result")!="PASS_COMPOSITION_ONLY" or any(receipt[k]!=prior.get(k) for k in fields):
         raise ValueError("reconstructed base differs from prior verified composition")
 
-def compose(app, rt, stt, work, icon, exe_sha, source, prior_base=None):
+def compose(app, rt, stt, work, icon, exe_sha, source, prior_base=None, pa1_archive=None, pa1_prior=None):
+    if (pa1_archive is None) != (pa1_prior is None):
+        raise ValueError("P-A.1 requires both authenticated archive and prior hybrid receipt")
     license_bytes=canonical_whisper_license((HERE/"whisper.cpp-LICENSE.txt").read_bytes())
     stt_files=verify_hybrid(stt)
     verify_new_app(app,exe_sha)
@@ -79,6 +81,9 @@ def compose(app, rt, stt, work, icon, exe_sha, source, prior_base=None):
     receipt.update({"scope":"hybrid full product offline composition; no public release",
                     "files":combined,"file_count":len(combined),"bytes":sum(x["bytes"] for x in combined.values()),
                     "stt":provenance,"license_review_complete":False})
+    if pa1_archive is not None:
+        receipt=c.reconcile_pa1(work,receipt,pa1_archive,pa1_prior)
+        combined=receipt["files"]
     (work/"product-composition.json").write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
     installer.build(work,icon,exe_sha=exe_sha,source=source)
     print("HYBRID_FULL_OFFLINE_COMPOSITION_PASS",len(combined),"files",flush=True)
@@ -88,6 +93,8 @@ if __name__=="__main__":
     for k in ("app","runtime","stt","work","icon"):p.add_argument(k,type=Path)
     p.add_argument("sha");p.add_argument("commit");p.add_argument("run",type=int);p.add_argument("artifact",type=int)
     p.add_argument("--prior-base",type=Path)
+    p.add_argument("--pa1-archive",type=Path)
+    p.add_argument("--pa1-prior",type=Path)
     a=p.parse_args()
     prior=json.loads(a.prior_base.read_text(encoding="utf-8")) if a.prior_base else None
-    compose(a.app,a.runtime,a.stt,a.work,a.icon,a.sha,(a.commit,a.run,a.artifact),prior)
+    compose(a.app,a.runtime,a.stt,a.work,a.icon,a.sha,(a.commit,a.run,a.artifact),prior,a.pa1_archive,a.pa1_prior)

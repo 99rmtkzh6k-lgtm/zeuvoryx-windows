@@ -1,7 +1,8 @@
-# Actual installed EXE only. External UI Automation; no test binary, CDP, test DLL or app flags.
+﻿# Actual installed EXE only. External UI Automation; no test binary, CDP, test DLL or app flags.
 param([Parameter(Mandatory=$true)][string]$ExpectedSid)
 $ErrorActionPreference='Stop'
-if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows'){throw 'CI only'}
+if($PSVersionTable.PSEdition -ne 'Desktop' -or ![Environment]::Is64BitProcess){throw 'Expected Windows PowerShell x64 native profile'}
+# The parent CI launcher supplies a fresh native profile, not the runner environment.
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 if($identity.User.Value -cne $ExpectedSid -or ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Not the expected standard token'}
 $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'

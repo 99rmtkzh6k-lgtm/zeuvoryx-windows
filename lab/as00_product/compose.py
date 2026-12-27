@@ -147,6 +147,12 @@ def compose(app, rt, root, work, expected, candidate_sha256=None, source=None):
     return receipt
 
 
+def reconcile_pa1(work, receipt, clamav_archive, prior_hybrid):
+    """Strict extension after the separately verified historical hybrid base."""
+    from lab.as00_product.pa1_reconcile import reconcile
+    return reconcile(work, receipt, clamav_archive, prior_hybrid)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     for name in ("app", "runtime", "work"):

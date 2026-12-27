@@ -1,0 +1,104 @@
+name: LAB correctness across historical sources and prepared tree
+on:
+  push:
+    branches: [lab-327-inventario-09-10-100012d]
+    paths: [.github/workflows/lab327-map-correctness.yml]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Trace specific correctness patterns across all Git blobs
+        shell: python {0}
+        run: |
+          import hashlib,subprocess as s,re,os,json
+          from pathlib import Path
+          git=lambda *x:s.check_output(['git',*x])
+          out=Path(os.environ['RUNNER_TEMP'])/'checks.jsonl'
+          p=s.Popen(['git','cat-file','--batch'],stdin=s.PIPE,stdout=s.PIPE)
+          with out.open('w') as f:
+              for line in git('cat-file','--batch-all-objects','--batch-check').splitlines():
+                  key,kind,n=line.split()
+                  if kind!=b'blob':continue
+                  p.stdin.write(key+b'\n');p.stdin.flush()
+                  assert p.stdout.readline().split()==line.split()
+                  b=p.stdout.read(int(n))
+                  assert len(b)==int(n) and p.stdout.read(1)==b'\n'
+                  h=hashlib.sha256(b).hexdigest()
+                  flags=[]
+                  if b'\0' not in b[:4096]:
+                      t=b.decode('utf8','replace')
+                      if 'func AwaitResult[' in t and 'case <-timer.C:' in t and 'takeReady' not in t:flags.append('espera_timer')
+                      if 'func pa2Overlap(' in t and 'strings.HasPrefix(a,b+' in t:flags.append('raiz_com_separador')
+                      if 'func writeReport315(' in t and 'validateReportJSON315(temp)' not in t:flags.append('publicacao_json')
+                      if 'scopeprogress.AwaitResult(invCh,' in t:flags.append('espera_sem_contexto')
+                      if 'func (s *State) publishLive(' in t:flags.append('revisar_publicador')
+                  assert hashlib.sha256(b).hexdigest()==h and hashlib.sha1(b'blob '+n+b'\0'+b).hexdigest().encode()==key
+                  print(json.dumps([key.decode(),h,flags]),file=f)
+          p.stdin.close()
+          assert p.wait()==0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: historical-correctness
+          path: ${{ runner.temp }}/checks.jsonl
+          retention-days: 3
+      - name: Confirm both regressions against unchanged candidate functions
+        shell: pwsh
+        run: |
+          $prev=Join-Path $env:RUNNER_TEMP 'before'
+          New-Item -ItemType Directory $prev | Out-Null
+          git show 100012d892c7bb5a937b058de200cb7922cfeef6:scopeprogress/await.go | Set-Content "$prev/await.go"
+          Copy-Item scopeprogress/ready_lab_test.go "$prev/ready_lab_test.go"
+          Push-Location $prev
+          $log=go test -v await.go ready_lab_test.go 2>&1 | Out-String
+          $log
+          if ($LASTEXITCODE -eq 0 -or $log -notmatch 'ready result discarded'){throw 'Unexpected baseline'}
+          Pop-Location
+          $src=git show 100012d892c7bb5a937b058de200cb7922cfeef6:maintenance_pa2_windows.go | Out-String
+          $func=[regex]::Match($src,'(?ms)^func pa2Overlap\(.*?^\}').Value
+          if(!$func){ throw 'baseline function missing' }
+          @('package main','import ("strings"; "path/filepath")',$func) | Set-Content "$prev/root.go"
+          Copy-Item overlap_lab_windows_test.go "$prev/overlap_test.go"
+          Push-Location $prev
+          $log=go test -v root.go overlap_test.go 2>&1 | Out-String
+          $log
+          if ($LASTEXITCODE -eq 0 -or $log -notmatch 'root overlap missed'){throw 'Unexpected root baseline'}
+          Pop-Location
+          exit 0
+      - run: go test -v -count=1 reportfile315.go reportfile315_test.go
+      - run: go test -v -count=1 ./scopeprogress
+      - shell: pwsh
+        run: |
+          foreach($p in 'parallel314_windows.go','lab/parallel314_windows.go.txt'){
+            if((Select-String -Path $p -Pattern 'scopeprogress.AwaitResultContext\(ctx,' -SimpleMatch:$false).Count -ne 3){throw 'missing cancellation'}
+          }
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - run: go test -count=1 -v -tags build48gate -run '^TestBuild48' .
+      - run: go test -count=1 -v -run '^TestLAB327|^TestReport315|^TestLabRoot' . ./engine
+      - run: go test -count=1 ./...

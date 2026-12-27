@@ -235,5 +235,6 @@ func pa2Consume(p **pa2Plan,token string,now time.Time)(*pa2Plan,error){
 // Reject overlap with the actual quarantine location (including a nonstandard root).
 func pa2Overlap(a,b string)bool{
  a=strings.ToLower(filepath.Clean(a));b=strings.ToLower(filepath.Clean(b))
- return a==b||strings.HasPrefix(a,b+"\\")||strings.HasPrefix(b,a+"\\")
+ prefix:=func(s string)string{if strings.HasSuffix(s,"\\"){return s};return s+"\\"}
+ return a==b||strings.HasPrefix(a,prefix(b))||strings.HasPrefix(b,prefix(a))
 }

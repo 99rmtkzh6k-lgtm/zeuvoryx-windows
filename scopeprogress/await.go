@@ -14,8 +14,7 @@ func AwaitResult[T any](ch <-chan T, budget time.Duration) (T, bool) {
 	case value, ok := <-ch:
 		return value, ok
 	case <-timer.C:
-		var zero T
-		return zero, false
+		return takeReady(ch)
 	}
 }
 
@@ -47,7 +46,16 @@ func AwaitResultContext[T any](ctx context.Context, ch <-chan T, budget time.Dur
             return zero, false
         }
     case <-timer.C:
-        var zero T
-        return zero, false
+		return takeReady(ch)
     }
+}
+
+func takeReady[T any](ch <-chan T) (T, bool) {
+	select {
+	case value, ok := <-ch:
+		return value, ok
+	default:
+		var zero T
+		return zero, false
+	}
 }

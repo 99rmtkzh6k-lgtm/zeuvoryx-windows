@@ -18,9 +18,10 @@ function Invoke-Fixture([string]$Exe,[string]$Label,[bool]$Accept){
  $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"'))
  if([IO.Path]::GetFileName($Exe) -notmatch '^unins[0-9]+\.exe$'){$args+='/SP-'}
  if($Exe -eq $setup -and (Get-FileHash -LiteralPath $Exe).Hash.ToLowerInvariant() -cne $sha){throw 'Fixture SHA changed'}
- $p=Start-Process -FilePath $Exe -ArgumentList $args -PassThru
- if(!$p.WaitForExit(90000)){throw "Fixture setup timed out $Label"}
- if(($p.ExitCode -eq 0) -ne $Accept){if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 40|Write-Host};throw "Fixture setup outcome differed: $Label exit=$($p.ExitCode)"}
+ # Wait on the setup process tree, not only the bootstrapper handle.
+ $p=Start-Process -FilePath $Exe -ArgumentList $args -Wait -PassThru
+ if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 55|Write-Host}
+ if(($p.ExitCode -eq 0) -ne $Accept){throw "Fixture setup outcome differed: $Label exit=$($p.ExitCode)"}
 }
 $legacy=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
 $guard=Join-Path $PSScriptRoot 'pa25-guard.ps1'

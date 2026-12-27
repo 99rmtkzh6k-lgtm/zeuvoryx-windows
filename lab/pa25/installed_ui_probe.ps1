@@ -8,7 +8,10 @@ if($identity.User.Value -cne $ExpectedSid -or ([Security.Principal.WindowsPrinci
 $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
 $app=Join-Path $root 'ZEUVORYX-3.0.27-LAB.exe'
 $receipt=Get-Content -LiteralPath (Join-Path $root 'product-composition.json') -Raw|ConvertFrom-Json
-if((Get-FileHash -LiteralPath $app).Hash.ToLowerInvariant() -cne $receipt.identity_exe_sha256){throw 'Installed application SHA differs'}
+$installedSha=(Get-FileHash -LiteralPath $app).Hash.ToLowerInvariant()
+if($installedSha -cne $receipt.identity_exe_sha256){throw 'Installed application SHA differs'}
+Write-Host 'PA25_PRODUCT_INSTALLED_EXE_SHA256'
+Write-Host $installedSha
 . (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1')
 $profile=[Environment]::GetFolderPath('UserProfile')
 $local=[Environment]::GetFolderPath('LocalApplicationData')
@@ -92,8 +95,29 @@ for($i=0;$i -lt 100;$i++){
 }
 $iocFile=Join-Path $temp ($tag+'-ioc.txt')
 $cliIOC|Set-Content -LiteralPath $iocFile -Encoding ascii
-$report=& $app -scan $cliDir -ioc $iocFile|ConvertFrom-Json
-if($LASTEXITCODE -ne 0 -or $report.files -ne 100 -or $report.bytes -ne $cliBytes -or $report.cancelled -or $report.skipped -ne 0 -or $report.error_count -ne 0 -or $report.ioc_matches -ne 3 -or @($report.findings|Where-Object {$_.evidence -eq 'ioc_match'}).Count -ne 3){throw 'Installed CLI exact count/byte/IOC regression failed'}
+# Native diagnostics are not PowerShell errors. Capture both streams separately under the same standard token.
+$cliStdout=Join-Path $temp ($tag+'-cli.stdout.json')
+$cliStderr=Join-Path $temp ($tag+'-cli.stderr.log')
+$cliArgs=@('-scan',('"'+$cliDir+'"'),'-ioc',('"'+$iocFile+'"'))
+$cliProcess=Start-Process -FilePath $app -ArgumentList $cliArgs -NoNewWindow -RedirectStandardOutput $cliStdout -RedirectStandardError $cliStderr -Wait -PassThru
+try{$cliExit=$cliProcess.ExitCode}finally{$cliProcess.Dispose()}
+$cliOut=Get-Content -LiteralPath $cliStdout -Raw -Encoding UTF8
+$cliErr=Get-Content -LiteralPath $cliStderr -Raw -Encoding UTF8
+Write-Host 'PA25_PRODUCT_CLI_STDERR_BEGIN'
+Write-Host $cliErr
+Write-Host 'PA25_PRODUCT_CLI_STDERR_END'
+Write-Host 'PA25_PRODUCT_CLI_STDOUT_BEGIN'
+Write-Host $cliOut
+Write-Host 'PA25_PRODUCT_CLI_STDOUT_END'
+Write-Host "PA25_PRODUCT_CLI_EXIT_CODE=$cliExit"
+if($null -eq $cliExit -or $cliExit -ne 0){throw "Installed CLI process exit failure: $cliExit"}
+if([string]::IsNullOrWhiteSpace($cliOut) -or !$cliOut.TrimStart().StartsWith('{')){throw 'Installed CLI stdout is not a JSON object'}
+$report=ConvertFrom-Json -InputObject $cliOut -ErrorAction Stop
+if($null -eq $report -or $report -is [array] -or $report.cancelled -isnot [bool]){throw 'Installed CLI invalid JSON report shape'}
+foreach($field in @('files','bytes','skipped','error_count','ioc_matches')){
+ if($report.$field -isnot [int] -and $report.$field -isnot [long]){throw "Installed CLI missing or invalid integer $field"}
+}
+if($report.files -ne 100 -or $report.bytes -ne $cliBytes -or $report.cancelled -or $report.skipped -ne 0 -or $report.error_count -ne 0 -or $report.ioc_matches -ne 3 -or @($report.findings|Where-Object {$_.evidence -eq 'ioc_match'}).Count -ne 3){throw 'Installed CLI exact count/byte/IOC regression failed'}
 Write-Host "PA25_PRODUCT_CLI_100_FILES_3_IOC_PASS bytes=$cliBytes"
 function Find-RowAction($window,[string]$path,[string[]]$names){
  $nodes=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)

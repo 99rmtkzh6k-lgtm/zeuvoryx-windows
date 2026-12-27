@@ -34,18 +34,31 @@ def verify_new_app(app, sha):
         raise ValueError("new EXE does not contain all approved STT pins")
     c.require_pe(exe)
 
-def compose(app, rt, stt, work, icon, exe_sha, source):
+def canonical_whisper_license(data):
+    # Windows checkout may materialize CRLF. Canonicalize line endings only,
+    # then require BOTH exact authenticated upstream identities.
+    canonical=data.replace(b"\r\n",b"\n")
+    if (hashlib.sha1(f"blob {len(canonical)}\0".encode()+canonical).hexdigest()!="acb96ce78e0486e9dc7602cdcdd2f491c34f335a"
+            or hashlib.sha256(canonical).hexdigest()!="e562a2ddfaf8280537795ac5ecd34e3012b6582a147ef69ba6a6a5c08c84757d"):
+        raise ValueError("Whisper license canonical bytes differ")
+    return canonical
+
+def verify_prior_base(receipt, prior):
+    fields=("source_commit","source_run","source_artifact","identity_exe_sha256","files","file_count","bytes","room","runtime_pinned_files")
+    if prior.get("result")!="PASS_COMPOSITION_ONLY" or any(receipt[k]!=prior.get(k) for k in fields):
+        raise ValueError("reconstructed base differs from prior verified composition")
+
+def compose(app, rt, stt, work, icon, exe_sha, source, prior_base=None):
+    license_bytes=canonical_whisper_license((HERE/"whisper.cpp-LICENSE.txt").read_bytes())
     stt_files=verify_hybrid(stt)
     verify_new_app(app,exe_sha)
     receipt=c.compose(app,rt,c.runtime.ROOT,work,c.runtime.pinned_inventory(c.runtime.ROOT,True),exe_sha,source)
+    if prior_base is not None:verify_prior_base(receipt,prior_base)
     payload=work/"payload"
     shutil.copytree(stt,payload/"ZeusSTT")
     if verify_hybrid(payload/"ZeusSTT")!=stt_files:raise ValueError("hybrid copy differs")
     notices=payload/"licenses"/"ZeusSTT";notices.mkdir(parents=True)
     copy_vosk_license(notices/"Vosk-API-COPYING.txt")
-    license_bytes=(HERE/"whisper.cpp-LICENSE.txt").read_bytes()
-    if hashlib.sha1(f"blob {len(license_bytes)}\0".encode()+license_bytes).hexdigest()!="acb96ce78e0486e9dc7602cdcdd2f491c34f335a":
-        raise ValueError("Whisper license blob differs")
     (notices/"whisper.cpp-LICENSE.txt").write_bytes(license_bytes)
     provenance={"scope":"internal LAB only; distribution review incomplete",
                 "hybrid_source_commit":"a80572efbc1c4ae09bbbf89fcb6d476ec3b63228",
@@ -74,4 +87,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     for k in ("app","runtime","stt","work","icon"):p.add_argument(k,type=Path)
     p.add_argument("sha");p.add_argument("commit");p.add_argument("run",type=int);p.add_argument("artifact",type=int)
-    a=p.parse_args();compose(a.app,a.runtime,a.stt,a.work,a.icon,a.sha,(a.commit,a.run,a.artifact))
+    p.add_argument("--prior-base",type=Path)
+    a=p.parse_args()
+    prior=json.loads(a.prior_base.read_text(encoding="utf-8")) if a.prior_base else None
+    compose(a.app,a.runtime,a.stt,a.work,a.icon,a.sha,(a.commit,a.run,a.artifact),prior)

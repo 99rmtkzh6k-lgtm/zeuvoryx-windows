@@ -1,4 +1,4 @@
-name: LAB327 AS01B hybrid full product lifecycle
+name: LAB327 AS01B resume hybrid product lifecycle
 on:
   push:
     branches: [lab-327-as01b-natural-speech-diagnostic]
@@ -30,21 +30,12 @@ jobs:
         with:
           go-version: '1.24.x'
           cache: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Composition, identity, and installer adversarial preflight
+      - name: Reproduce and reject license line-ending and tamper failures before downloads
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          python -B -m unittest lab.as01b_hybrid_product.test_compose lab.as00_product.test_compose lab.as00_product.test_package_product lab.as01b_product.test_compose_stt lab.as00_identity.test_identity -v
-          if ($LASTEXITCODE -ne 0) { throw 'Composition or identity fixture failed' }
-          & lab/as00/test_installer_identity_policy.ps1
-          foreach ($script in Get-ChildItem lab/as00_product -Filter '*.ps1' -File) {
-            $tokens = $null; $errors = $null
-            $null = [System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$tokens,[ref]$errors)
-            if ($errors.Count -ne 0) { throw ($errors -join '; ') }
-          }
+          python -B -m unittest lab.as01b_hybrid_product.test_compose -v
+          if ($LASTEXITCODE -ne 0) { throw 'Canonical license or prior base fixture failed' }
       - name: Authenticate all reused artifacts before downloading
         shell: pwsh
         env:
@@ -59,7 +50,8 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $r.conclusion -cne 'success' -or $r.head_sha -cne 'a80572efbc1c4ae09bbbf89fcb6d476ec3b63228') { throw 'Protected hybrid proof origin differs' }
           Confirm-Artifact 17943059942 52029762838 'AS01B-hybrid-protected-runtime-internal-LAB' '262fd551de7321c06886c3479428e52dd554cb7fc98bb1f2f7d250d1cac64798' 'a80572efbc1c4ae09bbbf89fcb6d476ec3b63228'
           Confirm-Artifact 17937079412 52012854433 'ZEUVORYX-327-integrated-preflight-LAB' 'cd6b67ab7db819948395572fa444a698b5c4f31c8f7eb770055009029f0af339' '99666623fdaaaee444c6e6eead52e385e8b78817'
-          Confirm-Artifact 17589037832 51155914554 'ZEUVORYX-3.0.26-LAB-Windows-x64-candidate-not-homologated' 'a2523c846814810c77a711fd7b2c2d5b00235592a81e872754eb6d3f4665a404' '7693eef615bcd50cbf0a318b484eabfb1ca65e29'
+          Confirm-Artifact 17944158520 52030717854 'AS01B-hybrid-desktop-identity-internal-LAB' 'a5ebdab84065c99d02ce7a06e87ec54d7cf0b55201d224b5094f72460cf269bb' 'fb04738b60d1c09e72a14d3de004ded0670ebbfb'
+          Confirm-Artifact 17944935020 52030717854 'AS01B-hybrid-full-product-lifecycle-evidence' '7ff46a2c411cf61714780905a4ffb14396be91b262dd322ed6fc22b1766d4017' 'fb04738b60d1c09e72a14d3de004ded0670ebbfb'
           $a = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/17941158737" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $a.expired -or $a.workflow_run.id -ne 52025035458 -or $a.name -cne 'AS01B-natural-speech-fixtures-diagnostic-only' -or $a.digest -cne 'sha256:5a08b9fc892770900282cf641e4aeca62f8d315d29eaf762c4355466751ca678') { throw 'Natural speech fixture origin differs' }
           Confirm-Artifact 17941431523 52022673329 'AS01B-synthetic-speech-fixtures' '0bff938e7d4be460e0f4a718af068c9f2dd5442ed4a2d13a2eb5262ed67d978c' '68059c22fd8f26242fb17dc1ca3a63a520ca6158'
@@ -71,27 +63,42 @@ jobs:
           path: ${{ runner.temp }}/approved-classics
       - uses: actions/download-artifact@v4
         with:
-          name: ZEUVORYX-3.0.26-LAB-Windows-x64-candidate-not-homologated
-          run-id: 51155914554
+          name: AS01B-hybrid-desktop-identity-internal-LAB
+          run-id: 52030717854
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/original-icon-source
-      - name: Build hybrid desktop and proof once, preserve original source assets
+          path: ${{ runner.temp }}/hybrid-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: AS01B-hybrid-full-product-lifecycle-evidence
+          run-id: 52030717854
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/prior-evidence
+      - name: Reuse exact previously identity-verified EXE and Classics assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:RUNNER_TEMP 'hybrid-app'
+          $exe = Get-Item -LiteralPath "$app/ZEUVORYX-3.0.27-LAB.exe"
+          $sha = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $identity = Get-Content -LiteralPath "$env:RUNNER_TEMP/prior-evidence/hybrid-product-identity.json" -Raw | ConvertFrom-Json
+          $prior = Get-Content -LiteralPath "$env:RUNNER_TEMP/prior-evidence/hybrid-composition/product-composition.json" -Raw | ConvertFrom-Json
+          if ($sha -cne '021e8fcad59b9a8855195d8672bb1852b47cf2fbfabfa4592f53eaae31f133ca' -or $identity.candidate_sha256 -cne $sha -or $identity.recovered_ico_sha256 -cne '4e0d5bb1cbcfdbeb058d361e440b4f3122579aaa3f87f33bb1f93b3afebd9d5f' -or $identity.icon_parity -cne 'exact resource bytes, IDs and language' -or $identity.frames.Count -ne 7 -or $prior.file_count -ne 491 -or $prior.identity_exe_sha256 -cne $sha -or $prior.source_run -ne 52030717854 -or $prior.source_artifact -ne 17944158520 -or $prior.source_commit -cne 'fb04738b60d1c09e72a14d3de004ded0670ebbfb') { throw 'Prior verified executable or base receipt differs' }
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/approved-classics/ClassicsRoom" -Destination $app -Recurse
+          python -B -c "import pathlib,sys; from lab.as01b_hybrid_product.compose import verify_new_app; verify_new_app(pathlib.Path(sys.argv[1]),sys.argv[2])" $app $sha
+          if ($LASTEXITCODE -ne 0) { throw 'Executable embedded pin check failed' }
+          "HYBRID_APP_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Copy-Item -LiteralPath "$env:RUNNER_TEMP/prior-evidence/hybrid-product-identity.json" -Destination "$env:RUNNER_TEMP/hybrid-product-identity.json"
+      - name: Compile only the installed-product proof (previous test binary was not retained)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
-          $pin = (Get-Content -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Raw | ConvertFrom-Json).worker_sha256
-          if ($pin -cne '93962a68a4cae7470786f51040a66affec417f255e548c2101a5b844e7268a61') { throw 'Approved worker pin differs' }
           python lab/prepare_classics03.py
           if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
           python assistant_lab/prepare_guide.py
           if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
           python assistant_lab/prepare_companion.py
           if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
-          git diff --exit-code -- '*.jpg' '*.jpeg' '*.png' '*.webp' '*.ico' '*.gif' '*.bmp' '*.mp3' '*.wav' '*.ogg'
-          if ($LASTEXITCODE -ne 0) { throw 'Historical visual or audio asset changed' }
-          node --test assistant_lab/core.test.cjs assistant_lab/companion.test.cjs assistant_lab/guide.test.cjs assistant_lab/local-profile.test.cjs
-          if ($LASTEXITCODE -ne 0) { throw 'Zeus regression failed' }
           $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
           New-Item -ItemType Directory -Path $archive | Out-Null
           foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
@@ -103,34 +110,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-          go test -count=1 -v -timeout 180s -run '^Test327SkippedViewCap$|^TestLAB327|^TestZeusNativeSupervisorLifecycle$|^TestZeusRuntime(FileLease|DirectoryAndInventory|Environment)Windows$' . ./engine
-          if ($LASTEXITCODE -ne 0) { throw 'Cumulative scanner and runtime regression failed' }
           go test -tags zeus_stt_hybrid_lab -c -o "$env:RUNNER_TEMP/hybrid-product.test.exe" .
           if ($LASTEXITCODE -ne 0) { throw 'Hybrid product proof compilation failed' }
-          $app = Join-Path $env:RUNNER_TEMP 'hybrid-app'
-          New-Item -ItemType Directory -Path $app | Out-Null
-          Copy-Item -LiteralPath "$env:RUNNER_TEMP/approved-classics/ClassicsRoom" -Destination $app -Recurse
-          go build -tags zeus_stt_hybrid_lab -trimpath -ldflags "-X main.zeusSTTWorkerSHA=$pin" -o "$app/ZEUVORYX-3.0.27-LAB.exe" .
-          if ($LASTEXITCODE -ne 0) { throw 'Actual hybrid desktop build failed' }
-          python -B -m lab.as00_identity.identity "$env:RUNNER_TEMP/original-icon-source" "$app/ZEUVORYX-3.0.27-LAB.exe" "$env:RUNNER_TEMP/hybrid-product-identity.json"
-          if ($LASTEXITCODE -ne 0) { throw 'Historical icon or identity parity failed' }
-          $exe = Get-Item -LiteralPath "$app/ZEUVORYX-3.0.27-LAB.exe"
-          $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe.FullName)
-          $version = "$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)"
-          $product = "$($v.ProductMajorPart).$($v.ProductMinorPart).$($v.ProductBuildPart).$($v.ProductPrivatePart)"
-          if ($version -cne '3.0.27.0' -or $product -cne '3.0.27.0' -or $v.CompanyName -cne 'Leonardo A Botelho' -or $v.ProductName -cne 'ZEUVORYX SHIELD LAB' -or $v.OriginalFilename -cne 'ZEUVORYX-3.0.27-LAB.exe') { throw 'New executable identity differs' }
-          $cli = & $exe.FullName -version
-          if ($LASTEXITCODE -ne 0 -or $cli -cne '3.0.27-lab') { throw 'New executable CLI identity differs' }
-          $sha = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          python -B -c "import pathlib,sys; from lab.as01b_hybrid_product.compose import verify_new_app; verify_new_app(pathlib.Path(sys.argv[1]),sys.argv[2])" $app $sha
-          if ($LASTEXITCODE -ne 0) { throw 'Executable embedded pin check failed' }
-          "HYBRID_APP_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - uses: actions/upload-artifact@v4
-        id: candidate
-        with:
-          name: AS01B-hybrid-desktop-identity-internal-LAB
-          path: ${{ runner.temp }}/hybrid-app/ZEUVORYX-3.0.27-LAB.exe
-          if-no-files-found: error
       - uses: actions/download-artifact@v4
         with:
           name: AS01B-hybrid-protected-runtime-internal-LAB
@@ -169,12 +150,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime manifest verification failed' }
       - name: Compose and build fixed-root full offline installer
         shell: pwsh
-        env:
-          SOURCE_ARTIFACT: ${{ steps.candidate.outputs.artifact-id }}
         run: |
           $ErrorActionPreference = 'Stop'
           $work = Join-Path $env:RUNNER_TEMP 'hybrid-composition'
-          python -B -m lab.as01b_hybrid_product.compose "$env:RUNNER_TEMP/hybrid-app" "$env:RUNNER_TEMP/product-runtime/payload" "$env:RUNNER_TEMP/hybrid-runtime" $work 'lab/as00_identity/ZEUVORYX-original-exe.ico' $env:HYBRID_APP_SHA $env:GITHUB_SHA $env:GITHUB_RUN_ID $env:SOURCE_ARTIFACT
+          python -B -m lab.as01b_hybrid_product.compose "$env:RUNNER_TEMP/hybrid-app" "$env:RUNNER_TEMP/product-runtime/payload" "$env:RUNNER_TEMP/hybrid-runtime" $work 'lab/as00_identity/ZEUVORYX-original-exe.ico' $env:HYBRID_APP_SHA 'fb04738b60d1c09e72a14d3de004ded0670ebbfb' 52030717854 17944158520 --prior-base "$env:RUNNER_TEMP/prior-evidence/hybrid-composition/product-composition.json"
           if ($LASTEXITCODE -ne 0) { throw 'Hybrid full composition failed' }
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler absent' }

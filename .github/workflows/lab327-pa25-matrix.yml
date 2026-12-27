@@ -1,10 +1,10 @@
-# One authorized cumulative run from badab58 after the real isolated refusal (52134187185).
+# One authorized cumulative regression from frozen 100012d, with approved quarantine probe 9192696.
 # No previous verdict substitutes for this matrix; legacy run 52133577104 is excluded.
 # No final executable, release, matrix retry or gate decision.
 name: LAB327 P-A.2 Item 5 single installed artifact matrix
 on:
   push:
-    branches: [lab-327-execucao-pa-pd]
+    branches: [lab-327-pa25-matrix-regression]
     paths:
       - '.github/workflows/lab327-pa25-matrix.yml'
 concurrency:
@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   full-product:
-    if: github.ref == 'refs/heads/lab-327-execucao-pa-pd'
+    if: github.ref == 'refs/heads/lab-327-pa25-matrix-regression'
     runs-on: windows-latest
     timeout-minutes: 75
     env:
@@ -37,10 +37,10 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          $base='badab58d5fab303fa4bf3d3f97a64fd8245b58c2'
+          $base='100012d892c7bb5a937b058de200cb7922cfeef6'
           if($env:GITHUB_RUN_ATTEMPT -cne '1'){throw 'Matrix retry not authorized'}
           if((git rev-parse HEAD^) -cne $base){throw 'Unexpected cumulative matrix parent'}
-          git diff --exit-code $base -- . ':(exclude).github/workflows/lab327-pa25-matrix.yml'
+          git diff --exit-code $base HEAD -- . ':(exclude).github/workflows/lab327-pa25-matrix.yml' ':(exclude)lab/as00_product/prove_zeus_uia.ps1' ':(exclude)lab/pa25/installed_ui_probe.ps1'
           if($LASTEXITCODE -ne 0){throw 'Unauthorized path differs from approved checkpoint'}
           Write-Host "PA25_CUMULATIVE_AUTHORIZED_CHECKPOINT=$base"
           Write-Host "PA25_CUMULATIVE_RUN_ID=$env:GITHUB_RUN_ID"

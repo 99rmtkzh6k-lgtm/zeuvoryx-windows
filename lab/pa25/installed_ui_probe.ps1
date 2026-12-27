@@ -12,7 +12,11 @@ $installedSha=(Get-FileHash -LiteralPath $app).Hash.ToLowerInvariant()
 if($installedSha -cne $receipt.identity_exe_sha256){throw 'Installed application SHA differs'}
 Write-Host 'PA25_PRODUCT_INSTALLED_EXE_SHA256'
 Write-Host $installedSha
-. (Join-Path $PSScriptRoot 'prove_zeus_uia.ps1')
+$approvedQProbe=Join-Path $PSScriptRoot 'prove_zeus_uia.ps1'
+$approvedQProbeHash=(Get-FileHash -LiteralPath $approvedQProbe -Algorithm SHA256).Hash.ToLowerInvariant()
+if($approvedQProbeHash -cne 'aa51e5d09355e85bcc48b0eb0ab8db2430f875b90e4efce57b56932a235f4670'){throw 'Approved quarantine probe SHA-256 mismatch'}
+Write-Host "PA25_PRODUCT_APPROVED_QUARANTINE_PROBE_SHA256=$approvedQProbeHash"
+. $approvedQProbe
 $profile=[Environment]::GetFolderPath('UserProfile')
 $local=[Environment]::GetFolderPath('LocalApplicationData')
 $roaming=[Environment]::GetFolderPath('ApplicationData')
@@ -112,19 +116,6 @@ foreach($field in @('files','bytes','skipped','error_count','ioc_matches')){
 if($report.files -ne 100 -or $report.bytes -ne $cliBytes -or $report.cancelled -or $report.skipped -ne 0 -or $report.error_count -ne 0 -or $report.ioc_matches -ne 3 -or @($report.findings|Where-Object {$_.evidence -eq 'ioc_match'}).Count -ne 3){throw 'Installed CLI exact count/byte/IOC regression failed'}
 Write-Host "PA25_PRODUCT_CLI_100_FILES_3_IOC_PASS bytes=$cliBytes"
 }
-function Find-RowAction($window,[string]$path,[string[]]$names){
- $nodes=$window.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
- $labels=@($nodes|Where-Object {$_.Current.Name -ceq $path})
- if($labels.Count -ne 1){return $null}
- $walker=[System.Windows.Automation.TreeWalker]::ControlViewWalker
- $parent=$labels[0]
- for($i=0;$i -lt 5;$i++){
-  $parent=$walker.GetParent($parent)
-  if(!$parent){return $null}
-  $b=Find-AS01Control $parent '' $names ([System.Windows.Automation.ControlType]::Button)
-  if($b){return $b}
- }
-}
 $process=Start-Process -FilePath $app -WorkingDirectory $root -PassThru
 try{
  $pr=Get-CimInstance Win32_Process -Filter "ProcessId=$($process.Id)"
@@ -187,7 +178,14 @@ try{
  for($i=0;$i -lt 1024;$i++){[IO.File]::WriteAllBytes((Join-Path $scanRoot ('{0:D5}.bin' -f $i)),$bytes)}
  $quarantineTarget=Join-Path $scanRoot ($tag+'-benign-ioc.txt')
  [IO.File]::WriteAllText($quarantineTarget,'ZEUVORYX benign UI quarantine '+$tag)
- $targetHash=(Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant()
+ # Bind the approved helper to the already-running cumulative matrix session.
+ $script:AS01QContext=@{expectedSid=$ExpectedSid;stage='seed_and_scan';failureCaptured=$false;root=$w;target=$null;rowNames=$null;rowSelection=$null;pid=$process.Id;finishClock=$null}
+ $ctx=$script:AS01QContext
+ $targetHash=(Get-FileHash -LiteralPath $quarantineTarget -Algorithm SHA256).Hash.ToLowerInvariant()
+ $ctx['target']=$quarantineTarget;$ctx['targetHash']=$targetHash;$ctx['qdir']=$qdir
+ Write-AS01QRecord 'PA25_Q_HASH_BEFORE' ([ordered]@{path=$quarantineTarget;sha256=$targetHash})
+ $ctx['stage']='seed_and_scan'
+ Write-AS01QSession
  Invoke-Button $w '' @('Inteligência de ameaças','Threat intelligence','Inteligencia de amenazas')
  Set-AS01Value $w 'intelList' @() ($targetHash+' PA25 benign quarantine fixture')
  Invoke-Button $w 'intelImport' @()
@@ -213,31 +211,52 @@ try{
   if($n -and $new.Count -eq 1 -and (Find-AS01Control $n 'quick' @() $buttonType)){$n}
  } 30 'actual replacement browser and UI'
  $w=$recovered
+ $ctx['root']=$w
  $finished=Wait-AS01 {
    $events=@(Read-Events|Where-Object {$_.ScanID -eq $started.ScanID -and $_.Kind -eq 'scan_finished'})
    if($events.Count -eq 1){$events[0]}elseif($events.Count -gt 1){throw 'Duplicate finish receipt'}
  } 180 'same scan completion receipt'
+ $ctx['finishClock']=[Diagnostics.Stopwatch]::StartNew()
  $relevant=@(Read-Events|Where-Object {$_.ScanID -eq $started.ScanID})
  $saved=Read-Authenticated (Join-Path $auditDir ("report-"+$started.ScanID+".json"))
  if(@($relevant|Where-Object {$_.Kind -eq 'scan_started'}).Count -ne 1 -or $relevant.Count -ne 2 -or $finished.Cancelled -or $saved.scan_id -cne $started.ScanID -or $finished.Files -lt 1024){throw 'Scan receipt continuity not established'}
  Write-Host "PA25_PRODUCT_RECOVERY_RECEIPTS_PASS id=$($started.ScanID) files=$($finished.Files) bytes=$($finished.Bytes)"
+ $ctx['recoveryReceipt']=[ordered]@{scan_id=$started.ScanID;finished_files=$finished.Files;finished_bytes=$finished.Bytes;cancelled=$finished.Cancelled;at_utc=[DateTime]::UtcNow.ToString('o');old_browser_pid=$row.ProcessId}
  # The actual alert and quarantine UI must operate on precisely the unique benign file.
  if(@($saved.findings|Where-Object {$_.path -ieq $quarantineTarget -and $_.evidence -eq 'ioc_match' -and $_.quarantine_eligible}).Count -ne 1){throw 'Expected benign IOC finding absent'}
+ $ctx['stage']='open_alerts'
  Invoke-Button $w '' @('Alertas','Alerts','Alertas')
- $isolate=Wait-AS01 {Find-RowAction $w $quarantineTarget @('Isolar arquivo','Isolate file','Aislar archivo')} 20 'exact benign alert action'
- Invoke-AS01Control $isolate
+ $ctx['stage']='select_isolate';$ctx['rowNames']=@('Isolar arquivo','Isolate file','Aislar archivo')
+ Invoke-AS01QReadyRowAction $w $quarantineTarget $ctx.rowNames 'invoke_isolate'
+ $ctx['stage']='confirm_isolate';$ctx['rowNames']=$null
  Invoke-Button $w 'yes' @('Confirmar','Confirm')
+ $ctx['stage']='verify_isolate'
  $null=Wait-AS01 {if(!(Test-Path -LiteralPath $quarantineTarget)){$true}} 20 'actual quarantine move'
  $meta=@(Get-ChildItem -LiteralPath $qdir -File -Filter '*.json'|ForEach-Object {Get-Content -LiteralPath $_.FullName -Raw|ConvertFrom-Json}|Where-Object {$_.original -ieq $quarantineTarget})
  if($meta.Count -ne 1 -or $meta[0].sha256 -cne $targetHash){throw 'Quarantine metadata identity mismatch'}
  $binary=Join-Path $qdir ($meta[0].id+'.bin')
- if((Get-FileHash -LiteralPath $binary).Hash.ToLowerInvariant() -cne $targetHash){throw 'Quarantine bytes differ'}
+ $metadataPath=Join-Path $qdir ($meta[0].id+'.json')
+ $quarantineHash=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+ $originalResidual=Test-Path -LiteralPath $quarantineTarget -PathType Leaf
+ Write-AS01QRecord 'PA25_Q_HASH_DURING' ([ordered]@{original=$quarantineTarget;original_exists=$originalResidual;item_id=$meta[0].id;metadata_sha256=$meta[0].sha256;blob_sha256=$quarantineHash})
+ if($quarantineHash -cne $targetHash -or $originalResidual){throw 'Quarantine bytes or original absence differ'}
+ Write-Host 'PA25_Q_ISOLATION_BYTES_CONFIRMED'
+ $ctx['stage']='open_quarantine'
  Invoke-Button $w '' @('Quarentena','Quarantine','Cuarentena')
- $restore=Wait-AS01 {Find-RowAction $w $quarantineTarget @('Restaurar','Restore')} 20 'exact quarantine restore action'
- Invoke-AS01Control $restore
+ $ctx['stage']='select_restore';$ctx['rowNames']=@('Restaurar','Restore')
+ Invoke-AS01QReadyRowAction $w $quarantineTarget $ctx.rowNames 'invoke_restore'
+ $ctx['stage']='confirm_restore';$ctx['rowNames']=$null
  Invoke-Button $w 'yes' @('Confirmar','Confirm')
- $null=Wait-AS01 {if((Test-Path -LiteralPath $quarantineTarget -PathType Leaf) -and !(Test-Path -LiteralPath $binary)){$true}} 20 'actual quarantine restore'
- if((Get-FileHash -LiteralPath $quarantineTarget).Hash.ToLowerInvariant() -cne $targetHash){throw 'Restored bytes differ'}
+ $ctx['stage']='verify_restore'
+ $null=Wait-AS01 {if((Test-Path -LiteralPath $quarantineTarget -PathType Leaf) -and !(Test-Path -LiteralPath $binary) -and !(Test-Path -LiteralPath $metadataPath)){$true}} 20 'actual quarantine restore and removal of blob and metadata'
+ $restoredHash=(Get-FileHash -LiteralPath $quarantineTarget -Algorithm SHA256).Hash.ToLowerInvariant()
+ $blobResidual=Test-Path -LiteralPath $binary
+ $metadataResidual=Test-Path -LiteralPath $metadataPath
+ Write-AS01QRecord 'PA25_Q_HASH_AFTER' ([ordered]@{path=$quarantineTarget;sha256=$restoredHash;blob_exists=$blobResidual;metadata_exists=$metadataResidual})
+ if($restoredHash -cne $targetHash -or $blobResidual -or $metadataResidual){throw 'Restored bytes or residual quarantine state differ'}
+ $ctx['stage']='roundtrip_completed'
+ Write-AS01QRecord 'PA25_Q_RECOVERY_RECEIPT' $ctx.recoveryReceipt
+ Write-AS01QFileState
  Write-Host 'PA25_PRODUCT_QUARANTINE_ROUNDTRIP_PASS'
  Invoke-Button $w '' @('Visão geral','Overview','Vista general')
  $previous=@(Read-Events)

@@ -1,0 +1,73 @@
+name: LAB 12 inventory 17505201827 only
+on:
+  push:
+    branches: [lab-327-item12-clamav-17505201827]
+    paths: [.github/workflows/lab327-item12-archive.yml]
+permissions:
+  actions: read
+jobs:
+  inventory:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check complete archived ClamAV without updates
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: 99rmtkzh6k-lgtm/zeuvoryx-windows
+        run: |
+          @'
+          from pathlib import Path
+          from hashlib import sha256
+          from zipfile import ZipFile
+          import os, subprocess, sys
+          root = Path(os.environ['RUNNER_TEMP']) / 'lab12'
+          root.mkdir()
+          archive = root / 'original.zip'
+          expected = {"clamav/clamscan.exe":[292352,"0662897fc4a4bdc2e27edc0a2740b78b94a5e78588af5cc60f6d04fe02d96be0"],"clamav/clamsubmit.exe":[230912,"0cd76a5cb23a9297023318bf7c894021af20194fbe6fe45617aeee10979ae62b"],"clamav/concrt140.dll":[322560,"4f500992a53c41a0ba44a11c33c481d8763505a7453be12d85107856ab8fb332"],"clamav/freshclam.exe":[264192,"63092fb85ab8dbc685d77448d50480f2b27af01a83e5b4c9da689c0f85eef5c1"],"clamav/json-c.dll":[64000,"f0483e7bdd1d0d53ade1ffa86786e989969ac3ccdc508436f025a5e6cb04158e"],"clamav/libbz2.dll":[78336,"52fcbab1be0523b7adb6f016f351da1f81e1f0f228fda54cbcd2da5d2429f2b3"],"clamav/libclamav.dll":[31223296,"7626eed468c71aaa4ea275bdb44eb8e1ff8d82d55eafe014876d375812e09a64"],"clamav/libclammspack.dll":[116736,"4ae8de0eb79aa25c5a9a11b0b8f28245c9f1dafd674c5cf20bb28736ab0bc9fa"],"clamav/libclamunrar.dll":[442368,"7512d919ad04893fb26c13ff3d33ed6ecdc7d354793c07ac99677ade313e48eb"],"clamav/libclamunrar_iface.dll":[46592,"06b24fde7ad4a12fe0696d8e2df823fa9f334c97da16bf4ec2449acabc7ff430"],"clamav/libcrypto-3-x64.dll":[7049216,"e3c206d86d70f99b89048870429e310e5466d5ffbb4865709696f8f0685087ec"],"clamav/libcurl.dll":[851456,"0dfd6176867261c37170e4d15b059c283dc6aee5aaa7df034200c4c3f8708ca4"],"clamav/libfreshclam.dll":[29216256,"9027b594708752414456f624133ea3335754cc52dda6e2bc31818912930b0fb2"],"clamav/libssl-3-x64.dll":[1303552,"d6015f8a2c2b01c7c5dfd81cfc9fc90566aa312c278671dd29a23916e208de65"],"clamav/libxml2.dll":[1215488,"7a38ab4b6000444fb73baa27054f63893c66dff9734e8d18b7da78426fcc9116"],"clamav/msvcp140.dll":[575056,"a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde"],"clamav/msvcp140_1.dll":[35808,"91cd05c16c61c39788c47434602a59c17f5b08dbb3eee04ce85f8d5b70e8e604"],"clamav/msvcp140_2.dll":[268880,"713f17b253d802d283d306ce75647e37d83a546aeb1a881e5d9e529e856c007e"],"clamav/msvcp140_codecvt_ids.dll":[31744,"d52d349fbbe6abc61965c07e04cc82d8ee0cea1de7faf90a838964e3f40acedd"],"clamav/msvcp140_atomic_wait.dll":[50664,"aede4ec454a82f146eb4a721e616e2086870107d88aabc6b0bd1eea0a505d935"],"clamav/nghttp2.dll":[156672,"eadc95dc640c8bfafceabd2c81423341956f3245803a244ef78f55c63fc9c18e"],"clamav/pdcurses.dll":[251904,"7c92a1cb87fca56545159e98eed15d576197f88edaa06d10a73812ea79a2db49"],"clamav/pcre2-8.dll":[386048,"158e432bb60f5b954664ead53251afcecc9a9e366004169660ac9e5f5f1a5a32"],"clamav/pthreadVC3.dll":[103936,"b671e3d2f2ea28bd2630e59caf82c6356322c7dbae7b350733f936b92448bafc"],"clamav/vcruntime140.dll":[119888,"02c6aa0e6e624411a9f19b0360a7865ab15908e26024510e5c38a9c08362c35a"],"clamav/vcruntime140_1.dll":[49640,"7dd9aa02e271c68ca6d5f18d651d23a15d7259715af43326578f7dde27f37637"]}
+          extra = {"clamav/copying.txt":[18738,"0c4fd2fa9733fc9122503797648710851e4ee6d9e4969dd33fcbd8c63cd2f584"],"clamav/copying/copying.lgpl":[26527,"a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"],"clamav/copying/copying.yara":[11532,"a20d6317c5384e8d4c05f9c31097878675d9429ec46090656166039cc10bc957"],"clamav/copying/copying.bzip2":[2049,"d72a145c90918184a05ef65a04c9e6f7466faa59bc1b82c8f6a8ddc7ddcb9bed"],"clamav/copying/copying.curl":[1088,"8c8824f50e73a021f5dde1fccbf69685939247399a33a32abab1fa448c9ddabb"],"clamav/copying/copying.file":[1872,"dfb818a0d41411c6fb1c193c68b73018ceadd1994bda41ad541cbff292894bc6"],"clamav/copying/copying.getopt":[1125,"6dce638b76399e7521ad8e182d3e33e4496c85b3b69b6ff434b53017101e82ad"],"clamav/copying/copying.llvm":[3249,"e3a9b913515a42f8ff3ef1551c3a2cdba383c39ed959729e0e2911219496ad74"],"clamav/copying/copying.lzma":[210,"c7cbcf00b59dc61165b655b45bf6c21bb685d593861e7abbc78460c499167b42"],"clamav/copying/copying.pcre":[2515,"accdcf2455c07b99abea59016b3663eaef926a92092d103bfaa25fed27cf6b24"],"clamav/copying/copying.regex":[1762,"e2c1395a3d9fea6d5d25847c9d783db6e2cc8b085b4025861f459139c5dfd90b"],"clamav/copying/copying.unrar":[2403,"1faccc6b5c7b958fb807a3f573d5be9bf7889fe898f7e0617c544b05a81bfd00"],"clamav/copying/copying.zlib":[885,"c2f77553f8d870c5635b0dace0519253233f172b33ce1fdf6578610706294eee"],"clamav/news.md":[309138,"c6e739248dec9dc4292d148a086db4ed68cbc1b7894283897fe6f1a05f98514a"],"clamav/readme.md":[5659,"9506726860097fcf9485af4fcd899fcb6114db780be0dc3d99e0a3f3f27004c6"],"clamav/certs/clamav.crt":[1976,"60200e4b4b1b1b7257bb4550487aeb142034341f3300a8526e77a3134a940e9d"],"clamav/conf_examples/clamd.conf.sample":[25159,"2a8d8e6f72f46d44db7d1ba85b7013366b1b1f83c51a21aba879b854675591df"],"clamav/conf_examples/freshclam.conf.sample":[7793,"bae6d8cc4cebdd801fc62ff57c323f3bad5bcd9d06e866de0d6ca029ddd1b3d2"]}
+          with archive.open('wb') as dst:
+              subprocess.run(['gh','api','repos/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/artifacts/17505201827/zip'],stdout=dst,check=True)
+          del os.environ['GH_TOKEN']
+          def digest(f):
+              h=sha256()
+              while chunk:=f.read(1048576): h.update(chunk)
+              return h.hexdigest()
+          with archive.open('rb') as src: checksum=digest(src)
+          print('ZIP',archive.stat().st_size,checksum)
+          if archive.stat().st_size!=361340673 or checksum!='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36':
+              sys.exit('STOP ZIP identity')
+          seen=set()
+          db={}
+          fail=[]
+          other=[]
+          with ZipFile(archive) as z:
+              for item in z.infolist():
+                  if item.is_dir(): continue
+                  name=item.filename.replace(chr(92),'/').casefold()
+                  kind=Path(name).suffix
+                  if not name.startswith('clamav/') and kind not in ('.cvd','.cld','.cud','.ndb','.hdb','.ldb','.cbc','.db','.zip','.7z','.cab','.tar','.gz'): continue
+                  if name in seen: sys.exit('duplicate '+ascii(name))
+                  seen.add(name)
+                  with z.open(item) as src: h=digest(src)
+                  ref=expected.get(name,extra.get(name))
+                  label='PE25' if name in expected else 'REF27' if name in extra else 'NO_REFERENCE'
+                  ok=ref==[item.file_size,h]
+                  print(label,'MATCH' if ok else 'UNVERIFIED' if not ref else 'MISMATCH',ascii(name),item.file_size,h)
+                  if ref and not ok: fail.append(name)
+                  if not ref: other.append(name)
+                  if kind in ('.cvd','.cld'): db[Path(name).stem]=name
+                  if ok and name in expected:
+                      dst=root/'ClamAV'/Path(name).name
+                      dst.parent.mkdir(exist_ok=True)
+                      with z.open(item) as src, dst.open('xb') as out:
+                          while chunk:=src.read(1048576): out.write(chunk)
+                      with dst.open('rb') as f:
+                          if digest(f)!=h: sys.exit('write mismatch '+name)
+          missing=sorted(set(expected)-seen)
+          bases=sorted({'main','daily','bytecode'}-set(db))
+          print('PE25',len(expected),'missing',missing,'mismatch',fail,'unverified',other)
+          print('DATABASE FOUND',db,'MISSING',bases,flush=True)
+          if missing or fail or bases or other: sys.exit('STOP incomplete or unverified ClamAV set')
+          '@ | python -u -
+          exit $LASTEXITCODE

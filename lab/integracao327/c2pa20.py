@@ -117,6 +117,30 @@ def collect(out):
     write_json(out/"media.json",receipt)
     print("C2PA20_MEDIA",json.dumps(receipt,sort_keys=True),flush=True)
 
+RECOVERED_ARTIFACT=18073127033
+RECOVERED_ZIP="fc6a0c9493127942171c907bb969ab0742d8c3141b95658ca276faf7433e67e9"
+RECOVERED_FILES={"media-verifier/CHANGELOG.md":{"bytes":43315,"sha256":"082dab9b37af22901ec4a4636b1741655c6a4192e5d00e047d2fa9d6cbd9ac97"},"media-verifier/LICENSE-APACHE":{"bytes":11335,"sha256":"86bdd5dafab77451044b6fd6d2efab23e3410ce658eb097f04c04f4f54aed62f"},"media-verifier/LICENSE-MIT":{"bytes":1083,"sha256":"89375a50de90d2dcaa04406086da832ad452ebcaf6ab402ef3d51b8401a67c71"},"media-verifier/README.md":{"bytes":3826,"sha256":"294c8cf8456c6f40a7233788f8e622973ba481c7b33087681c0147667e30b4aa"},"media-verifier/c2patool.exe":{"bytes":29233152,"sha256":"53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1"}}
+
+def restore(out):
+    """Reuse the successful media recovery from run 52350362148, without reopening the historical source."""
+    out.mkdir(parents=True,exist_ok=False)
+    repo=os.environ["GITHUB_REPOSITORY"]
+    data=subprocess.check_output(["gh","api",f"repos/{repo}/actions/artifacts/{RECOVERED_ARTIFACT}/zip"])
+    need(len(data)==11533558 and digest(data)==RECOVERED_ZIP,"recovered media artifact identity mismatch")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names=[i.filename for i in z.infolist() if not i.is_dir()]
+        expected={"media.json"}|{"media/"+n for n in RECOVERED_FILES}
+        need(len(names)==len(expected) and set(names)==expected,"recovered media artifact inventory mismatch")
+        for name in sorted(expected):
+            target=out.joinpath(*name.split("/"))
+            target.parent.mkdir(parents=True,exist_ok=True)
+            with target.open("xb") as stream:
+                stream.write(z.read(name))
+    need(c.inventory(out/"media")==RECOVERED_FILES,"recovered media hash mismatch")
+    receipt=read_json(out/"media.json")
+    need(receipt["files"]==RECOVERED_FILES and receipt["source_artifact"]==ORIGIN and receipt["source_commit"]==ORIGIN_SHA and receipt["custody_artifact"]==CUSTODY and receipt["custody_zip_sha256_verified"]==CUSTODY_ZIP and receipt["source_zip_sha256_metadata"]==ORIGIN_ZIP,"recovered receipt mismatch")
+    print("C2PA20_RECOVERED_MEDIA_REUSED",RECOVERED_ARTIFACT,RECOVERED_ZIP,flush=True)
+
 def attach(base,media_bundle,work,receipt_sha,media_receipt_sha):
     """Extend a verified composition into a separate LAB copy; no installation."""
     c.ordinary(base)
@@ -179,6 +203,7 @@ if __name__=="__main__":
     p=argparse.ArgumentParser()
     sub=p.add_subparsers(dest="cmd",required=True)
     a=sub.add_parser("collect");a.add_argument("out",type=pathlib.Path)
+    a=sub.add_parser("restore");a.add_argument("out",type=pathlib.Path)
     a=sub.add_parser("proof")
     for n in ("base","media","work","icon"):a.add_argument(n,type=pathlib.Path)
     a=sub.add_parser("attach")
@@ -186,5 +211,6 @@ if __name__=="__main__":
     a.add_argument("receipt_sha");a.add_argument("media_receipt_sha")
     a=p.parse_args()
     if a.cmd=="collect":collect(a.out)
+    elif a.cmd=="restore":restore(a.out)
     elif a.cmd=="proof":proof(a.base,a.media,a.work,a.icon)
     else:attach(a.base,a.media,a.work,a.receipt_sha,a.media_receipt_sha)

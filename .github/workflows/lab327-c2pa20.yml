@@ -51,14 +51,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-      - name: Recover pinned runtime and notices (no vendor samples)
+      - name: Reuse verified media recovery artifact
         id: collect
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference='Stop'
-          python -m lab.integracao327.c2pa20 collect (Join-Path $env:RUNNER_TEMP 'c2pa20-media')
+          python -m lab.integracao327.c2pa20 restore (Join-Path $env:RUNNER_TEMP 'c2pa20-media')
           if ($LASTEXITCODE -ne 0) { throw 'C2PA custody recovery failed' }
       - name: Stage current LAB test harness and original assets, compose without installing
         shell: pwsh
@@ -83,7 +83,7 @@ jobs:
           Write-Host "C2PA20_AUTHENTICODE=$status"
           if ($status -ne 'NotSigned') {throw 'Unexpected signature status; investigate without changing protection'}
           $test=Join-Path $work 'payload/ZEUVORYX-3.0.27-LAB.exe'
-          & $test -test.v -test.run '^TestC2PA20ExactStagedHelper$'
+          & $test '-test.v' '-test.run=^TestC2PA20ExactStagedHelper$'
           if ($LASTEXITCODE -ne 0) {throw 'Staged helper native version proof failed'}
           Copy-Item -LiteralPath (Join-Path $work 'product-composition.json') -Destination (Join-Path $media 'composition-proof.json')
           Copy-Item -LiteralPath (Join-Path $work 'product.iss') -Destination (Join-Path $media 'installer-file-list-proof.iss')

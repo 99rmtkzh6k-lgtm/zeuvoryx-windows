@@ -1,12 +1,47 @@
-import sys, os, json
+import sys, os, json, time, urllib.request, urllib.error
+sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')
+sys.stderr.reconfigure(encoding='utf-8', errors='backslashreplace')
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 port, raw = sys.argv[1:]
 out = Path(os.environ["SHORTCUT12_OUT"])
 with sync_playwright() as pw:
-    browser = pw.chromium.connect_over_cdp("http://127.0.0.1:" + port, timeout=15000)
-    pages = [p for ctx in browser.contexts for p in ctx.pages if p.locator("#z315ReportShortcut").count()]
+    # The production heartbeat can precede startup of the diagnostic CDP listener.
+    # Wait for the real loopback listener, not for a simulated page or binding.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline = time.monotonic() + 18
+    endpoint = None
+    while time.monotonic() < deadline and endpoint is None:
+        for host in ("127.0.0.1", "[::1]"):
+            candidate = "http://" + host + ":" + port
+            try:
+                with opener.open(candidate + "/json/version", timeout=0.7) as response:
+                    info = json.load(response)
+                if info.get("webSocketDebuggerUrl"):
+                    endpoint = candidate
+                    break
+            except (OSError, urllib.error.URLError, ValueError):
+                pass
+        if endpoint is None:
+            time.sleep(0.25)
+    if endpoint is None:
+        # Record whether the owned WebView process was given the requested flag,
+        # without printing other process command lines or introducing product code.
+        import subprocess
+        command = ("Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | "
+                   "ForEach-Object { [PSCustomObject]@{Pid=$_.ProcessId;Parent=$_.ParentProcessId;"
+                   "ExpectedPort=($_.CommandLine -match '--remote-debugging-port=" + port + "(\\s|$)');"
+                   "HasDebugPort=($_.CommandLine -match '--remote-debugging-port=')} } | ConvertTo-Json -Compress")
+        probe = subprocess.run(["powershell.exe","-NoProfile","-Command",command],capture_output=True,timeout=8)
+        (out/"12-cdp-diagnostic.txt").write_bytes(probe.stdout + b"\n" + probe.stderr)
+        raise RuntimeError("CDP diagnostic loopback listener unavailable after real UI heartbeat")
+    browser = pw.chromium.connect_over_cdp(endpoint, timeout=15000)
+    deadline = time.monotonic() + 10
+    pages = []
+    while time.monotonic() < deadline and not pages:
+        pages = [p for ctx in browser.contexts for p in ctx.pages if p.locator("#z315ReportShortcut").count()]
+        if not pages: time.sleep(0.25)
     assert len(pages) == 1, "Expected one running desktop with shortcut"
     p = pages[0]
     p.set_default_timeout(12000)
@@ -24,7 +59,7 @@ with sync_playwright() as pw:
         expect(p.locator("#reports315")).to_be_visible()
         expect(p.locator("#z315ReportSource")).to_have_value("current")
         print("12.5 waiting for reportText315(current)", flush=True)
-        p.wait_for_function("() => document.getElementById('z315Text').value || document.getElementById('z315ReportStatus').textContent")
+        expect(area).not_to_have_value("", timeout=12000)
         value = area.input_value()
         assert value, status.inner_text()
         report = json.loads(value)

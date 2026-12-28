@@ -98,3 +98,5 @@ jobs:
           path: ${{ runner.temp }}/signature-c-receipts/
           if-no-files-found: ignore
           retention-days: 90
+
+# Probe-only correction: late test bindings use existing native RPC envelope.

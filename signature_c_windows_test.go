@@ -81,11 +81,12 @@ func TestSignatureCWebView(t *testing.T){
 
 const signatureCProof = `(async()=>{
  const z=id=>document.getElementById(id),eq=(v,s)=>{if(!v)throw Error(s)};
- const emit=s=>{const rpc=window._rpc=(window._rpc||{nextSeq:1}),id=rpc.nextSeq++;rpc[id]={resolve:()=>{},reject:()=>{}};window.external.invoke(JSON.stringify({id,method:'labSignatureReceipt',params:[s]}));};
+ const call=(method,...params)=>{const rpc=window._rpc=(window._rpc||{nextSeq:1}),id=rpc.nextSeq++;return new Promise((resolve,reject)=>{rpc[id]={resolve,reject};window.external.invoke(JSON.stringify({id,method,params}));});};
+ const emit=s=>{void call('labSignatureReceipt',s);};
  const wait=async(fn,ms=18000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,75));}throw Error('timeout '+JSON.stringify({ready:document.readyState,year:z('zSignatureArt')?.dataset.year,hidden:z('zSignatureArt')?.hidden,info:typeof window.zvxSignatureInfo}));};
  const frames=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  try{
-  const actual=await window.labSignatureActualYear();
+  const actual=await call('labSignatureActualYear');
   await wait(()=>z('zSignatureArt')&&!z('zSignatureArt').hidden&&Number(z('zSignatureArt').dataset.year)===actual);
   const c=z('zSignatureArt'),main=document.querySelector('.shell>main'),foot=z('zSignatureFooter'),text=z('zSignatureYearText');
   eq(text.textContent==='© '+actual+' ZEUVORYX','initial real year differs');
@@ -99,9 +100,9 @@ const signatureCProof = `(async()=>{
    for(let i=0;i<left.length;i+=4){if(left[i]===right[i]&&left[i+1]===right[i+1]&&left[i+2]===right[i+2]&&left[i+3]===right[i+3])continue;const n=i/4,x=n%1536,y=Math.floor(n/1536);if(x>=679&&x<726&&y>=1436&&y<1451)inner++;else outer++}
    eq(outer===0&&inner>0,label+' changed outside authorized digit region or no change: '+inner+'/'+outer);return inner;
   };
-  eq(await window.labSignatureAdvance(1),'first year override rejected');await wait(()=>c.dataset.year==='2026'&&text.textContent.includes('2026'));await frames();
+  eq(await call('labSignatureAdvance',1),'first year override rejected');await wait(()=>c.dataset.year==='2026'&&text.textContent.includes('2026'));await frames();
   const a=ctx.getImageData(0,0,1536,1536).data,n1=compare(before,a,'2026');
-  eq(await window.labSignatureAdvance(2),'second year override rejected');await wait(()=>c.dataset.year==='2027'&&text.textContent.includes('2027'));await frames();
+  eq(await call('labSignatureAdvance',2),'second year override rejected');await wait(()=>c.dataset.year==='2027'&&text.textContent.includes('2027'));await frames();
   const b=ctx.getImageData(0,0,1536,1536).data,n2=compare(before,b,'2027'),n3=compare(a,b,'rollover');
   eq(c.getAttribute('aria-label')==='ZEUVORYX © 2027 L·A·BOTELHO','accessible year differs');
   const geometry=()=>{const f=foot.getBoundingClientRect(),m=main.getBoundingClientRect(),r=c.getBoundingClientRect(),t=text.getBoundingClientRect();
@@ -115,7 +116,7 @@ const signatureCProof = `(async()=>{
   };
   const sizes=[];
   for(const [w,h] of [[920,650],[736,520],[613,433],[920,650]]){
-   eq(await window.labSignatureResize(w,h),'native window resize rejected');await new Promise(r=>setTimeout(r,350));await frames();sizes.push(geometry());
+   eq(await call('labSignatureResize',w,h),'native window resize rejected');await new Promise(r=>setTimeout(r,350));await frames();sizes.push(geometry());
   }
   eq(sizes[0][0]>sizes[1][0]&&sizes[1][0]>sizes[2][0],'native viewport did not shrink');
   const nav=document.querySelector('nav [data-page="alerts"]'),overview=document.querySelector('nav [data-page="overview"]');

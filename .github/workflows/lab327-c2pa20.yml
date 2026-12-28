@@ -1,0 +1,104 @@
+name: LAB item 20 exact C2PA composition
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-c2pa20.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact uploaded audio and frozen originals
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD:lab/nova-sala/gallery/art) -cne 'f6ffc2546645f5e4830df1546b5aa2c493367b1c') { throw 'Original gallery tree differs' }
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 mismatch' }
+          $p='lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'
+          if ((Get-Item -LiteralPath $p).Length -ne 6330515) {throw 'Wrong audio byte size'}
+          if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -cne '2094fc0e3fce9da7b9300ab1447f4d1ef4a78115f7b26ee39478815683b47419') {throw 'Audio SHA mismatch'}
+          if ((git rev-parse "HEAD:$p") -cne 'f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c') {throw 'Wrong audio Git blob'}
+          Write-Host 'HADES_IDENTITY_PASS'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Recover only pinned custody and original media notices
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          python -m lab.integracao327.c2pa20 collect (Join-Path $env:RUNNER_TEMP 'c2pa20-media')
+          if ($LASTEXITCODE -ne 0) { throw 'C2PA custody recovery failed' }
+      - name: Stage current LAB test harness and original assets, compose without installing
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $base=Join-Path $env:RUNNER_TEMP 'c2pa20-base'
+          $payload=Join-Path $base 'payload'
+          $work=Join-Path $env:RUNNER_TEMP 'c2pa20-composed'
+          $media=Join-Path $env:RUNNER_TEMP 'c2pa20-media'
+          New-Item -ItemType Directory -Path $payload | Out-Null
+          $gallery=Join-Path $payload 'ClassicsRoom/nova-sala/gallery'
+          New-Item -ItemType Directory -Path $gallery | Out-Null
+          Copy-Item -Recurse -LiteralPath 'lab/nova-sala/gallery/art' -Destination $gallery
+          New-Item -ItemType Directory -Path (Join-Path $payload 'lab/music19') | Out-Null
+          Copy-Item -LiteralPath 'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3' -Destination (Join-Path $payload 'lab/music19')
+          go test -c -tags 'build48gate labc2pa20' -o (Join-Path $payload 'ZEUVORYX-3.0.27-LAB.exe') .
+          if ($LASTEXITCODE -ne 0) { throw 'Native test harness build failed' }
+          python -m lab.integracao327.c2pa20 proof $base $media $work lab/as00_identity/ZEUVORYX-original-exe.ico
+          if ($LASTEXITCODE -ne 0) {throw 'C2PA composition proof failed'}
+          $tool=Join-Path $work 'payload/media-verifier/c2patool.exe'
+          $status=(Get-AuthenticodeSignature -LiteralPath $tool).Status.ToString()
+          Write-Host "C2PA20_AUTHENTICODE=$status"
+          if ($status -ne 'NotSigned') {throw 'Unexpected signature status; investigate without changing protection'}
+          $test=Join-Path $work 'payload/ZEUVORYX-3.0.27-LAB.exe'
+          & $test -test.v -test.run '^TestC2PA20ExactStagedHelper$'
+          if ($LASTEXITCODE -ne 0) {throw 'Staged helper native version proof failed'}
+          Copy-Item -LiteralPath (Join-Path $work 'product-composition.json') -Destination (Join-Path $media 'composition-proof.json')
+          Copy-Item -LiteralPath (Join-Path $work 'product.iss') -Destination (Join-Path $media 'installer-file-list-proof.iss')
+          Write-Host 'C2PA20_NO_INSTALLER_COMPILED_NO_FINAL_EXE'
+      - name: Original Build48 3 of 3
+        if: always()
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+      - name: Preserve exact media and composition receipts only
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB-C2PA-0290-media-and-composition
+          path: ${{ runner.temp }}/c2pa20-media/
+          if-no-files-found: error
+          retention-days: 90

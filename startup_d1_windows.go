@@ -125,10 +125,8 @@ func windowsStartupAction(mode string) (string, error) {
 	registered, err := startupD1Registration(mode, startupD1Value, command)
 	if err != nil { return "", err }
 	if mode == "logon" {
-		// D1 owns registration and the silent entry boundary only.
-		// The next separately gated D2 connects the tray to this boundary.
-		// Until D2 the logon route exits without starting scanner, WebView or background work.
-		return "", nil
+		if !registered { return "", nil }
+		return "", startupD2Tray(exe)
 	}
 	return fmt.Sprintf("Inicialização Windows: registro HKCU=%t; ativação efetiva gerenciada pelo Windows.", registered), nil
 }

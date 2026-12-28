@@ -25,6 +25,14 @@ const CSS=`
 #zCompanionRobot3D .zr-core{width:12px;height:12px;left:10px;top:10px;border-radius:50%;background:#76edd4}
 #zCompanionRobot3D .zr-head{transform-origin:0 20px}
 #zCompanionRobot3D .zr-arm{transform-origin:0 0}
+#zCompanionRobot3D[data-state=listening] .zr-head{animation:zr-nod 1.2s alternate infinite ease-in-out}
+#zCompanionRobot3D[data-state=processing] .zr-core{animation:zr-pulse 1s alternate infinite ease-in-out}
+#zCompanionRobot3D[data-state=speaking] .zr-mouth{animation:zr-mouth .28s alternate infinite ease-in-out}
+#zCompanionRobot3D[data-state=speaking] .zr-arm{animation:zr-gesture .8s alternate infinite ease-in-out}
+@keyframes zr-nod{to{rotate:1 0 0 12deg}}
+@keyframes zr-pulse{to{background:#ffe3a0}}
+@keyframes zr-mouth{to{height:7px}}
+@keyframes zr-gesture{to{rotate:1 0 0 -30deg}}
 @media(prefers-reduced-motion:reduce){#zCompanionRobot3D *,#zCompanionRobot3D{animation:none!important}}
 `;
 function mount(doc){

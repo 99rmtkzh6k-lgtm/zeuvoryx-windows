@@ -50,13 +50,39 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-      - name: Isolated WebView2 visible Sascha Ende credit
+      - name: Capture real WebView2 credit only
         shell: pwsh
         run: |
-          node --check lab/music19/player.js
-          if ($LASTEXITCODE -ne 0) { throw 'Music JS syntax' }
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD:music19_windows_test.go) -cne '9bfa571f281fd5cba735e39389ba28912259f9c5') { throw 'Approved credit probe changed' }
+          if ((git rev-parse HEAD:lab/shortcut12_capture.ps1) -cne '26596309628a96ce2f1ae46c194fe2c2a8e061f0') { throw 'Native screenshot helper changed' }
+          $patch = @'
+          from pathlib import Path
+          p=Path("music19_windows_test.go")
+          s=p.read_text(encoding="utf-8")
+          for old,new in [[" \"encoding/json\""," \"context\"\n \"fmt\"\n \"os/exec\"\n \"encoding/json\""],["if e:=v.Bind(\"labMusic19Receipt\",func(s string){finish(s)});e!=nil{finish(\"FAIL: \"+e.Error());return}","if e:=v.Bind(\"labMusic19Receipt\",func(s string){\n     if !strings.HasPrefix(s,\"PASS:\"){finish(s);return}\n     go func(){\n       out:=os.Getenv(\"MUSIC19_CAPTURE\")\n       if out==\"\"{finish(\"FAIL: capture path missing\");return}\n       ctx,cancel:=context.WithTimeout(context.Background(),12*time.Second);defer cancel()\n       cmd:=exec.CommandContext(ctx,\"pwsh\",\"-NoProfile\",\"-NonInteractive\",\"-File\",\"lab/shortcut12_capture.ps1\",\"-Hwnd\",fmt.Sprint(hwnd),\"-Out\",out)\n       cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr\n       if e:=cmd.Run();e!=nil{finish(\"FAIL: native credit capture: \"+e.Error());return}\n       if f,e:=os.Stat(out);e!=nil||f.Size()==0{finish(\"FAIL: empty native credit capture\");return}\n       finish(s+\" | native PNG captured\")\n     }()\n   });e!=nil{finish(\"FAIL: \"+e.Error());return}"],[" emit('PASS: visible expanded credit Sascha Ende"," d.scrollIntoView({block:'center'});\n await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));\n const fullyVisible=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth;};\n eq([summary,p,source,license].every(fullyVisible),'credit not entirely visible together for capture');\n emit('PASS: visible expanded credit Sascha Ende"]]:
+              if s.count(old)!=1:
+                  raise SystemExit("Capture probe source changed; stop")
+              s=s.replace(old,new,1)
+          p.write_text(s,encoding="utf-8")
+          '@
+          $patch | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Capture instrumentation failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'music19-credit-capture'
+          New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+          $env:MUSIC19_CAPTURE = Join-Path $out '19-creditos.png'
           go test -count=1 -v -timeout 90s -tags labmusic19 -run '^TestMusic19VisibleCredit$' .
-          if ($LASTEXITCODE -ne 0) {throw 'Item 19 visible credit proof failed'}
+          if ($LASTEXITCODE -ne 0) { throw 'Item 19 native capture failed' }
+          $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:MUSIC19_CAPTURE).Hash.ToLowerInvariant()
+          Write-Host "MUSIC19_CAPTURE_SHA256=$hash"
+          "$hash  19-creditos.png" | Set-Content -Encoding ascii (Join-Path $out 'sha256.txt')
+      - name: Preserve actual credit screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: music19-credit-capture
+          path: ${{ runner.temp }}/music19-credit-capture/
+          if-no-files-found: error
+          retention-days: 90
       - name: Original Build48 3 of 3
         if: always()
         shell: pwsh

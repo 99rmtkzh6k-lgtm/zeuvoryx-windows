@@ -1,0 +1,193 @@
+name: LAB C2PA installed lifecycle probe only
+on:
+  push:
+    branches: [lab-327-video-09-10-100012d]
+    paths: [.github/workflows/lab327-installed-c2pa.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Verify custody and stage only the laboratory helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import subprocess,io,zipfile,os,pathlib,hashlib,base64,json
+          zdata=subprocess.check_output(['gh','api','repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/artifacts/18013944570/zip'])
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          assert sha(zdata)=='e051bfeee57d69670b33dcbde6e8aded3e3853f376a85a6450a44933c34ee54b'
+          with zipfile.ZipFile(io.BytesIO(zdata)) as z:
+              assert z.namelist()==['c2patool.exe.bin']
+              b=z.read('c2patool.exe.bin')
+          assert sha(b)=='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'positive'
+          tool=root/'media-verifier'/'c2patool.exe'
+          tool.parent.mkdir(parents=True)
+          tool.write_bytes(b)
+          assert sha(tool.read_bytes())==sha(b)
+          data=base64.b64decode('AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAvNtZGF0AAACrQYF//+p3EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTEgcmVmPTMgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MzoweDExMyBtZT1oZXggc3VibWU9NyBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0xIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MSA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0tMiB0aHJlYWRzPTEgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTIga2V5aW50PTI1MCBrZXlpbnRfbWluPTIgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD00MCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAAoZYiEABT//uzafgU3DFb59dMhveAAtyupp6YlYATtmCGq4lArFCfPfwAAAApBmiFsQS/+tSvvAAADMW1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAPoAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAJcdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAQAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAQAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAAD6AAAAAAAAQAAAAAB1G1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAQAAAAEAAVcQAAAAAAC1oZGxyAAAAAAAAAAB2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAX9taW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAE/c3RibAAAAL9zdHNkAAAAAAAAAAEAAACvYXZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAABAAEAASAAAAEgAAAAAAAAAARVMYXZjNjEuMTkuMTAxIGxpYngyNjQAAAAAAAAAAAAAABj//wAAADVhdmNDAWQACv/hABhnZAAKrNlEJsBEAAADAAQAAAMAEDxIllgBAAZo6+PLIsD9+PgAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAF1gAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAIAACAAAAAAFHN0c3MAAAAAAAAAAQAAAAEAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAALdAAAADgAAABRzdGNvAAAAAAAAAAEAAAAwAAAAYXVkdGEAAABZbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAsaWxzdAAAACSpdG9vAAAAHGRhdGEAAAABAAAAAExhdmY2MS43LjEwMw==',validate=True)
+          assert sha(data)=='9d206b4a904043454a7a40e6444a734965f3eb69a3fc0fc190aed8e60009d8dd'
+          (root/'source.mp4').write_bytes(data)
+          manifest=dict(claim_version=2,title='LAB327-SYNTHETIC',claim_generator_info=[dict(name='LAB327',version='1.0')],assertions=[dict(label='c2pa.actions',data=dict(actions=[dict(action='c2pa.created',digitalSourceType='http://cv.iptc.org/newscodes/digitalsourcetype/digitalCreation')]))])
+          (root/'test.json').write_text(json.dumps(manifest))
+          print('Custody verified',sha(b),len(b))
+      - name: Sign synthetic MP4 and package native test harness only
+        shell: python {0}
+        run: |
+          import os,pathlib,subprocess,hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'positive'
+          tool=root/'media-verifier'/'c2patool.exe'
+          def run(*args,**opts):subprocess.run(args,check=True,timeout=360,**opts)
+          assert hashlib.sha256(tool.read_bytes()).hexdigest()=='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          run(tool,'--version')
+          assert hashlib.sha256(tool.read_bytes()).hexdigest()=='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          run(tool,'source.mp4','-m','test.json','-o','signed.mp4',cwd=root)
+          print('signed MP4 SHA256',hashlib.sha256((root/'signed.mp4').read_bytes()).hexdigest())
+          pathlib.Path('positive_lab_windows_test.go').write_text('''package main
+          import ("testing";"os";"path/filepath";"encoding/json";"strings")
+          func TestLabPositive327(t *testing.T){
+            exe,e:=os.Executable();if e!=nil{t.Fatal(e)}
+            result,e:=verifyVideo(filepath.Join(filepath.Dir(exe),"signed.mp4"));if e!=nil{t.Fatal(e)}
+            t.Log(result["status"])
+            r,ok:=result["details"].(map[string]any);if !ok{t.Fatal("no report",result)}
+            active,_:=r["active_manifest"].(string)
+            m,_:=r["manifests"].(map[string]any)
+            item,_:=m[active].(map[string]any)
+            state,_:=r["validation_state"].(string)
+            t.Log(active,item["title"],state,r["validation_status"])
+            if active=="" || item["title"]!="LAB327-SYNTHETIC" || item["signature_info"]==nil {t.Fatal("manifest or signature absent")}
+            raw,_:=json.Marshal(r["validation_results"])
+            t.Log(string(raw))
+            if state!="Valid" && state!="Trusted" {t.Fatal("validation state",state)}
+            if !strings.Contains(string(raw),"claimSignature.validated") || !strings.Contains(string(raw),"bmffHash.match"){t.Fatal("signature or binding missing")}
+          }
+          ''',encoding='utf-8')
+          test=root/'positive.test.exe'
+          run('go','test','-c','-tags','labvideo','-o',test,'.')
+          assert hashlib.sha256(tool.read_bytes()).hexdigest()=='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          import sys,shutil,json
+          sys.path.insert(0,os.getcwd())
+          from lab.as00_product import compose as c,package_product as installer
+          from lab.pa25.compose import attach_guard
+          work=root.parent/'pa25-installer-contract-fixture'
+          payload=work/'payload'
+          (payload/'media-verifier').mkdir(parents=True)
+          shutil.copyfile(test,payload/c.APP)
+          shutil.copyfile(tool,payload/'media-verifier'/tool.name)
+          shutil.copyfile(root/'signed.mp4',payload/'signed.mp4')
+          files=c.inventory(payload)
+          assert len(files)==3 and files['media-verifier/c2patool.exe']['sha256']=='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          source=(os.environ['GITHUB_SHA'],int(os.environ['GITHUB_RUN_ID']),18013944570)
+          h=files[c.APP]['sha256']
+          meta=dict(result='PASS_COMPOSITION_ONLY',source_commit=source[0],source_run=source[1],source_artifact=source[2],identity_exe_sha256=h,release_authorized=False,installer_created=False,files=files,file_count=len(files),bytes=sum(f['bytes'] for f in files.values()),fixture_only=True)
+          receipt=work/'product-composition.json'
+          receipt.write_text(json.dumps(meta,indent=2),encoding='utf-8')
+          installer.build(work,c.runtime.ROOT/'lab/as00_identity/ZEUVORYX-original-exe.ico',exe_sha=h,source=source)
+          attach_guard(work,c.runtime.digest(receipt))
+          print('FIXTURE_ONLY',json.dumps(files))
+      - name: PA25 install verify reinstall verify uninstall and measure residue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows'){throw 'Only ephemeral Windows CI'}
+          $work=Join-Path $env:RUNNER_TEMP 'pa25-installer-contract-fixture'
+          $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
+          $marker='HKLM:\SOFTWARE\ZEUVORYX\LAB327-PA25'
+          $reg='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ZEUVORYX.Desktop.AS00.LAB_is1'
+          if((Test-Path -LiteralPath $root)-or(Test-Path -LiteralPath $marker)-or(Test-Path -LiteralPath $reg)){throw 'Preexisting product; no test'}
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc (Join-Path $work 'product.iss')
+          if($LASTEXITCODE -ne 0){throw 'Fixture Inno compile failed'}
+          $setup=Join-Path $work 'out\ZEUVORYX-327-Product-AS00-LAB.exe'
+          $sha=(Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
+          Write-Host "PA25_FIXTURE_ONLY_SHA256=$sha"
+          function Invoke-Fixture([string]$Exe,[string]$Label,[bool]$Accept){
+           $log=Join-Path $work "$Label.log"
+           $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"'))
+           if([IO.Path]::GetFileName($Exe) -notmatch '^unins[0-9]+\.exe$'){$args+='/SP-'}
+           if($Exe -eq $setup -and (Get-FileHash -LiteralPath $Exe).Hash.ToLowerInvariant() -cne $sha){throw 'Fixture SHA changed'}
+           # Wait on the setup process tree, not only the bootstrapper handle.
+           $p=Start-Process -FilePath $Exe -ArgumentList $args -Wait -PassThru
+           if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 55|Write-Host}
+           if(($p.ExitCode -eq 0) -ne $Accept){throw "Fixture setup outcome differed: $Label exit=$($p.ExitCode)"}
+          }
+          $legacy=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+          $guard=Join-Path $env:GITHUB_WORKSPACE 'lab\pa25\pa25-guard.ps1'
+          $manifestSha=(Get-FileHash -LiteralPath (Join-Path $work 'product-composition.json')).Hash.ToLowerInvariant()
+          $link=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ZEUVORYX SHIELD LAB.lnk'
+          $parent='HKLM:\SOFTWARE\ZEUVORYX'
+          $tool=Join-Path $root 'media-verifier\c2patool.exe'
+          $probe=Join-Path $root 'ZEUVORYX-3.0.27-LAB.exe'
+          $pin='53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1'
+          if(Test-Path -LiteralPath $link){throw 'Previous shortcut'}
+          $hadParent=Test-Path -LiteralPath $parent
+          $baseline=@(Get-Process -Name 'c2patool','ZEUVORYX-3.0.27-LAB' -ErrorAction SilentlyContinue)
+          if($baseline.Count){throw 'Existing process'}
+          function Assert-Probe([string]$phase){
+           & $legacy -NoProfile -NonInteractive -File $guard -Mode Check -ManifestSha $manifestSha
+           if($LASTEXITCODE -ne 0){throw 'Installed seal invalid'}
+           if(!(Test-Path -LiteralPath $link)){throw 'Missing shortcut'}
+           $hash=(Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash.ToLowerInvariant()
+           if($hash -cne $pin){throw 'Helper hash mismatch'}
+           Write-Host "PRE_USE $phase $hash"
+           $proof=& $probe '-test.v' '-test.run=^TestLabPositive327$' | Out-String
+           $exitCode=$LASTEXITCODE
+           Write-Host $proof
+           if($exitCode -ne 0 -or $proof -notmatch '--- PASS: TestLabPositive327'){throw 'Native probe failed'}
+           if((Get-FileHash -LiteralPath $tool).Hash.ToLowerInvariant() -cne $pin){throw 'Helper changed'}
+           Write-Host "VERIFIED $phase $pin"
+          }
+          $sentinel=Join-Path $env:LOCALAPPDATA ('C2PA-lab-'+[Guid]::NewGuid().ToString('N')+'.txt')
+          [IO.File]::WriteAllText($sentinel,'synthetic data')
+          Invoke-Fixture $setup 'install' $true
+          Assert-Probe 'installed'
+          Invoke-Fixture $setup 'reinstall' $true
+          Assert-Probe 'reinstalled'
+          try {
+           Invoke-Fixture (Join-Path $root 'unins000.exe') 'uninstall' $true
+          } finally {
+           $residue=[ordered]@{}
+           foreach($path in @($root,$tool,$probe,$marker,$reg,$link)){
+            $residue[$path]=Test-Path -LiteralPath $path
+           }
+           $residue['running']=@(Get-Process -Name 'c2patool','ZEUVORYX-3.0.27-LAB' -ErrorAction SilentlyContinue).Count
+           $parentAdded=(!$hadParent -and (Test-Path -LiteralPath $parent))
+           Write-Host ('RESIDUE '+($residue|ConvertTo-Json -Compress))
+           Write-Host "NEW_PARENT_KEY=$parentAdded"
+           if($parentAdded){Write-Host "PARENT_COUNTS $((Get-Item $parent).SubKeyCount) $((Get-Item $parent).ValueCount)"}
+           if([IO.File]::ReadAllText($sentinel) -cne 'synthetic data'){throw 'User sentinel changed'}
+           Write-Host 'USER_SENTINEL_PRESERVED'
+           Remove-Item -LiteralPath $sentinel
+           if(@($residue.Values|Where-Object {$_}).Count){throw 'Installed residue'}
+          }

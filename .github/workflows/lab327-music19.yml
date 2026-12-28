@@ -55,20 +55,8 @@ jobs:
         run: |
           node --check lab/music19/player.js
           if ($LASTEXITCODE -ne 0) { throw 'Music JS syntax' }
-          go test -count=1 -v -timeout 90s -tags labmusic19 -run '^TestMusic19VisibleCredit .
+          go test -count=1 -v -timeout 90s -tags labmusic19 -run '^TestMusic19VisibleCredit$' .
           if ($LASTEXITCODE -ne 0) {throw 'Item 19 visible credit proof failed'}
-      - name: Original Build48 3 of 3
-        if: always()
-        shell: pwsh
-        run: |
-          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
-          $status=$LASTEXITCODE
-          $output | ForEach-Object { Write-Host $_ }
-          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
-
-# Retest 2: wait for real DOM readiness; product unchanged.
- .
-          if ($LASTEXITCODE -ne 0) {throw 'Item 19 proof failed'}
       - name: Original Build48 3 of 3
         if: always()
         shell: pwsh

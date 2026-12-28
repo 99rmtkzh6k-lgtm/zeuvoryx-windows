@@ -1,0 +1,138 @@
+name: LAB C exact Zeus artwork installed
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-zeus-c.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check frozen product and original P-A
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected=@{'desktop_windows.go'='5e93ba8d7d4ef32285712c365df38b8cc78e4d1e';'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76'}
+          foreach($p in $expected.Keys){if((git rev-parse "HEAD:$p") -cne $expected[$p]){throw "Frozen blob or tree changed: $p"}}
+          New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'zeus-c-receipts') | Out-Null
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $env:RUNNER_TEMP 'zeus-c-receipts/protections-before.json')
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Compose isolated installer with exact source asset, no final EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'zeus-c-composed'
+          $receipt=Join-Path $env:RUNNER_TEMP 'zeus-c-receipts'
+          New-Item -ItemType Directory -Path (Join-Path $work 'payload') | Out-Null
+          go test -c -tags build48gate -o (Join-Path $work 'payload/ZEUVORYX-3.0.27-LAB.exe') .
+          if ($LASTEXITCODE -ne 0){throw 'Native harness compile failed'}
+          python -m lab.integracao327.zeus_c stage (Get-Location).Path $work $receipt
+          if ($LASTEXITCODE -ne 0){throw 'Zeus C composition or counterproof failed'}
+      - name: Install exact composition and verify asset and rendered preview
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'zeus-c-composed'
+          $receipt=Join-Path $env:RUNNER_TEMP 'zeus-c-receipts'
+          $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
+          $reg='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ZEUVORYX.Desktop.AS00.LAB_is1'
+          $link=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ZEUVORYX SHIELD LAB.lnk'
+          foreach($p in @($root,$reg,$link)){if(Test-Path -LiteralPath $p){throw "Preexisting fixture path: $p"}}
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if(!(Test-Path -LiteralPath $iscc -PathType Leaf)){throw 'Historical Inno Setup tool unavailable; no download'}
+          & $iscc (Join-Path $work 'product.iss')
+          if($LASTEXITCODE -ne 0){throw 'Fixture compilation failed'}
+          $setup=Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB.exe'
+          $pin=(Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
+          "LAB_FIXTURE_ONLY_SHA256=$pin" | Set-Content -LiteralPath (Join-Path $receipt 'setup-pin.txt')
+          function Invoke-Fixture([string]$exe,[string]$log,[string]$expected){
+            if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -cne $expected){throw 'Installer hash differs'}
+            $logPath=Join-Path $receipt $log
+            $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$logPath+'"'))
+            if([IO.Path]::GetFileName($exe) -notmatch '^unins[0-9]+\.exe$'){$args+='/SP-'}
+            $p=Start-Process -FilePath $exe -ArgumentList $args -Wait -PassThru
+            if($p.ExitCode -ne 0){throw "Fixture exit $($p.ExitCode): $log"}
+          }
+          Invoke-Fixture $setup 'install.log' $pin
+          if(!(Test-Path -LiteralPath $link) -or !(Test-Path -LiteralPath $reg)){throw 'Installed fixture identity missing'}
+          python -m lab.integracao327.zeus_c verify $work $root $receipt
+          if($LASTEXITCODE -ne 0){throw 'Installed asset verification failed'}
+          $imagePath=Join-Path $root 'zeuvoryx_brand.jpg'
+          $source=Join-Path $env:GITHUB_WORKSPACE 'zeuvoryx_brand.jpg'
+          $expected='C0AE621B1784260B67F8F8953D9AD96AC6CB2A5C9B96CD66F3125F22EF9DE754'
+          if((Get-FileHash -LiteralPath $source).Hash -cne $expected -or (Get-FileHash -LiteralPath $imagePath).Hash -cne $expected){throw 'Source or installed image hash differs'}
+          # Real installed image decoded by Windows GDI+; PNG is evidence, not a replacement asset.
+          Add-Type -AssemblyName System.Drawing
+          $im=[System.Drawing.Image]::FromFile($imagePath)
+          try {
+            if($im.Width -ne 1122 -or $im.Height -ne 1402){throw 'Image dimensions differ'}
+            $im.Save((Join-Path $receipt 'installed-zeus-preview.png'),[System.Drawing.Imaging.ImageFormat]::Png)
+            "Windows GDI+ decoded installed JPEG: $($im.Width)x$($im.Height). Preview only, original preserved." | Set-Content -LiteralPath (Join-Path $receipt 'visual.txt')
+          } finally {$im.Dispose()}
+          if((Get-FileHash -LiteralPath $imagePath).Hash -cne $expected){throw 'Installed asset changed during preview'}
+          $record=Get-Content -LiteralPath (Join-Path $receipt 'installed-inventory.json') -Raw | ConvertFrom-Json
+          $unins=Join-Path $root 'unins000.exe'
+          Invoke-Fixture $unins 'uninstall.log' $record.installed_files.'unins000.exe'.sha256.ToUpperInvariant()
+          foreach($p in @($root,$reg,$link)){if(Test-Path -LiteralPath $p){throw "Fixture residue: $p"}}
+          if((Get-FileHash -LiteralPath $source).Hash -cne $expected){throw 'Original changed'}
+          Write-Host 'ZEUS_C_INSTALLED_IMAGE_EXACT_PREVIEW_CLEANUP_PASS'
+      - name: Original Build48 3 of 3
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output|ForEach-Object {Write-Host $_}
+          $output|Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'zeus-c-receipts/build48.txt')
+          if($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+      - name: Compare observed Windows protection state
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'zeus-c-receipts'
+          if(!(Test-Path -LiteralPath (Join-Path $r 'protections-before.json'))){throw 'Missing initial protection observation'}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'protections-after.json')
+          $before=(Get-FileHash -LiteralPath (Join-Path $r 'protections-before.json')).Hash
+          $after=(Get-FileHash -LiteralPath (Join-Path $r 'protections-after.json')).Hash
+          if($before -cne $after){throw 'Observed Windows protection state changed; do not modify or retry'}
+          Write-Host "ZEUS_C_PROTECTIONS_OBSERVED_EQUAL $before"
+          Get-Content -LiteralPath (Join-Path $r 'protections-after.json') -Raw | Write-Host
+      - name: Preserve receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB-ZEUS-C-installed-receipts
+          path: ${{ runner.temp }}/zeus-c-receipts/
+          if-no-files-found: ignore
+          retention-days: 90

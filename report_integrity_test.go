@@ -10,6 +10,8 @@ import (
 func TestReport315IntegrityLimits(t *testing.T) {
  for _,tc:=range []struct{name,data string; valid bool}{
   {"encoding", "\"\xff\"", false},
+  {"depth",strings.Repeat("[",10001)+strings.Repeat("]",10001),false},
+  {"limit",strings.Repeat("[",10000)+strings.Repeat("]",10000),true},
   {"utf8","\""+strings.Repeat("a",4094)+"🛡�ação\"",true},
  }{
   t.Run(tc.name,func(t *testing.T){

@@ -34,7 +34,7 @@ func validateReportJSON315(path string) error {
  for depth>0{
   token,e:=d.Token();if e!=nil{return fmt.Errorf("Relatório JSON inválido: %w",e)}
   if delim,ok:=token.(json.Delim);ok{
-   switch delim{case '{','[':depth++;case '}',']':depth--}
+   switch delim{case '{','[':depth++;if depth>10000{return fmt.Errorf("Relatório excede a profundidade do leitor JSON")};case '}',']':depth--}
   }
  }
  if _,e=d.Token();e!=io.EOF{

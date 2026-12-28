@@ -1,0 +1,67 @@
+name: LAB 12 native shortcut and Build48
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: [.github/workflows/lab327-shortcut12.yml]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Shortcut to real native JSON in WebView2
+        shell: pwsh
+        env:
+          SHORTCUT12_OUT: ${{ runner.temp }}/shortcut12
+        run: |
+          New-Item -ItemType Directory -Path $env:SHORTCUT12_OUT | Out-Null
+          python lab/test_report_anchor315.py desktop.html
+          if ($LASTEXITCODE -ne 0) { throw 'Report layout failed' }
+          python -m pip install --quiet playwright
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright missing' }
+          go test -v -count=1 -timeout 110s -tags 'build48gate,labshortcut12' -run '^TestShortcut12Native$' . 2>&1 | Tee-Object -Variable proof
+          if ($LASTEXITCODE -ne 0 -or @($proof -match '^--- PASS: TestShortcut12Native').Count -ne 1) { throw 'Native proof stopped' }
+      - name: Only three original Build48 tests
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-12
+          path: ${{ runner.temp }}/shortcut12/*.png
+          retention-days: 30
+          if-no-files-found: warn

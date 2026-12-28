@@ -1,8 +1,8 @@
-name: LAB item 01 only - Build48 Windows
+name: LAB integration - Build48 Windows
 on:
   push:
     branches: [lab-327-integracao-01-build48]
-    paths: [.github/workflows/lab327-item01-build48.yml]
+    paths: ['docs/integracao-327/0[345689].md', 'docs/integracao-327/10.md']
 permissions:
   contents: read
 jobs:

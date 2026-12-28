@@ -1,4 +1,4 @@
-name: LAB visual 11 and Build48
+name: LAB visual 13 and Build48
 on:
   push:
     branches: [lab-327-integracao-01-build48]
@@ -46,7 +46,7 @@ jobs:
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
 
-      - name: Capture 11 offline in Edge
+      - name: Capture 13 offline in Edge
         shell: pwsh
         run: |
           python -m pip install --quiet playwright
@@ -57,23 +57,28 @@ jobs:
           import os,sys,json,subprocess
           sys.path.insert(0,str(Path.cwd()))
           from playwright.sync_api import sync_playwright,expect
-          out=Path(os.environ['RUNNER_TEMP'])/'visual-11'
+          out=Path(os.environ['RUNNER_TEMP'])/'visual-13'
           out.mkdir()
           with sync_playwright() as pw:
               browser=pw.chromium.launch(channel='msedge',headless=True)
               page=browser.new_page(viewport={'width':1440,'height':960},reduced_motion='reduce')
               page.set_default_timeout(12000)
               page.route('http*://**',lambda route:route.abort())
-              subprocess.run([sys.executable,'lab/test_report_anchor315.py','desktop.html'],check=True)
               page.goto(Path('desktop.html').resolve().as_uri())
-              page.locator('[data-page="reports315"]').click()
-              expect(page.locator('#reports315')).to_be_visible()
+              robot=page.locator('#zCompanionRobot3D')
+              expect(robot).to_be_visible()
+              expect(page.locator('#zCompanionPortrait')).to_be_visible()
+              page.wait_for_function("document.getElementById('zCompanionPortrait').naturalWidth>0")
+              assert page.locator('.zr-box').count()==11 and page.locator('.zr-face').count()==66
+              assert page.locator('.zr-face').evaluate_all("(els)=>els.every(n=>getComputedStyle(n).transform !== 'none')")
               assert page.locator('#z315ReportShortcut').count()==0
-              page.screenshot(path=out/'11-relatorios.png',full_page=True)
+              page.locator('#zCompanionTop').scroll_into_view_if_needed()
+              page.screenshot(path=out/'13-robo.png')
+              page.locator('#zCompanionTop').screenshot(path=out/'13-detalhe.png')
               browser.close()
       - uses: actions/upload-artifact@v4
         with:
-          name: visual-11
-          path: ${{ runner.temp }}/visual-11/*.png
+          name: visual-13
+          path: ${{ runner.temp }}/visual-13/*.png
           retention-days: 30
           if-no-files-found: error

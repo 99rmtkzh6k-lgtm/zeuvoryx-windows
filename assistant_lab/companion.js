@@ -247,6 +247,7 @@ function install(doc,win,core,articles){
  const style=E('style','zCompanionCSS');style.textContent='#zCompanion{margin:10px 0;padding:10px;overflow-wrap:anywhere}#zCompanionTop{display:flex;align-items:center;gap:10px;flex-wrap:wrap}#zCompanionTop h2{margin:0;flex:1;font-size:1rem}#zCompanionFace{width:92px;height:124px;display:grid;place-items:center;position:relative;flex:none}#zCompanionPortrait{width:100%;height:100%;object-fit:contain;transform-origin:50% 96%;filter:drop-shadow(0 2px 3px #0005)}#zCompanionFace.speaking #zCompanionPortrait{animation:zCompanionSpeak .8s ease-in-out infinite alternate}@keyframes zCompanionSpeak{to{transform:rotate(2deg) translateY(-2px)}}@media(prefers-reduced-motion:reduce){#zCompanionFace.speaking #zCompanionPortrait{animation:none}}#zCompanionDetails[hidden],#zCompanionIdentity[hidden],#zCompanionConfirm[hidden]{display:none!important}#zCompanionDetails input[type=text],#zCompanionDetails input[type=search]{max-width:100%;min-width:140px}#zCompanionDetails .zCompanionRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}#zCompanionEvents{max-height:110px;overflow:auto;margin:4px 0;padding-left:1.25rem}#zCompanionDetails label{margin:5px 0;display:block}';
  doc.head.append(style);
  const top=E('div','zCompanionTop'),face=E('div','zCompanionFace');face.setAttribute('aria-hidden','true');const portrait=E('img','zCompanionPortrait');portrait.alt='';if(typeof win.ZvxCompanionRobot==='string'&&win.ZvxCompanionRobot.startsWith('data:image/webp;base64,')){portrait.src=win.ZvxCompanionRobot;face.append(portrait)}else face.hidden=true;
+ let robot3D=null;try{robot3D=win.ZvxRobot3D?.mount(doc)||null}catch{}
  const title=E('h2','zCompanionTitle'),toggle=B('zCompanionToggle');toggle.setAttribute('aria-controls','zCompanionDetails');
  const greeting=E('p','zCompanionGreeting');greeting.setAttribute('role','status');
  const scanStatus=E('p','zCompanionStatus');scanStatus.setAttribute('role','status');
@@ -371,7 +372,7 @@ function install(doc,win,core,articles){
  }
  // The host invokes only after a successful native getScanState response.
  win.zvxAssistantObserve=observe;
- top.append(face,title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
+ top.append(face);if(robot3D)top.append(robot3D.element);top.append(title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
  const settings=row();settings.append(vLabel,volumeLabel,save,change,forget);
  const qr=row();qr.append(q,ask,guide,mic,micCancel);form.append(qLabel,qr,micState,creationHint,creationStatus,creationCancel);
  details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);

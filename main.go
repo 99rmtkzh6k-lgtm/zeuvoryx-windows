@@ -492,9 +492,25 @@ func main() {
 		"varredura automática dos discos locais ao abrir",
 	)
 
+	startupMode := flag.String("windows-startup", "", "inicialização opcional Windows: enable, disable, status")
 	flag.Parse()
 	if *version {
 		fmt.Println(updater.Current + "-lab")
+		return
+	}
+
+	// Explicit startup control or Windows logon must not enter the interactive path.
+	if *startupMode != "" {
+		if flag.NFlag() != 1 || flag.NArg() != 0 {
+			fmt.Fprintln(os.Stderr, "modo de inicialização Windows deve ser exclusivo")
+			os.Exit(2)
+		}
+		message, err := windowsStartupAction(*startupMode)
+		if err != nil {
+			if *startupMode != "logon" { fmt.Fprintln(os.Stderr, err) }
+			os.Exit(1)
+		}
+		if message != "" { fmt.Println(message) }
 		return
 	}
 

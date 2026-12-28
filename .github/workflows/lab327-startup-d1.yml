@@ -1,0 +1,96 @@
+name: LAB lot 4 D1 opt-in Windows startup
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-startup-d1.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check frozen product and original P-A
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $expected=@{'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76';'lab/signature-c/brasao.webp'='fb84be4057d5191728359bbcabfd37342fbe92ac';'lab/shortcut12_capture.ps1'='26596309628a96ce2f1ae46c194fe2c2a8e061f0';'music19_windows_test.go'='9bfa571f281fd5cba735e39389ba28912259f9c5';'music19_windows.go'='45ac754f81bfbeb2df84c3d6e495bd549a835dff';'lab/signature-c/signature.css'='ca05aa323ad9c51a1a90f6d2bbabd1ba7b2e1629';'lab/signature-c/signature.js'='b39ece68074037f8cf2d934818bacc7d2ac68925';'desktop_windows.go'='57382f1d30e5ad4ea0317e28405f34f454aff04c';'lab/integracao327/zeus_c.py'='b60ef8ade527079e82b0db88f6d6d74321356cfa';'.github/workflows/lab327-signature-c.yml'='5be1a1b68e9bd72951e6efbbfa20e26477d12fb2';'signature_c_windows.go'='532a21db8c031dc6cda85ad67fe245b73009dbc2';'.github/workflows/lab327-zeus-c.yml'='8507751553d7d9887b0fb37a54f7c3610da25ea9';'signature_c_windows_test.go'='7ddf3f727ab6e0f5476ef31b6dfbed156ea56d6c';'desktop.html'='9f782062a691c08f2d4ba829cedba6fd4d9c10ec';'lab/native-entry/screen.webp'='bafc708522bfbc9b12bf8da88d9ba8fba240f6f3';'lab/native-entry/screen.rgb.zlib'='559250d772623d2664c36ceaf76678e08f9b5a7b'}
+          $expected['native_entry_windows.go']='23b62397bafb89cafb78eac760bf7edc7f1104ed';$expected['native_entry_other.go']='308b410bed4a3bb85d10b0a4696dce6663e5a328';$expected['native_entry_windows_test.go']='c209d2cb28e247d91c56a95271b6ab4a9f996d18';$expected['.github/workflows/lab327-native-entry.yml']='06a294aef19e51f94c16b69f06184577e2b54a72';$expected['lab/native-entry/verify_cache.py']='72ba084e12328b5cc4a56d4888307b0d1d71d2a8'
+          $allowed=@('main.go','startup_d1_windows.go','startup_d1_other.go','startup_d1_windows_test.go','.github/workflows/lab327-startup-d1.yml')
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          if($changed.Count -ne $allowed.Count -or @($changed|Where-Object{$_ -notin $allowed}).Count -ne 0){throw "Unauthorized diff: $changed"}
+          if((git rev-parse HEAD^:main.go) -cne 'f51ac2a4f797269795138fda13fcbbdc6ab7bd6b'){throw 'Unexpected previous main.go'}
+          foreach($p in $expected.Keys){if((git rev-parse "HEAD:$p") -cne $expected[$p]){throw "Frozen blob or tree changed: $p"}}
+          New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'startup-d1-receipts') | Out-Null
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $env:RUNNER_TEMP 'startup-d1-receipts/protections-before.json')
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: D1 actual entry and HKCU positive and negative tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'startup-d1-receipts'
+          $output=& go test -count=1 -v -timeout 180s -tags labstartupd1 -run '^TestStartupD1(EntryAndHKCU|Collision|Command)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output|ForEach-Object{Write-Host $_}
+          $output|Set-Content -LiteralPath (Join-Path $r 'startup-d1-proof.txt')
+          if($status -ne 0 -or @($output -match '^--- PASS: TestStartupD1(EntryAndHKCU|Collision|Command) ').Count -ne 3){throw 'D1 proof failed'}
+      - name: Original Build48 3 of 3
+        if: always()
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output|ForEach-Object {Write-Host $_}
+          $output|Set-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'startup-d1-receipts/build48.txt')
+          if($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+      - name: Compare observed Windows protection state
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'startup-d1-receipts'
+          if(!(Test-Path -LiteralPath (Join-Path $r 'protections-before.json'))){throw 'Missing initial protection observation'}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'protections-after.json')
+          $before=(Get-FileHash -LiteralPath (Join-Path $r 'protections-before.json')).Hash
+          $after=(Get-FileHash -LiteralPath (Join-Path $r 'protections-after.json')).Hash
+          if($before -cne $after){throw 'Observed Windows protection state changed; do not modify or retry'}
+          Write-Host "STARTUP_D1_PROTECTIONS_OBSERVED_EQUAL $before"
+          Get-Content -LiteralPath (Join-Path $r 'protections-after.json') -Raw | Write-Host
+      - name: Preserve receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB-STARTUP-D1-receipts
+          path: ${{ runner.temp }}/startup-d1-receipts/
+          if-no-files-found: ignore
+          retention-days: 90
+

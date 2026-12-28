@@ -1,0 +1,63 @@
+name: LAB 07 overlap and authorized regression
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: [.github/workflows/lab327-overlap07.yml]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Overlap only - no filesystem cleanup
+        shell: pwsh
+        run: |
+          Write-Host 'PA2_DELETE_PREVIEW=[] NO_APPLY'
+          $log = & go test -count=1 -v -run '^Test(LabRootOverlap|PA2Overlap07)$' . 2>&1
+          $rc=$LASTEXITCODE
+          $log | ForEach-Object { Write-Host $_ }
+          if($rc -ne 0 -or @($log -match '--- PASS: TestPA2Overlap07/').Count -ne 13 -or @($log -match '^--- PASS: TestLabRootOverlap').Count -ne 1){throw 'Overlap gate'}
+      - name: Only three original Build48 tests
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+
+      - name: Specific tests 05 06 08 09 10
+        shell: pwsh
+        run: |
+          go test -v -count=1 -run '^Test(LabAuxiliaryCancel|ReadyAtDeadline)$' scopeprogress/await.go scopeprogress/cancel_lab_test.go scopeprogress/ready_lab_test.go
+          if($LASTEXITCODE -ne 0){throw '05 06'}
+          go test -v -count=1 -run '^TestReport315(DurableFileInvalidJSON|DurableFilePublishAfterWrite|IntegrityLimits)$' reportfile315.go reportfile315_test.go report_integrity_test.go
+          if($LASTEXITCODE -ne 0){throw '08 09 10'}

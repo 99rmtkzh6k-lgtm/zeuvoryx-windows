@@ -116,8 +116,8 @@ func (s *startupD2State) remove() {
 func (s *startupD2State) command(id uintptr) {
 	switch id {
 	case startupD2OpenID:
-		// One outstanding user-initiated launch per tray; cross-process
-		// single-instance arbitration remains the separate D3 stage.
+		// One outstanding user-initiated launch per tray; the child also
+		// acquires the manual session role in main before the native gate.
 		if !s.manualActive.CompareAndSwap(false,true) { return }
 		cmd:=exec.Command(s.exe) // no logon flag: unchanged manual main/native gate
 		cmd.Dir=filepath.Dir(s.exe)
@@ -185,6 +185,11 @@ func (s *startupD2State) wnd(hwnd uintptr,msg uint32,wp,lp uintptr) uintptr {
 }
 
 func startupD2Tray(exe string) error {
+	// The tray is a companion role, not the manual UI role. Acquire before any HWND/icon.
+	release, acquired, err := startupD3Acquire("tray")
+	if err != nil { return err }
+	if !acquired { return nil }
+	defer release()
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	size:=int(eU("GetSystemMetrics",49)) // SM_CXSMICON

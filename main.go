@@ -514,6 +514,15 @@ func main() {
 		return
 	}
 
+	// Hold the manual-session role before any confirmation or desktop state.
+	// Version, scan and explicit startup controls retain their original paths.
+	if runtime.GOOS == "windows" && *scan == "" {
+		release, acquired, err := startupD3Acquire("manual")
+		if err != nil { fmt.Fprintln(os.Stderr, err); return }
+		if !acquired { return }
+		defer release()
+	}
+
 	// Interactive Windows startup must complete the native entry before engine or WebView setup.
 	if runtime.GOOS == "windows" && *scan == "" && !nativeEntryGate() { return }
 

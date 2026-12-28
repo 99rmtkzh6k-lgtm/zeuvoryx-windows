@@ -1,6 +1,8 @@
 package main
 
 import (
+ "bufio"
+ "unicode/utf8"
  "bytes"
  "encoding/json"
  "fmt"
@@ -16,6 +18,15 @@ import (
 func validateReportJSON315(path string) error {
  f,e:=os.Open(path);if e!=nil{return e}
  defer f.Close()
+ // The decoder silently substitutes U+FFFD for malformed UTF-8.
+ r:=bufio.NewReader(f)
+ for {
+  ch,n,err:=r.ReadRune()
+  if err==io.EOF {break}
+  if err!=nil {return err}
+  if ch==utf8.RuneError && n==1 {return fmt.Errorf("Relatório com UTF-8 inválido")}
+ }
+ if _,e=f.Seek(0,io.SeekStart);e!=nil{return e}
  d:=json.NewDecoder(f);d.UseNumber()
  first,e:=d.Token();if e!=nil{return fmt.Errorf("Relatório JSON inválido: %w",e)}
  depth:=0
@@ -79,7 +90,7 @@ const maxReportText315=2<<20
 // Do not truncate JSON or silently change evidence. Large reports remain files.
 func formatRawReportText315(data []byte)(string,error){
  if len(data)>maxReportText315{return "",fmt.Errorf("Relatório grande demais para a caixa de texto; use Salvar arquivo JSON")}
- if !json.Valid(data){return "",fmt.Errorf("Relatório JSON inválido")}
+ if !utf8.Valid(data)||!json.Valid(data){return "",fmt.Errorf("Relatório JSON inválido")}
  var out bytes.Buffer
  if e:=json.Indent(&out,data,"","  ");e!=nil{return "",e}
  if out.Len()>maxReportText315{return "",fmt.Errorf("Relatório grande demais para a caixa de texto; use Salvar arquivo JSON")}

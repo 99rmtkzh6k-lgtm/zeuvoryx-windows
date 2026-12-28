@@ -19,7 +19,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^) -cne '9f2daf339d5ca67cca00bdc9e68ec97a04d5e1e6') { throw 'Wrong direct parent' }
+          if ((git rev-parse HEAD^) -cne 'b1ae9654e3b35258cc194d6ece651b879e5521c0') { throw 'Wrong direct parent' }
           $paths=@(git diff --name-only HEAD^ HEAD)
           if ($paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/lab327-item12-complete.yml') { throw 'Only the authorized workflow may change' }
           if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 blob mismatch' }
@@ -40,6 +40,8 @@ jobs:
           from zipfile import ZipFile
           from datetime import datetime, timezone
           import os, subprocess, sys, shutil, json, socket, socketserver, threading, select, re
+          sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
+          sys.stderr.reconfigure(encoding='utf-8',errors='backslashreplace')
           
           root=Path(os.environ['RUNNER_TEMP'])/'lab12'
           root.mkdir()
@@ -69,7 +71,6 @@ jobs:
           del os.environ['GH_TOKEN']
           archive_sha=digest(archive)
           require(archive.stat().st_size==361340673 and archive_sha=='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36','original ZIP identity')
-          print('ZIP VERIFIED',archive.stat().st_size,archive_sha,flush=True)
           seen={}
           with ZipFile(archive) as z:
               for item in z.infolist():
@@ -87,13 +88,11 @@ jobs:
                   checksum=digest(dst)
                   require(checksum==refs[key][1],'SHA-256 mismatch '+key)
                   seen[key]={'path':name,'bytes':item.file_size,'sha256':checksum}
-                  if key in expected: print('PE MATCH',name,item.file_size,checksum,flush=True)
               pe={i.filename.replace(chr(92),'/').casefold() for i in z.infolist() if not i.is_dir() and i.filename.replace(chr(92),'/').casefold().startswith('clamav/') and Path(i.filename).suffix.casefold() in ('.exe','.dll')}
               require(pe==set(expected),'unexpected or absent runtime binaries')
           require(set(seen)==set(refs),'missing preserved dependencies/source')
           require(len(expected)==26,'PE count')
           require(digest(archive)==archive_sha,'archive changed')
-          print('26/26 binary hashes verified; preserved files',len(seen),flush=True)
           engine=assembled/'clamav'
           db=engine/'database'
           db.mkdir()
@@ -106,7 +105,6 @@ jobs:
               with lock:
                   events.append(event)
                   with proxy_log.open('a',encoding='utf-8') as f: f.write(utc()+' '+event+'\n')
-                  print('PROXY',event,flush=True)
           # Lab-only HTTPS CONNECT allowlist. No TLS interception or Windows firewall changes.
           class MirrorProxy(socketserver.BaseRequestHandler):
               def handle(self):
@@ -152,7 +150,6 @@ jobs:
               with (evidence/(name+'.log')).open('wb') as log:
                   proc=subprocess.run(args,cwd=engine,stdout=log,stderr=subprocess.STDOUT,timeout=timeout,env=env)
               output=(evidence/(name+'.log')).read_text(encoding='utf-8',errors='replace')
-              print(name,'exit',proc.returncode,output,flush=True)
               return proc.returncode,output
           try:
               code,output=command('freshclam',[str(engine/'freshclam.exe'),'--config-file='+str(conf),'--verbose'],900,update_env)
@@ -170,7 +167,6 @@ jobs:
               with f.open('rb') as fh: header=fh.read(512).decode('ascii').strip(' \x00\r\n').split(':')
               require(len(header)>=6 and header[0]=='ClamAV-VDB' and header[2].isdigit() and int(header[2])>0,'invalid CVD metadata '+stem)
               baseinfo[stem]={'file':f.name,'version':int(header[2]),'signatures':int(header[3]),'bytes':f.stat().st_size,'sha256':digest(f)}
-              print('BASE',json.dumps(baseinfo[stem]),flush=True)
           version_code,version=command('clamscan-version',[str(engine/'clamscan.exe'),'--database='+str(db),'--version'],30)
           version=version.strip()
           require(version_code==0 and version.startswith('ClamAV 1.5.5/'),'version or database unavailable')
@@ -181,15 +177,14 @@ jobs:
           require(-86400<=age<=7*86400,'base not fresh')
           # The original runtime marker records a successful real FreshClam update and verified version.
           (db/'zeuvoryx-refresh-ok').write_text(version,encoding='ascii')
-          write_json(evidence/'acquisition.json',{'archive_id':17505201827,'archive_sha256':archive_sha,'binary_count':26,'files_verified':seen,'mirror':'database.clamav.net','timestamp_utc':utc(),'clamscan_version':version,'bases':baseinfo,'proxy_events':events,'status':'acquired_and_version_checked'})
+          write_json(evidence/'acquisition.json',{'archive_id':17505201827,'archive_sha256':archive_sha,'binary_count':26,'files_verified':seen,'mirror':'database.clamav.net','timestamp_utc':utc(),'clamscan_version':version,'bases':baseinfo,'proxy_events':events,'freshclam_exit':code,'clamscan_version_exit':version_code,'status':'acquired_and_version_checked'})
           # Inventory of every assembled byte except the self-referential manifest and its digest.
           inventory=[]
           for f in sorted(assembled.rglob('*')):
               if f.is_file(): inventory.append({'path':f.relative_to(assembled).as_posix(),'bytes':f.stat().st_size,'sha256':digest(f)})
           write_json(assembled/'inventory.json',{'files':inventory,'count':len(inventory),'bases':baseinfo,'archive_sha256':archive_sha})
           (assembled/'inventory.sha256').write_text(digest(assembled/'inventory.json')+'  inventory.json\n',encoding='ascii')
-          print('ACQUISITION PASS',len(inventory),'files',flush=True)
-          '@ | python -u -
+          '@ | python -X utf8 -u -
           if ($LASTEXITCODE -ne 0) { throw 'ClamAV acquisition and inventory failed' }
       - name: Preserve mounted ClamAV and all base hashes before any scan
         uses: actions/upload-artifact@v4
@@ -199,6 +194,29 @@ jobs:
           retention-days: 90
           compression-level: 0
           if-no-files-found: error
+      - name: Display preserved acquisition receipt (non-fatal console output only)
+        shell: pwsh
+        run: |
+          @'
+          import json, os, sys
+          from pathlib import Path
+          sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
+          sys.stderr.reconfigure(encoding='utf-8',errors='backslashreplace')
+          root=Path(os.environ['RUNNER_TEMP'])/'lab12'/'assembled'
+          receipt=json.loads((root/'evidence'/'acquisition.json').read_text(encoding='utf-8'))
+          inv=json.loads((root/'inventory.json').read_text(encoding='utf-8'))
+          try:
+              print('ZIP VERIFIED',receipt['archive_sha256'],flush=True)
+              print('PE VERIFIED',receipt['binary_count'],flush=True)
+              print('FreshClam exit',receipt['freshclam_exit'],flush=True)
+              print('ClamScan version',receipt['clamscan_version'],flush=True)
+              for stem,row in receipt['bases'].items(): print('BASE',stem,json.dumps(row),flush=True)
+              print('PRESERVED INVENTORY',inv['count'],'files',flush=True)
+              print('MIRROR',json.dumps(receipt['proxy_events']),flush=True)
+          except (OSError,UnicodeError,ValueError):
+              pass
+          '@ | python -X utf8 -u -
+          if ($LASTEXITCODE -ne 0) { throw 'Preserved receipt unreadable' }
       - name: Prove actual EICAR and clean file without touching Defender
         shell: pwsh
         run: |
@@ -206,7 +224,12 @@ jobs:
           @'
           from pathlib import Path
           from hashlib import sha256
-          import os, json, re, subprocess
+          import os, json, re, subprocess, sys
+          sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
+          sys.stderr.reconfigure(encoding='utf-8',errors='backslashreplace')
+          def emit(*args):
+              try: print(*args,flush=True)
+              except (OSError,UnicodeError,ValueError): pass
           root=Path(os.environ['RUNNER_TEMP'])/'lab12'
           assembled=root/'assembled'
           engine=assembled/'clamav'
@@ -239,7 +262,7 @@ jobs:
               proc=subprocess.run(cmd,cwd=engine,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
               s=proc.stdout.decode('utf-8',errors='replace')
               (proof/(f.stem+'.log')).write_text(s,encoding='utf-8')
-              print(f.stem,'exit',proc.returncode,s,flush=True)
+              emit(f.stem,'exit',proc.returncode,s)
               if proc.returncode!=expected or not re.search(r'Scanned files:\s*1\b',s) or not re.search(r'Infected files:\s*'+str(expected)+r'\b',s): fail('scan incomplete/wrong verdict '+f.stem)
               n=re.search(r'Known viruses:\s*(\d+)',s)
               if not n or int(n.group(1))<=0: fail('no loaded signatures '+f.stem)
@@ -250,8 +273,8 @@ jobs:
           eicar_result=scan(eicar,1)
           verify()
           (proof/'clamav-proof.json').write_text(json.dumps({'clean':clean_result,'eicar':eicar_result,'inventory_verified_after':True},indent=2),encoding='utf-8')
-          print('CLAMAV PROOF PASS clean=0 EICAR=1',flush=True)
-          '@ | python -u -
+          emit('CLAMAV PROOF PASS clean=0 EICAR=1')
+          '@ | python -X utf8 -u -
           if ($LASTEXITCODE -ne 0) { throw 'ClamAV native proof failed' }
       - uses: actions/setup-go@v5
         with:

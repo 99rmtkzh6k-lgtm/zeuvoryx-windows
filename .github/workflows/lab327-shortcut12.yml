@@ -1,18 +1,117 @@
-name: LAB 12 native shortcut and Build48
+name: LAB 12 native shortcut with preserved ClamAV and Build48
 on:
   push:
     branches: [lab-327-integracao-01-build48]
     paths: [.github/workflows/lab327-shortcut12.yml]
 permissions:
   contents: read
+  actions: read
 jobs:
   lab:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: Verify direct ancestry and frozen input
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^) -cne '6379a3f7ef1347c06cb71d09cf6db0ccaf4d12e3') { throw 'Wrong direct parent' }
+          $paths=@(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/lab327-shortcut12.yml') { throw 'Only the item 12 workflow may change' }
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 blob mismatch' }
+          $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          if ($images.Count -ne 12) { throw '12 image count mismatch' }
+          $images | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/image-hashes-before.txt"
+          git diff --exit-code HEAD^ HEAD -- lab/nova-sala/gallery/art lab/nova-sala/catalog.json
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen assets changed' }
+      - name: Reuse only preserved artifact 18045781370 and verify all bytes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          from pathlib import Path, PurePosixPath
+          from hashlib import sha256
+          from zipfile import ZipFile
+          from datetime import datetime,timezone
+          import os, sys, subprocess, shutil, json, stat
+          sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
+          sys.stderr.reconfigure(encoding='utf-8',errors='backslashreplace')
+          root=Path(os.environ['RUNNER_TEMP'])/'lab12'
+          root.mkdir()
+          assembled=root/'assembled'
+          assembled.mkdir()
+          archive=root/'mounted.zip'
+          def require(cond,why):
+              if not cond: raise RuntimeError('STOP '+why)
+          def digest(p):
+              with p.open('rb') as f:
+                  h=sha256()
+                  while part:=f.read(1048576):h.update(part)
+                  return h.hexdigest()
+          with archive.open('xb') as dst:
+              subprocess.run(['gh','api','repos/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/artifacts/18045781370/zip'],stdout=dst,check=True)
+          del os.environ['GH_TOKEN']
+          checksum=digest(archive)
+          require(archive.stat().st_size==252917462 and checksum=='11af7efeb0df5f78ffceb264493d9832f8fdbc86df9018bc4d36f29bd55d9afb','preserved ZIP identity')
+          seen=set()
+          with ZipFile(archive) as z:
+              for info in z.infolist():
+                  if info.is_dir():continue
+                  name=info.filename.replace(chr(92),'/')
+                  rel=PurePosixPath(name)
+                  require(not rel.is_absolute() and ':' not in name and '..' not in rel.parts and len(rel.parts)>0,'unsafe entry '+name)
+                  require(not stat.S_ISLNK(info.external_attr>>16),'symlink entry '+name)
+                  require(name.casefold() not in seen,'duplicate entry '+name)
+                  seen.add(name.casefold())
+                  dst=assembled.joinpath(*rel.parts)
+                  require(dst.is_relative_to(assembled),'unsafe destination')
+                  dst.parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(info) as f,dst.open('xb') as out:shutil.copyfileobj(f,out,1048576)
+          manifest=assembled/'inventory.json'
+          require(manifest.is_file(),'missing inventory')
+          require(digest(manifest)==(assembled/'inventory.sha256').read_text(encoding='ascii').split()[0],'manifest SHA mismatch')
+          inv=json.loads(manifest.read_text(encoding='utf-8'))
+          require(inv['count']==59 and len(inv['files'])==59,'59 manifest files')
+          require(inv['archive_sha256']=='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36','original archive identity')
+          expected={row['path'].casefold() for row in inv['files']}|{'inventory.json','inventory.sha256'}
+          require(seen==expected,'unexpected or missing artifact files')
+          for row in inv['files']:
+              p=assembled.joinpath(*PurePosixPath(row['path']).parts)
+              require(p.is_file() and p.stat().st_size==row['bytes'] and digest(p)==row['sha256'],'manifest entry mismatch '+row['path'])
+          receipt=json.loads((assembled/'evidence'/'acquisition.json').read_text(encoding='utf-8'))
+          require(receipt['archive_id']==17505201827 and receipt['binary_count']==26 and receipt['freshclam_exit']==0 and receipt['mirror']=='database.clamav.net','receipt identity')
+          require(receipt['bases']==inv['bases'] and set(inv['bases'])=={'main','daily','bytecode'},'base records')
+          base_hashes={'main':'0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365','daily':'66e172eca2ff336bd92b899b56cf702ac96d6c80fa3563bbfd43bee8d67047d3','bytecode':'6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb'}
+          for stem,expected_hash in base_hashes.items():
+              require(receipt['bases'][stem]['sha256']==expected_hash,'base identity '+stem)
+          engine=assembled/'clamav'
+          db=engine/'database'
+          version=subprocess.run([str(engine/'clamscan.exe'),'--database='+str(db),'--version'],cwd=engine,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30)
+          actual=version.stdout.decode('utf-8',errors='replace').strip()
+          require(version.returncode==0 and actual==receipt['clamscan_version'],'preserved base version')
+          parts=actual.split('/',2)
+          when=datetime.strptime(parts[2].strip(),'%a %b %d %H:%M:%S %Y').replace(tzinfo=timezone.utc)
+          age=(datetime.now(timezone.utc)-when).total_seconds()
+          require(-86400<=age<=7*86400,'preserved database is no longer fresh; stop before implicit update')
+          require((db/'zeuvoryx-refresh-ok').read_text(encoding='ascii')==actual,'missing actual refresh marker')
+          # ZIP extraction does not preserve mtimes; the marker is the original real refresh receipt,
+          # whose acquisition time must still be within the unchanged 24h runtime freshness gate.
+          acquired=datetime.strptime(receipt['timestamp_utc'],'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+          require(0<=(datetime.now(timezone.utc)-acquired).total_seconds()<86400,'refresh receipt older than 24h; no silent refresh')
+          os.utime(db/'zeuvoryx-refresh-ok',(acquired.timestamp(),acquired.timestamp()))
+          require(digest(archive)==checksum,'preserved archive changed')
+          proof={'artifact_id':18045781370,'zip_sha256':checksum,'manifest_files':59,'bases':inv['bases'],'version':actual,'reuse':'no FreshClam invocation; no base download','source_receipt':52284583937}
+          (root/'reuse-proof.json').write_text(json.dumps(proof,indent=2)+'\n',encoding='utf-8')
+          try: print('PRESERVED ARTIFACT VERIFIED',json.dumps(proof),flush=True)
+          except (OSError,UnicodeError,ValueError): pass
+          '@ | python -X utf8 -u -
+          if ($LASTEXITCODE -ne 0) { throw 'Preserved asset gate failed' }
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
@@ -38,18 +137,66 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-      - name: Shortcut to real native JSON in WebView2
+      - name: Shortcut to real native JSON in WebView2 with preserved ClamAV
         shell: pwsh
         env:
           SHORTCUT12_OUT: ${{ runner.temp }}/shortcut12
         run: |
+          $ErrorActionPreference='Stop'
           New-Item -ItemType Directory -Path $env:SHORTCUT12_OUT | Out-Null
           python lab/test_report_anchor315.py desktop.html
           if ($LASTEXITCODE -ne 0) { throw 'Report layout failed' }
           python -m pip install --quiet playwright
           if ($LASTEXITCODE -ne 0) { throw 'Playwright missing' }
-          go test -v -count=1 -timeout 110s -tags 'build48gate,labshortcut12' -run '^TestShortcut12Native$' . 2>&1 | Tee-Object -Variable proof
-          if ($LASTEXITCODE -ne 0 -or @($proof -match '^--- PASS: TestShortcut12Native').Count -ne 1) { throw 'Native proof stopped' }
+          $runroot=Join-Path $env:RUNNER_TEMP 'lab12/native-test'
+          New-Item -ItemType Directory -Path $runroot | Out-Null
+          $source=Join-Path $env:RUNNER_TEMP 'lab12/assembled'
+          Copy-Item -LiteralPath (Join-Path $source 'clamav') -Destination $runroot -Recurse
+          $inventory=Get-Content -Raw (Join-Path $source 'inventory.json') | ConvertFrom-Json
+          foreach ($row in $inventory.files | Where-Object {$_.path.StartsWith('clamav/')}) {
+            $file=Join-Path $runroot $row.path
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $row.sha256) { throw "Native test engine mismatch: $($row.path)" }
+          }
+          $testExe=Join-Path $runroot 'shortcut12.test.exe'
+          go test -c -tags 'build48gate,labshortcut12' -o $testExe .
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $testExe)) { throw 'Native test binary compilation failed' }
+          # No second download in the shortcut test: the real refresh marker and bases are preserved.
+          # Supply dead proxy only for the native test invocation, not for dependency initialization.
+          $savedProxy=@{}
+          foreach($key in @('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY')) {
+            $savedProxy[$key]=[Environment]::GetEnvironmentVariable($key)
+          }
+          try {
+            $env:HTTP_PROXY='http://127.0.0.1:1'; $env:HTTPS_PROXY=$env:HTTP_PROXY; $env:ALL_PROXY=$env:HTTP_PROXY; $env:NO_PROXY='127.0.0.1,localhost'
+            $stdout=Join-Path $env:SHORTCUT12_OUT 'native-proof.log'
+            $stderr=Join-Path $env:SHORTCUT12_OUT 'native-proof.err'
+            $proc=Start-Process -FilePath $testExe -ArgumentList @('-test.v','-test.count=1','-test.timeout=110s','-test.run=^TestShortcut12Native$') -WorkingDirectory (Get-Location).Path -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
+            $status=$proc.ExitCode
+            $proof=@(Get-Content -LiteralPath $stdout)
+            try {
+              $proof | ForEach-Object { Write-Host $_ }
+              Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ }
+            } catch { Write-Warning 'Console output unavailable; persisted native logs retained' }
+          } finally {
+            foreach($key in $savedProxy.Keys){[Environment]::SetEnvironmentVariable($key,$savedProxy[$key])}
+          }
+          if ($status -ne 0 -or @($proof -match '^--- PASS: TestShortcut12Native').Count -ne 1) { throw 'Native shortcut proof stopped' }
+          foreach ($name in @('12-atalho.png','12-relatorio.png')) {
+            $p=Join-Path $env:SHORTCUT12_OUT $name
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).Length -le 0) { throw "Missing screenshot $name" }
+            Get-FileHash -LiteralPath $p -Algorithm SHA256 | Format-List
+          }
+          foreach ($row in $inventory.files | Where-Object {$_.path.StartsWith('clamav/')}) {
+            $file=Join-Path $runroot $row.path
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $row.sha256) { throw "Unexpected modification or additional refresh: $($row.path)" }
+          }
+          if ((git hash-object build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Build48 original changed' }
+          $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          $after=@($images | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" })
+          $before=@(Get-Content "$env:RUNNER_TEMP/image-hashes-before.txt")
+          if ($images.Count -ne 12 -or (Compare-Object $before $after)) { throw 'Frozen image bytes changed' }
+          git diff --exit-code HEAD -- lab/nova-sala/catalog.json
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen catalogue changed' }
       - name: Only three original Build48 tests
         shell: pwsh
         run: |
@@ -57,11 +204,14 @@ jobs:
           $status=$LASTEXITCODE
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
-
-      - uses: actions/upload-artifact@v4
+      - name: Preserve item 12 native evidence and screenshots
         if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: visual-12
-          path: ${{ runner.temp }}/shortcut12/*.png
-          retention-days: 30
+          name: ZEUVORYX-LAB12-native-reuse-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/lab12/reuse-proof.json
+            ${{ runner.temp }}/shortcut12/
+            ${{ runner.temp }}/image-hashes-before.txt
+          retention-days: 90
           if-no-files-found: warn

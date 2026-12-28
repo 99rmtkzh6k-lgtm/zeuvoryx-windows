@@ -1,0 +1,28 @@
+name: LAB specific tests only 05 06 08 09 10
+on:
+  push:
+    branches: [lab-327-prova-especifica-c3a96ce1]
+    paths: [.github/workflows/lab327-specific-c3a96ce1.yml]
+permissions:
+  contents: read
+jobs:
+  specific:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c3a96ce14e1b4237c8b9717c63376fbdcd82ba27
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Existing tests on exact integration commit
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -cne 'c3a96ce14e1b4237c8b9717c63376fbdcd82ba27'){throw 'base'}
+          go test -v -count=1 -run '^Test(LabAuxiliaryCancel|ReadyAtDeadline)$' scopeprogress/await.go scopeprogress/cancel_lab_test.go scopeprogress/ready_lab_test.go
+          $first=$LASTEXITCODE
+          go test -v -count=1 -run '^TestReport315(DurableFileInvalidJSON|DurableFilePublishAfterWrite|IntegrityLimits)$' reportfile315.go reportfile315_test.go report_integrity_test.go
+          if ($first -ne 0 -or $LASTEXITCODE -ne 0){throw 'test failure'}

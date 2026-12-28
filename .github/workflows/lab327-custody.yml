@@ -1,0 +1,70 @@
+name: LAB C2PA isolated custody
+on:
+  push:
+    branches: [lab-327-video-09-10-100012d]
+    paths: [.github/workflows/lab327-custody.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  custody:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Read ZIP directory and only the pinned member
+        env:
+          TOKEN: ${{ github.token }}
+        shell: python {0}
+        run: |
+          import io,os,zipfile,hashlib,json,http.client,urllib.request,pathlib
+          c=http.client.HTTPSConnection("api.github.com",timeout=30)
+          base="/repos/"+os.environ["GITHUB_REPOSITORY"]+"/actions/artifacts/17505201827"
+          headers={"Authorization":"Bearer "+os.environ["TOKEN"],"User-Agent":"lab-custody"}
+          c.request("GET",base,headers=headers)
+          r=c.getresponse()
+          assert r.status==200
+          m=json.load(r)
+          assert m["workflow_run"]["head_sha"]=="3ebe04db86cf68c39adda30714cd331296096616"
+          assert m["digest"]=="sha256:ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36"
+          c.request("GET",base+"/zip",headers=headers)
+          r=c.getresponse()
+          assert r.status==302
+          url=r.getheader("Location")
+          assert url.startswith("https://")
+          size=m["size_in_bytes"]
+          class Remote(io.RawIOBase):
+              pos=0
+              def tell(self): return self.pos
+              def seekable(self): return True
+              def seek(self,n,w=0):
+                  self.pos=[0,self.pos,size][w]+n
+                  return self.pos
+              def read(self,n=-1):
+                  start=self.pos
+                  end=size if n<0 else min(start+n,size)
+                  if end<=start:return b""
+                  assert 0<=start and end-start<32000000
+                  span=f"{start}-{end-1}"
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={"Range":"bytes="+span}),timeout=90) as q:
+                      assert q.status==206 and q.headers["Content-Range"]==f"bytes {span}/{size}"
+                      data=q.read(end-start)
+                  assert len(data)==end-start
+                  self.pos=end
+                  return data
+          member="media-verifier/c2patool.exe"
+          with zipfile.ZipFile(Remote()) as z:
+              matches=[x for x in z.infolist() if x.filename==member]
+              assert len(matches)==1 and matches[0].file_size==29233152
+              data=z.read(matches[0])
+          sha="53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1"
+          assert hashlib.sha256(data).hexdigest()==sha
+          p=pathlib.Path("c2patool.exe.bin")
+          p.write_bytes(data)
+          assert hashlib.sha256(p.read_bytes()).hexdigest()==sha
+          print(m["id"],m["workflow_run"]["head_sha"],m["digest"],member,len(data),sha)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAB-C2PA-0290-custody
+          path: c2patool.exe.bin
+          retention-days: 90
+          if-no-files-found: error

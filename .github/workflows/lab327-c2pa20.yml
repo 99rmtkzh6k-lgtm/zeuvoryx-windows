@@ -51,7 +51,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-      - name: Recover only pinned custody and original media notices
+      - name: Recover pinned runtime and notices (no vendor samples)
         id: collect
         shell: pwsh
         env:

@@ -23,6 +23,7 @@ TOOL_SHA="53c2b1be901bca2041d99c9ae78719066dc2bf98ae5136af88c6a72e10b7c0b1"
 TOOL_BYTES=29233152
 LEAF="media-verifier/c2patool.exe"
 LICENSES={"media-verifier/LICENSE-APACHE","media-verifier/LICENSE-MIT"}
+RUNTIME_FILES=LICENSES|{LEAF,"media-verifier/README.md","media-verifier/CHANGELOG.md"}
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -94,32 +95,25 @@ def collect(out):
         need(len(names)==len({n.casefold() for n in names}) and LEAF in names and LICENSES.issubset(names),"incomplete or duplicate original media inventory")
         need(next(i.file_size for i in entries if i.filename==LEAF)==TOOL_BYTES,"origin size differs")
         print("C2PA20_ORIGINAL_MEMBERS",json.dumps([(i.filename,i.file_size) for i in entries]),flush=True)
-        total=0
-        seen={}
+        # Original vendor sample directory contains test images and signing keys.
+        # Verification calls the executable directly, with no sample trust configuration.
+        # Keep the original artifact as-is; never copy example signing material into runtime.
+        excluded=[{"path":i.filename,"bytes":i.file_size} for i in entries if i.filename.startswith("media-verifier/sample/")]
+        need(set(names)==RUNTIME_FILES|{i["path"] for i in excluded},"unexpected non-sample media member")
         for entry in entries:
-            if entry.filename==LEAF:continue
+            if entry.filename==LEAF or entry.filename not in RUNTIME_FILES:continue
             parts=entry.filename.split("/")
-            need(len(parts)>=2 and all(x not in ("",".","..") for x in parts),"unsafe media member: "+entry.filename)
-            for part in parts:
-                c.safe(part)
-            need(not stat.S_ISLNK(entry.external_attr >> 16),"symlink media member: "+entry.filename)
-            for i in range(1,len(parts)+1):
-                prefix="/".join(parts[:i])
-                key=prefix.casefold()
-                need(key not in seen or seen[key]==prefix,"Windows case collision: "+prefix)
-                seen[key]=prefix
-            target=media.joinpath(*parts)
-            target.parent.mkdir(parents=True,exist_ok=True)
-            need(entry.file_size<=1000000 and total+entry.file_size<=4000000,"unexpected large helper dependency")
+            need(len(parts)==2 and all(x not in ("",".","..") for x in parts),"unsafe media member")
+            c.safe(parts[1])
+            need(not stat.S_ISLNK(entry.external_attr >> 16),"symlink media member")
+            need(entry.file_size<=1000000,"unexpected large notice")
             data=z.read(entry)
-            total+=len(data)
-            # Preserve original textual license/notice/docs only; unknown binaries require review.
-            need(b"\x00" not in data,"unexpected binary dependency: "+entry.filename)
-            with target.open("xb") as stream:
+            need(b"\x00" not in data,"unexpected binary notice")
+            with (folder/parts[1]).open("xb") as stream:
                 stream.write(data)
     files=c.inventory(media)
-    need(files[LEAF]=={"sha256":TOOL_SHA,"bytes":TOOL_BYTES} and LICENSES.issubset(files),"media staging identity differs")
-    receipt={"scope":"isolated C2PA 0.29.0 media custody, not signature trust","source_artifact":ORIGIN,"source_commit":ORIGIN_SHA,"source_zip_sha256_metadata":ORIGIN_ZIP,"custody_artifact":CUSTODY,"custody_zip_sha256_verified":CUSTODY_ZIP,"files":files}
+    need(files[LEAF]=={"sha256":TOOL_SHA,"bytes":TOOL_BYTES} and set(files)==RUNTIME_FILES,"media staging identity differs")
+    receipt={"scope":"isolated C2PA 0.29.0 media custody, not signature trust","source_artifact":ORIGIN,"source_commit":ORIGIN_SHA,"source_zip_sha256_metadata":ORIGIN_ZIP,"custody_artifact":CUSTODY,"custody_zip_sha256_verified":CUSTODY_ZIP,"files":files,"excluded_vendor_samples":excluded}
     write_json(out/"media.json",receipt)
     print("C2PA20_MEDIA",json.dumps(receipt,sort_keys=True),flush=True)
 
@@ -138,7 +132,7 @@ def attach(base,media_bundle,work,receipt_sha,media_receipt_sha):
     need(r["result"]=="PASS_COMPOSITION_ONLY" and r["installer_created"] is False and r["release_authorized"] is False and r["files"]==before and r["file_count"]==len(before) and r["bytes"]==sum(v["bytes"] for v in before.values()),"base composition mismatch")
     need(before[c.APP]["sha256"]==r["identity_exe_sha256"],"base EXE mismatch")
     c.require_pe(base/"payload"/c.APP)
-    need(extra==m["files"] and extra[LEAF]=={"sha256":TOOL_SHA,"bytes":TOOL_BYTES} and LICENSES.issubset(extra) and m["source_artifact"]==ORIGIN and m["source_commit"]==ORIGIN_SHA and m["source_zip_sha256_metadata"]==ORIGIN_ZIP and m["custody_artifact"]==CUSTODY and m["custody_zip_sha256_verified"]==CUSTODY_ZIP,"media composition mismatch")
+    need(extra==m["files"] and extra[LEAF]=={"sha256":TOOL_SHA,"bytes":TOOL_BYTES} and set(extra)==RUNTIME_FILES and m["source_artifact"]==ORIGIN and m["source_commit"]==ORIGIN_SHA and m["source_zip_sha256_metadata"]==ORIGIN_ZIP and m["custody_artifact"]==CUSTODY and m["custody_zip_sha256_verified"]==CUSTODY_ZIP,"media composition mismatch")
     need(all(n.startswith("media-verifier/") for n in extra) and not any(n.casefold().startswith("media-verifier/") or n.casefold()=="media-verifier" for n in before),"refuse existing helper or collision")
     c.require_pe(media_bundle/"media"/LEAF)
     work.mkdir(parents=True,exist_ok=False)

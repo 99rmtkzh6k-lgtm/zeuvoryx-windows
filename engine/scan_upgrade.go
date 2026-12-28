@@ -188,7 +188,8 @@ func (r *Report) Summarize() {
     r.OmittedErrorDetails = r.ErrorCount - len(r.Errors)
     r.Partial = r.Partial || r.InProgress || r.Cancelled || r.Skipped > 0 || r.ErrorCount > 0 || r.ScanError != "" ||
         r.SignatureState == "partial" || r.SignatureState == "unavailable" || r.SignatureState == "running" || r.SignatureState == "pending" ||
-        (r.Inventory314.State != "" && r.Inventory314.Incomplete()) || r.BehaviorProblem != "" || r.WindowsProblem314 != ""
+        (r.Inventory314.State != "" && r.Inventory314.Incomplete()) || r.WindowsProblem314 != ""
+    r.UpdateCoverage()
 	seen := map[string]struct{}{}
 	r.HeuristicAlerts = 0
 	r.IOCMatches = 0
@@ -223,6 +224,31 @@ func (r *Report) Summarize() {
     if dt>=0.001 {
         r.FilesPerSecond=float64(r.Files)/dt;r.MBPerSecond=float64(r.Bytes)/1e6/dt
     }
+}
+
+// Separate successful execution from demonstrably complete accounting. Optional
+// Sysmon evidence never changes file coverage; unknown errors remain unknown.
+func (r *Report) UpdateCoverage() {
+    if r.SignatureState == "" && r.Inventory314.State == "" && r.BehaviorProblem == "" && r.BehaviorLocal == nil { return }
+    incomplete := r.InProgress || r.Cancelled || r.Skipped > 0 || r.ErrorCount > 0 || len(r.Errors) > 0 || r.ScanError != "" ||
+        (r.Inventory314.State != "" && r.Inventory314.Incomplete()) ||
+        r.SignatureState != "finished" || len(r.SignatureReports) == 0 ||
+        (r.Partial && r.WindowsProblem314 == "")
+    accounting := true
+    for _, q := range r.SignatureReports {
+        if q.Partial || !q.NativeSummaryPresent || !q.Evidence.SummaryUsable { incomplete = true }
+        if !q.Evidence.CoverageComplete || !q.Evidence.ErrorCountKnown { accounting = false }
+    }
+    r.FileScanExecution = "complete"
+    if incomplete { r.FileScanExecution = "partial" }
+    r.FileCoverageAccounting = "unconfirmed"
+    r.FileCoverage = "partial"
+    if !incomplete && accounting {
+        r.FileCoverageAccounting = "confirmed"
+        r.FileCoverage = "complete"
+    }
+    r.BehaviorCoverage = "unavailable"
+    if r.BehaviorLocal != nil && r.BehaviorProblem == "" { r.BehaviorCoverage = "available" }
 }
 
 // Fast path for the already bounded desktop worker pool. The caller accounts for errors.

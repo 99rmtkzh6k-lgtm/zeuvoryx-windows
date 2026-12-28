@@ -19,9 +19,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^) -cne '6379a3f7ef1347c06cb71d09cf6db0ccaf4d12e3') { throw 'Wrong direct parent' }
+          if ((git rev-parse HEAD^) -cne '8b2a5ad01d3987ba9395b9fa911edbbee39cd011') { throw 'Wrong direct parent' }
           $paths=@(git diff --name-only HEAD^ HEAD)
-          if ($paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/lab327-shortcut12.yml') { throw 'Only the item 12 workflow may change' }
+          $expected=@('.github/workflows/lab327-shortcut12.yml','desktop.html','engine/coverage_separation_test.go','engine/scan_upgrade.go','engine/scanner.go','lab/shortcut12_native.py','live_report309.go','parallel314_windows.go','reportfile315.go','shortcut12_windows_test.go')
+          if ($paths.Count -ne $expected.Count -or (Compare-Object $expected $paths -CaseSensitive)) { throw 'Unexpected item 12 diff' }
           if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 blob mismatch' }
           $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
           if ($images.Count -ne 12) { throw '12 image count mismatch' }
@@ -144,6 +145,8 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           New-Item -ItemType Directory -Path $env:SHORTCUT12_OUT | Out-Null
+          go test -count=1 -v -run '^TestCoverageSeparation$' ./engine
+          if ($LASTEXITCODE -ne 0) { throw 'Coverage separation contraproofs failed' }
           python lab/test_report_anchor315.py desktop.html
           if ($LASTEXITCODE -ne 0) { throw 'Report layout failed' }
           python -m pip install --quiet playwright
@@ -181,7 +184,7 @@ jobs:
             foreach($key in $savedProxy.Keys){[Environment]::SetEnvironmentVariable($key,$savedProxy[$key])}
           }
           if ($status -ne 0 -or @($proof -match '^--- PASS: TestShortcut12Native').Count -ne 1) { throw 'Native shortcut proof stopped' }
-          foreach ($name in @('12-atalho.png','12-relatorio.png')) {
+          foreach ($name in @('12-atalho.png','12-relatorio.png','12-cobertura.png')) {
             $p=Join-Path $env:SHORTCUT12_OUT $name
             if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).Length -le 0) { throw "Missing screenshot $name" }
             Get-FileHash -LiteralPath $p -Algorithm SHA256 | Format-List

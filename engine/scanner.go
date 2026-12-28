@@ -80,6 +80,10 @@ type Report struct {
     EngineVersion string `json:"engine_version"`
     DurationMS int64 `json:"duration_ms"`
     Partial bool `json:"partial"`
+    FileScanExecution string `json:"file_scan_execution,omitempty"`
+    FileCoverage string `json:"file_coverage,omitempty"`
+    FileCoverageAccounting string `json:"file_coverage_accounting,omitempty"`
+    BehaviorCoverage string `json:"behavior_coverage,omitempty"`
     CoverageNote string `json:"coverage_note"`
     UniqueFindingHashes int `json:"unique_finding_hashes"`
     HeuristicAlerts int `json:"heuristic_alerts"`

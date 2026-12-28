@@ -92,6 +92,13 @@ renderFindings=function(s){zState=s;zLimit=50;zResults();};
 el('zEvidence').onchange=()=>{zLimit=50;zResults()};
 el('zAlertMore').onclick=()=>{zLimit+=50;zResults()};
 document.querySelector('[data-page="alerts"]').addEventListener('click',zResults);
+function zCoverageLabels(r){
+ if(!r.file_coverage&&!r.behavior_coverage)return '';
+ const L=zLocale.startsWith('en')?['File scan execution','complete','partial','File coverage','accounting unconfirmed (unknown is not zero)','Behavioral coverage (Sysmon)','available','unavailable','No behavioral evidence','Accounting confirmed']:zLocale.startsWith('es')?['Ejecución del análisis de archivos','completa','parcial','Cobertura de archivos','contabilidad no confirmada (desconocido no es cero)','Cobertura conductual (Sysmon)','disponible','no disponible','Sin evidencia conductual','Contabilidad confirmada']:['Execução da varredura de arquivos','completa','parcial','Cobertura de arquivos','contabilização não confirmada (desconhecido não é zero)','Cobertura comportamental (Sysmon)','disponível','indisponível','Sem evidência comportamental','Contabilização confirmada'];
+ const parts=[L[0]+': '+(r.file_scan_execution==='complete'?L[1]:L[2]),L[3]+': '+(r.file_coverage==='complete'?L[1]:L[2])+' — '+(r.file_coverage_accounting==='confirmed'?L[9]:L[4]),L[5]+': '+(r.behavior_coverage==='available'?L[6]:L[7])];
+ if(r.behavior_coverage!=='available')parts.push(r.behavior_problem||L[8]);
+ return parts.join(' · ');
+}
 function zSummary(s){
  const r=s.report||{},n=(r.findings||[]).length;
  const state=el('zSummary');let title,detail,kind='normal';
@@ -101,6 +108,7 @@ function zSummary(s){
  else if(n){title=zT('Resultados precisam de revisão');detail=fmt(r.ioc_matches)+' correspondências SHA-256 · '+fmt(r.heuristic_alerts)+' indícios heurísticos · '+fmt(r.eicar_tests)+' testes EICAR.';kind='review';}
  else{title=zT('Nenhum alerta no conteúdo examinado');detail=zT('Isso não comprova ausência de malware.');}
  if(s.done&&(r.partial||r.skipped)){detail+=' Cobertura parcial: '+fmt(r.skipped)+' itens ignorados.';kind='limited';}
+ if(s.done){const coverage=zCoverageLabels(r);if(coverage)detail+=' '+coverage;if(r.file_coverage==='partial'||r.behavior_coverage==='unavailable')kind='limited';}
  state.dataset.kind=kind;el('zTitle').textContent=title;el('zDetail').textContent=detail;
  const sigState=r.signature_state||'';
  el('z312SigState').textContent=zT(({running:'ClamAV: análise em andamento',finished:'ClamAV: etapa finalizada',partial:'ClamAV: cobertura parcial',unavailable:'ClamAV indisponível',pending:'ClamAV aguardando'})[sigState]||'Aguardando varredura.');
@@ -213,7 +221,7 @@ zLabPaint();
  el('z315ReportSearch').oninput=paintHistory;
  el('z315HistoryRefresh').onclick=()=>run(async()=>{const h=await window.auditHistory();rows=(h.Events||[]).filter(v=>v.Kind==='scan_finished'&&v.ScanID);paintHistory()});
  el('z315ReportShortcut').onclick=()=>{document.querySelector('[data-page="reports315"]').click();el('z315ReportSource').value='current';el('z315ReportSource').dispatchEvent(new Event('change'));el('z315ShowText').click()};
- el('z315ShowText').onclick=()=>run(async()=>{area.value='';const kind=source.value,id=history.value;const v=await window.reportText315(kind,id);if(source.value!==kind||history.value!==id)return;if(typeof v!=='string'||!v.trim())throw Error(zT('Relatório vazio'));const snapshot=JSON.parse(v);area.value=v;const at=snapshot.snapshot_at||snapshot.finished||snapshot.started;status.textContent=zT('Snapshot')+' · '+(at?new Date(at).toLocaleString():zT('sem horário'))+' · '+zT(snapshot.in_progress?'PARCIAL':snapshot.cancelled?'CANCELADO':snapshot.partial?'FINAL PARCIAL':'Relatório disponível');area.focus();area.select()});
+ el('z315ShowText').onclick=()=>run(async()=>{area.value='';const kind=source.value,id=history.value;const v=await window.reportText315(kind,id);if(source.value!==kind||history.value!==id)return;if(typeof v!=='string'||!v.trim())throw Error(zT('Relatório vazio'));const snapshot=JSON.parse(v);area.value=v;const at=snapshot.snapshot_at||snapshot.finished||snapshot.started;status.textContent=zT('Snapshot')+' · '+(at?new Date(at).toLocaleString():zT('sem horário'))+' · '+zT(snapshot.in_progress?'PARCIAL':snapshot.cancelled?'CANCELADO':snapshot.partial?'FINAL PARCIAL':'Relatório disponível')+(zCoverageLabels(snapshot)?' · '+zCoverageLabels(snapshot):'');area.focus();area.select()});
  el('z315SelectText').onclick=()=>{area.focus();area.select()};
  el('z315CopyText').onclick=()=>run(async()=>{const v=area.value;if(!v)return;area.focus();area.select();if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(v);status.textContent=zT('Texto JSON copiado.');return}catch(_){}}try{if(document.execCommand('copy')){status.textContent=zT('Texto JSON copiado.');return}}catch(_){}status.textContent=zT('Texto selecionado. Pressione Ctrl+C para copiar.')});
  el('z315ReportSave').onclick=()=>run(async()=>{const kind=source.value;const path=kind==='history'?await window.auditExportHistory(history.value):kind==='diag'?await window.diagExport():await window.exportReport();status.textContent=zT('Relatório salvo: ')+path});

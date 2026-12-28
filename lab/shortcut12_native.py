@@ -27,7 +27,15 @@ with sync_playwright() as pw:
         p.wait_for_function("() => document.getElementById('z315Text').value || document.getElementById('z315ReportStatus').textContent")
         value = area.input_value()
         assert value, status.inner_text()
-        json.loads(value)
+        report = json.loads(value)
+        expect(status).to_contain_text("Cobertura de arquivos")
+        expect(status).to_contain_text("Cobertura comportamental (Sysmon)")
+        if report["behavior_coverage"] == "unavailable":
+            expect(status).to_contain_text(report["behavior_problem"])
+        if report["file_coverage_accounting"] == "unconfirmed":
+            expect(status).to_contain_text("contabilização não confirmada")
+        status.scroll_into_view_if_needed()
+        p.screenshot(path=out/"12-cobertura.png")
         Path(raw).write_text(value, encoding="utf-8")
         area.scroll_into_view_if_needed()
         p.screenshot(path=out/"12-relatorio.png")

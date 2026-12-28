@@ -68,6 +68,7 @@ func(s *State) reportSnapshotLocked(view bool)(engine.Report,int){
  r.ErrorCategories=cloneErrorCounts(r.ErrorCategories)
  if s.running{r.SignatureRecent314=signatureRecentFindings314();r.SignatureRecentLimit314=100;r.InProgress=true;r.Partial=true;r.Finished=time.Time{};r.SnapshotAt=time.Now()}
  if r.SignatureStartedMS315>0&&r.SignatureFinishedMS315==0{elapsed:=time.Now().UnixMilli()-r.SignatureStartedMS315;if elapsed>=0{r.SignatureDurationMS315=elapsed}}
+ r.UpdateCoverage()
  return r,total
 }
 func(s *State) snapshotForExport()(engine.Report,bool){

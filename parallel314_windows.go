@@ -127,7 +127,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
  inv,invOK:=scopeprogress.AwaitResultContext(ctx,invCh,5*time.Second)
  cancelInv()
  s.mu.Lock();invOpen=false;if !invOK{inv=s.report.Inventory314;inv.State="partial";inv.Errors++};inv.ScannerDone=true;if active(){s.report.Inventory314=inv};s.mu.Unlock()
- b,bOK:=scopeprogress.AwaitResultContext(ctx,beh,10*time.Second);stopBehavior();if !bOK{b.problem="Consulta comportamental não terminou no prazo de finalização; cobertura parcial"}
+ b,bOK:=scopeprogress.AwaitResultContext(ctx,beh,10*time.Second);stopBehavior();if !bOK{b.problem="Sysmon opcional: consulta comportamental não terminou no prazo; cobertura indisponível"};if b.data==nil&&b.problem==""{b.problem="Sysmon opcional: sem evidência comportamental; cobertura indisponível"}
  r, signatureOK := scopeprogress.AwaitShutdown(sigCtx, sig, 10*time.Second)
  stopSignature()
 
@@ -153,7 +153,7 @@ func(s *State) concurrent314(ctx context.Context,roots []string,run func()(engin
   r.SignatureDurationMS315 = time.Since(signatureStarted).Milliseconds()
   r.SignatureProblem = "ClamAV não confirmou o encerramento após o cancelamento da etapa; cobertura incompleta."
  }
- if !invOK || inv.Incomplete() || !bOK || !wOK || r.SignatureState != "finished" { rep.Partial = true }
+ if !invOK || inv.Incomplete() || !wOK || r.SignatureState != "finished" { rep.Partial = true }
  rep.WindowsLocal314=w.data;rep.WindowsProblem314=w.problem
  rep.SignatureRoots=append([]string(nil),roots...)
  rep.SignatureActivity=r.SignatureActivity

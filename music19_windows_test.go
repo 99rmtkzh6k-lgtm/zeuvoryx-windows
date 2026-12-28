@@ -30,7 +30,7 @@ func TestMusic19NativePreferences(t *testing.T){
  t.Log("MUSIC19_NATIVE_PREFS_AND_AUTHENTICATED_SOURCE_PASS")
 }
 
-func TestMusic19RealWebView(t *testing.T){
+func music19RealSessionRunner(t *testing.T) func(string,string){
  t.Setenv("LOCALAPPDATA",t.TempDir())
  t.Setenv("APPDATA",t.TempDir())
  t.Setenv("USERPROFILE",t.TempDir())
@@ -63,6 +63,11 @@ func TestMusic19RealWebView(t *testing.T){
   runDesktopSession(st,o)
   select{case s:=<-result:if !strings.HasPrefix(s,"PASS:"){t.Fatal(name,s)};t.Log(name,s);default:t.Fatal(name,"desktop closed without proof")}
  }
+ return run
+}
+
+func TestMusic19RealWebView(t *testing.T){
+ run:=music19RealSessionRunner(t)
  run("first-open",music19ProofFirst)
  raw,e:=os.ReadFile(filepath.Join(os.Getenv("LOCALAPPDATA"),"ZEUVORYX","music19-v1.json"));if e!=nil{t.Fatal(e)}
  var p music19Pref
@@ -70,6 +75,29 @@ func TestMusic19RealWebView(t *testing.T){
  run("new WebView profile, same current-user preference",music19ProofSecond)
  t.Log("MUSIC19_WEBVIEW_REOPEN_PASS")
 }
+
+func TestMusic19VisibleCredit(t *testing.T){
+ run:=music19RealSessionRunner(t)
+ s:=newMusic19Store()
+ if _,e:=s.save(8,true);e!=nil{t.Fatal(e)}
+ run("visible credit only",music19ProofCredit)
+}
+
+const music19ProofCredit = `(async()=>{ `+music19ProofHelpers+`
+try{
+ await wait(()=>controls()&&document.readyState==='complete',12000);
+ const d=z('zMusic19Credits'),summary=d?.querySelector('summary');
+ eq(d&&summary,'credit disclosure absent');
+ summary.scrollIntoView({block:'center'});
+ if(!d.open)summary.click();
+ await wait(()=>d.open);
+ const p=d.querySelector('p'),source=d.querySelector('[data-credit="source"]'),license=d.querySelector('[data-credit="license"]');
+ const visible=el=>{if(!el)return false;el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&s.display!=='none'&&s.visibility==='visible'&&Number(s.opacity)>0;};
+ eq(visible(p)&&p.innerText.includes('Sascha Ende')&&p.innerText.includes('Gods of Greece - Hades')&&p.innerText.includes('CC BY 4.0')&&p.innerText.includes('loop, sem cortes'),'credit text not visible or incomplete');
+ eq(visible(source)&&source.href==='https://ende.app/en/song/13746-gods-of-greece-hades','source absent or not visible');
+ eq(visible(license)&&license.href==='https://creativecommons.org/licenses/by/4.0/','license absent or not visible');
+ emit('PASS: visible expanded credit Sascha Ende | Gods of Greece - Hades | CC BY 4.0 | loop without cuts | source and license links');
+}catch(e){emit('FAIL: '+String(e?.message||e));}})();`
 
 const music19ProofHelpers = `
 const z=id=>document.getElementById(id);let a,m,v,w;

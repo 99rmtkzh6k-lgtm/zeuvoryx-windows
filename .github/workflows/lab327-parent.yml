@@ -1,0 +1,72 @@
+name: LAB PA25 registry parent lifecycle
+on:
+  push:
+    branches: [lab-327-video-09-10-100012d]
+    paths: [.github/workflows/lab327-parent.yml]
+permissions:
+  contents: read
+jobs:
+  parent:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [clean, preexisting, value, child]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Disposable PA25 fixture only
+        shell: pwsh
+        env:
+          CASE_NAME: ${{ matrix.scenario }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_OS -cne 'Windows'){throw 'Only ephemeral Windows CI'}
+          $work=Join-Path $env:RUNNER_TEMP 'pa25-installer-contract-fixture'
+          $root=Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'ZEUVORYX'
+          $marker='HKLM:\SOFTWARE\ZEUVORYX\LAB327-PA25'
+          $reg='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ZEUVORYX.Desktop.AS00.LAB_is1'
+          if((Test-Path -LiteralPath $root)-or(Test-Path -LiteralPath $marker)-or(Test-Path -LiteralPath $reg)){throw 'Preexisting product; no test'}
+          python -B -m lab.pa25.installer_fixture $work
+          if($LASTEXITCODE -ne 0){throw 'Fixture generation failed'}
+          $iscc=Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc (Join-Path $work 'product.iss')
+          if($LASTEXITCODE -ne 0){throw 'Fixture Inno compile failed'}
+          $setup=Join-Path $work 'out\ZEUVORYX-327-Product-AS00-LAB.exe'
+          $sha=(Get-FileHash -LiteralPath $setup).Hash.ToLowerInvariant()
+          Write-Host "PA25_FIXTURE_ONLY_SHA256=$sha"
+          function Invoke-Fixture([string]$Exe,[string]$Label,[bool]$Accept){
+           $log=Join-Path $work "$Label.log"
+           $args=@('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/LOG="'+$log+'"'))
+           if([IO.Path]::GetFileName($Exe) -notmatch '^unins[0-9]+\.exe$'){$args+='/SP-'}
+           if($Exe -eq $setup -and (Get-FileHash -LiteralPath $Exe).Hash.ToLowerInvariant() -cne $sha){throw 'Fixture SHA changed'}
+           # Wait on the setup process tree, not only the bootstrapper handle.
+           $p=Start-Process -FilePath $Exe -ArgumentList $args -Wait -PassThru
+           if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 55|Write-Host}
+           if(($p.ExitCode -eq 0) -ne $Accept){throw "Fixture setup outcome differed: $Label exit=$($p.ExitCode)"}
+          }
+          $parent='HKLM:\SOFTWARE\ZEUVORYX'
+          $link=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ZEUVORYX SHIELD LAB.lnk'
+          if((Test-Path $parent) -or (Test-Path $link)){throw 'Existing state'}
+          $case=$env:CASE_NAME
+          if($case -eq 'preexisting'){New-Item -Path $parent | Out-Null}
+          Invoke-Fixture $setup 'install' $true
+          $expected=if($case -eq 'preexisting'){2}else{1}
+          if(!(Select-String -Path "$work\install.log" -SimpleMatch "PA25_PARENT_DISPOSITION=$expected")){throw 'Wrong initial disposition'}
+          Invoke-Fixture $setup 'reinstall' $true
+          if(!(Select-String -Path "$work\reinstall.log" -SimpleMatch 'PA25_PARENT_DISPOSITION=2')){throw 'Reinstall cannot claim parent'}
+          if($case -eq 'value'){New-ItemProperty -Path $parent -Name Other -Value 'kept' -PropertyType String | Out-Null}
+          if($case -eq 'child'){New-Item -Path "$parent\Other" | Out-Null}
+          Invoke-Fixture (Join-Path $root 'unins000.exe') 'uninstall' $true
+          foreach($p in @($marker,$reg,$link,$root)){if(Test-Path -LiteralPath $p){throw "Residual $p"}}
+          $present=Test-Path -LiteralPath $parent
+          if($present -ne ($case -ne 'clean')){throw "Wrong parent presence $present for $case"}
+          if($present){
+           $k=Get-Item -LiteralPath $parent
+           if($k.ValueCount -ne [int]($case -eq 'value') -or $k.SubKeyCount -ne [int]($case -eq 'child')){throw 'Unexpected content'}
+           if($case -eq 'value' -and $k.GetValue('Other') -cne 'kept'){throw 'Value changed'}
+           if($case -eq 'child' -and !(Test-Path "$parent\Other")){throw 'Child lost'}
+          }
+          Write-Host "LAB_RESULT case=$case initial=$expected reinstall=2 parent=$present residue=0"

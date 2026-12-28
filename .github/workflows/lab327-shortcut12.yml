@@ -19,9 +19,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          if ((git rev-parse HEAD^) -cne 'd26692e0d9fd56183d86b653e79929ca4188ba11') { throw 'Wrong direct parent' }
+          if ((git rev-parse HEAD^) -cne '165a0fee8dd27b67bde078f6778a203db8432718') { throw 'Wrong direct parent' }
           $paths=@(git diff --name-only HEAD^ HEAD)
-          $expected=@('.github/workflows/lab327-shortcut12.yml','lab/shortcut12_native.py')
+          $expected=@('.github/workflows/lab327-shortcut12.yml','shortcut12_windows_test.go','lab/shortcut12_capture.ps1')
           if ($paths.Count -ne $expected.Count -or (Compare-Object $expected $paths -CaseSensitive)) { throw 'Unexpected item 12 diff' }
           if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 blob mismatch' }
           $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
@@ -149,8 +149,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Coverage separation contraproofs failed' }
           python lab/test_report_anchor315.py desktop.html
           if ($LASTEXITCODE -ne 0) { throw 'Report layout failed' }
-          python -m pip install --quiet playwright
-          if ($LASTEXITCODE -ne 0) { throw 'Playwright missing' }
           $runroot=Join-Path $env:RUNNER_TEMP 'lab12/native-test'
           New-Item -ItemType Directory -Path $runroot | Out-Null
           $source=Join-Path $env:RUNNER_TEMP 'lab12/assembled'

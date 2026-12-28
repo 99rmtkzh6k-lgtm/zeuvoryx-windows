@@ -5,7 +5,8 @@ package main
 import (
  "encoding/json"
  "fmt"
- "net"
+ "context"
+ "strings"
  "os"
  "os/exec"
  "path/filepath"
@@ -37,20 +38,80 @@ func TestShortcut12Native(t *testing.T) {
  if confirmed&&(want.FileCoverage!="complete"||want.FileCoverageAccounting!="confirmed"){t.Fatal("confirmed coverage not represented")};if !confirmed&&(want.FileCoverage!="partial"||want.FileCoverageAccounting!="unconfirmed"){t.Fatal("unconfirmed coverage concealed")}
  t.Logf("12.2 coverage execution=%s files=%s accounting=%s behavior=%s reason=%s",want.FileScanExecution,want.FileCoverage,want.FileCoverageAccounting,want.BehaviorCoverage,want.BehaviorProblem)
  t.Logf("12.2 native scan_id=%s files=%d bytes=%d",want.ScanID,want.Files,want.Bytes)
- listener,e:=net.Listen("tcp4","127.0.0.1:0")
- if e!=nil{t.Fatal(e)}
- port:=fmt.Sprint(listener.Addr().(*net.TCPAddr).Port)
- listener.Close()
- t.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS","--remote-debugging-address=127.0.0.1 --remote-debugging-port="+port)
  result:=make(chan error,1)
  raw:=filepath.Join(t.TempDir(),"rendered.json")
  options:=&desktopSessionOptions{dataPath:t.TempDir()}
  options.onReady=func(v webview.RecoveryView, generation uint64){
    hwnd:=uintptr(any(v).(interface{ Window() unsafe.Pointer }).Window())
+   type message struct{stage,value,status string}
+   events:=make(chan message,4)
+   if e:=v.Bind("labShortcut12Receipt",func(stage,value,status string){events<-message{stage,value,status}});e!=nil{
+      result<-e;desktopUser.NewProc("PostMessageW").Call(hwnd,0x0010,0,0);return
+   }
+   // Test-only receipt channel; the real shortcut invokes the untouched product
+   // onclick and reportText315 bridge. Never call reportText315 from this probe.
+   v.Eval(`(function(){
+      const emit=(stage,value='',status='')=>{
+         const rpc=window._rpc=(window._rpc||{nextSeq:1}),id=rpc.nextSeq++;
+         rpc[id]={resolve:()=>{},reject:()=>{}};
+         window.external.invoke(JSON.stringify({id,method:'labShortcut12Receipt',params:[stage,value,status]}));
+      };
+      const visible=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
+      const frame=f=>requestAnimationFrame(()=>requestAnimationFrame(f));
+      try{
+        const button=document.getElementById('z315ReportShortcut'),area=document.getElementById('z315Text'),status=document.getElementById('z315ReportStatus');
+        if(!visible(button)||!area||area.value!==''||typeof window.reportText315!=='function')throw Error('initial shortcut or native binding invalid');
+        button.scrollIntoView({block:'center'});
+        window.__lab12Click=()=>{try{
+          button.click();
+          const end=Date.now()+15000;
+          const timer=setInterval(()=>{try{
+            if(!area.value){if(Date.now()>end){clearInterval(timer);emit('error','report did not arrive',status.innerText)};return}
+            clearInterval(timer);
+            if(!visible(document.getElementById('reports315'))||document.getElementById('z315ReportSource').value!=='current'||!visible(status))throw Error('report center not visible or wrong source');
+            const report=JSON.parse(area.value),text=status.innerText;
+            if(!text.includes('Cobertura de arquivos')||!text.includes('Cobertura comportamental (Sysmon)'))throw Error('coverage labels absent');
+            if(report.behavior_coverage==='unavailable'&&!text.includes(report.behavior_problem))throw Error('behavior reason absent');
+            if(report.file_coverage_accounting==='unconfirmed'&&!text.includes('contabilização não confirmada'))throw Error('unknown accounting hidden');
+            status.scrollIntoView({block:'center'});frame(()=>emit('coverage',area.value,text));
+          }catch(e){clearInterval(timer);emit('error',String(e))}},100);
+        }catch(e){emit('error',String(e))}};
+        window.__lab12Report=()=>{area.scrollIntoView({block:'center'});frame(()=>emit('report',area.value,status.innerText))};
+        frame(()=>emit('ready'));
+      }catch(e){emit('error',String(e))}
+   })()`)
    go func(){
-     cmd:=exec.Command("python","lab/shortcut12_native.py",port,raw)
-     cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
-     result<-cmd.Run()
+     proof:=func()error{
+       await:=func(stage string)(message,error){
+         select{
+         case m:=<-events:
+           if m.stage!=stage{return m,fmt.Errorf("native DOM stage %s expected %s: %s %s",m.stage,stage,m.value,m.status)}
+           return m,nil
+         case <-time.After(20*time.Second):return message{},fmt.Errorf("probe did not receive %s",stage)
+         }
+       }
+       capture:=func(name string)error{
+         ctx,cancel:=context.WithTimeout(context.Background(),12*time.Second);defer cancel()
+         cmd:=exec.CommandContext(ctx,"powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File","lab/shortcut12_capture.ps1","-Hwnd",fmt.Sprint(hwnd),"-Out",filepath.Join(out,name))
+         cmd.Stdout=os.Stdout;cmd.Stderr=os.Stderr
+         return cmd.Run()
+       }
+       if _,e:=await("ready");e!=nil{return e}
+       if e:=capture("12-atalho.png");e!=nil{return fmt.Errorf("shortcut capture: %w",e)}
+       fmt.Println("12.4 clicking actual WebView DOM shortcut")
+       v.Dispatch(func(){v.Eval("window.__lab12Click()")})
+       m,e:=await("coverage");if e!=nil{return e}
+       if !strings.Contains(m.status,"Cobertura comportamental (Sysmon)"){return fmt.Errorf("missing status")}
+       if e=capture("12-cobertura.png");e!=nil{return fmt.Errorf("coverage capture: %w",e)}
+       v.Dispatch(func(){v.Eval("window.__lab12Report()")})
+       final,e:=await("report");if e!=nil{return e}
+       if final.value!=m.value{return fmt.Errorf("rendered report changed between captures")}
+       if e=os.WriteFile(raw,[]byte(final.value),0600);e!=nil{return e}
+       if e=capture("12-relatorio.png");e!=nil{return fmt.Errorf("report capture: %w",e)}
+       fmt.Println("12.5 received actual native JSON from visible report text area")
+       return nil
+     }
+     result<-proof()
      desktopUser.NewProc("PostMessageW").Call(hwnd,0x0010,0,0)
    }()
  }

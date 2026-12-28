@@ -6,7 +6,6 @@ import (
  "encoding/json"
  "fmt"
  "context"
- "strings"
  "os"
  "os/exec"
  "path/filepath"
@@ -70,11 +69,13 @@ func TestShortcut12Native(t *testing.T) {
             clearInterval(timer);
             if(!visible(document.getElementById('reports315'))||document.getElementById('z315ReportSource').value!=='current'||!visible(status))throw Error('report center not visible or wrong source');
             const report=JSON.parse(area.value),text=status.innerText;
-            if(!text.includes('Cobertura de arquivos')||!text.includes('Cobertura comportamental (Sysmon)'))throw Error('coverage labels absent');
-            if(report.behavior_coverage==='unavailable'&&!text.includes(report.behavior_problem))throw Error('behavior reason absent');
-            if(report.file_coverage_accounting==='unconfirmed'&&!text.includes('contabilização não confirmada'))throw Error('unknown accounting hidden');
+            const lang=document.documentElement.dataset.zLang||'pt-BR';
+            const labels={'pt-BR':['Cobertura de arquivos','Cobertura comportamental (Sysmon)','contabilização não confirmada'],'en-US':['File coverage','Behavioral coverage (Sysmon)','accounting unconfirmed'],'es-ES':['Cobertura de archivos','Cobertura conductual (Sysmon)','contabilidad no confirmada']}[lang];
+            if(!labels||!text.includes(labels[0])||!text.includes(labels[1]))throw Error('coverage labels absent for '+lang+': '+text);
+            if(report.behavior_coverage==='unavailable'&&!text.includes(report.behavior_problem))throw Error('behavior reason absent for '+lang+': '+text);
+            if(report.file_coverage_accounting==='unconfirmed'&&!text.includes(labels[2]))throw Error('unknown accounting hidden for '+lang+': '+text);
             status.scrollIntoView({block:'center'});frame(()=>emit('coverage',area.value,text));
-          }catch(e){clearInterval(timer);emit('error',String(e))}},100);
+          }catch(e){clearInterval(timer);emit('error',String(e),status.innerText)}},100);
         }catch(e){emit('error',String(e))}};
         window.__lab12Report=()=>{area.scrollIntoView({block:'center'});frame(()=>emit('report',area.value,status.innerText))};
         frame(()=>emit('ready'));
@@ -85,7 +86,7 @@ func TestShortcut12Native(t *testing.T) {
        await:=func(stage string)(message,error){
          select{
          case m:=<-events:
-           if m.stage!=stage{return m,fmt.Errorf("native DOM stage %s expected %s: %s %s",m.stage,stage,m.value,m.status)}
+           if m.stage!=stage{_ = os.WriteFile(filepath.Join(out,"12-sonda-falha.txt"),[]byte(m.value+"\n"+m.status),0600);return m,fmt.Errorf("native DOM stage %s expected %s: %s %s",m.stage,stage,m.value,m.status)}
            return m,nil
          case <-time.After(20*time.Second):return message{},fmt.Errorf("probe did not receive %s",stage)
          }
@@ -101,7 +102,8 @@ func TestShortcut12Native(t *testing.T) {
        fmt.Println("12.4 clicking actual WebView DOM shortcut")
        v.Dispatch(func(){v.Eval("window.__lab12Click()")})
        m,e:=await("coverage");if e!=nil{return e}
-       if !strings.Contains(m.status,"Cobertura comportamental (Sysmon)"){return fmt.Errorf("missing status")}
+       if m.status==""{return fmt.Errorf("missing visible status")}
+       if e=os.WriteFile(filepath.Join(out,"12-cobertura-texto.txt"),[]byte(m.status),0600);e!=nil{return e}
        if e=capture("12-cobertura.png");e!=nil{return fmt.Errorf("coverage capture: %w",e)}
        v.Dispatch(func(){v.Eval("window.__lab12Report()")})
        final,e:=await("report");if e!=nil{return e}

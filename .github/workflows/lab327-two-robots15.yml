@@ -1,0 +1,124 @@
+name: LAB item 15 two independent instances and Build48
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: [.github/workflows/lab327-two-robots15.yml]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify direct ancestry and frozen inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^) -cne '4e6ae599ed1336e9a790b019f0e6316143718d52') { throw 'Wrong direct parent' }
+          $paths=@(git diff --name-only HEAD^ HEAD)
+          $expected=@('.github/workflows/lab327-two-robots15.yml','assistant_lab/companion.js','assistant_lab/companion.test.cjs','assistant_lab/robot3d.js','assistant_lab/test_robot3d_browser.py','assistant_lab/test_two_robots_browser.py','two_robots15_windows_test.go')
+          if ($paths.Count -ne $expected.Count -or (Compare-Object $expected $paths -CaseSensitive)) { throw 'Unexpected item 15 diff' }
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 mismatch' }
+          if ((git rev-parse HEAD:lab/nova-sala/assets/guide-robot.webp) -cne '4d02e94914680139a7be3017f3ee274889f8d198') { throw 'Original portrait mismatch' }
+          $f=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          if ($f.Count -ne 12) { throw 'Frozen image count' }
+          $f+=Get-Item -LiteralPath lab/nova-sala/assets/guide-robot.webp
+          $f | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/item15-frozen-before.txt"
+          git diff --exit-code HEAD^ HEAD -- lab/nova-sala assistant_lab/guide.js build48_windows_test.go desktop.html
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen inputs changed' }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Original assistant regression and two-instance Edge screenshots
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:ROBOT15_OUT=Join-Path $env:RUNNER_TEMP 'item15'
+          New-Item -ItemType Directory -Path $env:ROBOT15_OUT | Out-Null
+          node --test assistant_lab/companion.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Assistant regression' }
+          python -m pip install --quiet playwright
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright test tooling' }
+          python assistant_lab/test_robot3d_browser.py
+          if ($LASTEXITCODE -ne 0) { throw 'Original AS01C proof' }
+          python assistant_lab/test_two_robots_browser.py --evidence-dir $env:ROBOT15_OUT
+          if ($LASTEXITCODE -ne 0) { throw 'Two-instance Edge proof' }
+      - name: Real Windows WebView2 scanner state and native capture
+        shell: pwsh
+        env:
+          ROBOT15_OUT: ${{ runner.temp }}/item15
+        run: |
+          $ErrorActionPreference='Stop'
+          $testExe=Join-Path $env:RUNNER_TEMP 'item15.test.exe'
+          go test -c -tags 'build48gate,labrobots15' -o $testExe .
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $testExe)) { throw 'Native test compilation failed' }
+          # No ClamAV acquisition or refresh requested; the new feature consumes the
+          # existing actual scan status regardless of the signature engine availability.
+          $env:HTTP_PROXY='http://127.0.0.1:1'
+          $env:HTTPS_PROXY=$env:HTTP_PROXY
+          $env:ALL_PROXY=$env:HTTP_PROXY
+          $env:NO_PROXY='127.0.0.1,localhost'
+          $stdout=Join-Path $env:ROBOT15_OUT 'native15.log'
+          $stderr=Join-Path $env:ROBOT15_OUT 'native15.err'
+          $proc=Start-Process -FilePath $testExe -ArgumentList @('-test.v','-test.count=1','-test.timeout=110s','-test.run=^TestTwoRobots15Native$') -WorkingDirectory (Get-Location).Path -RedirectStandardOutput $stdout -RedirectStandardError $stderr -Wait -PassThru
+          $status=$proc.ExitCode
+          $proof=@(Get-Content -LiteralPath $stdout)
+          try { $proof | ForEach-Object { Write-Host $_ }; Get-Content -LiteralPath $stderr | ForEach-Object { Write-Host $_ } } catch { Write-Warning 'Console output unavailable; preserved logs retained' }
+          if ($status -ne 0 -or @($proof -match '^--- PASS: TestTwoRobots15Native').Count -ne 1) { throw 'Native item 15 proof stopped' }
+          foreach ($name in @('15-listening-processing.png','15-listening-idle.png','15-idle-processing.png','15-narrow.png','15-native-idle-processing.png','15-edge-receipt.json','15-native-receipt.json')) {
+            $p=Join-Path $env:ROBOT15_OUT $name
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).Length -le 0) { throw "Missing receipt $name" }
+            Get-FileHash -LiteralPath $p -Algorithm SHA256 | Format-List
+          }
+          $a=(Get-FileHash (Join-Path $env:ROBOT15_OUT '15-listening-processing.png')).Hash
+          $b=(Get-FileHash (Join-Path $env:ROBOT15_OUT '15-listening-idle.png')).Hash
+          if ($a -ceq $b) { throw 'Different animation-state captures have identical bytes' }
+          $f=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          $f+=Get-Item -LiteralPath lab/nova-sala/assets/guide-robot.webp
+          $after=@($f | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" })
+          $before=@(Get-Content "$env:RUNNER_TEMP/item15-frozen-before.txt")
+          if ($f.Count -ne 13 -or (Compare-Object $before $after)) { throw 'Frozen gallery or portrait changed' }
+          if ((git hash-object build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Build48 original changed' }
+      - name: Only three original Build48 tests
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+      - name: Preserve item 15 proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZEUVORYX-LAB15-two-robots-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/item15/
+            ${{ runner.temp }}/item15-frozen-before.txt
+          retention-days: 90
+          if-no-files-found: warn

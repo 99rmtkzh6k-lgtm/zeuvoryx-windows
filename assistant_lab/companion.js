@@ -248,6 +248,8 @@ function install(doc,win,core,articles){
  doc.head.append(style);
  const top=E('div','zCompanionTop'),face=E('div','zCompanionFace');face.setAttribute('aria-hidden','true');const portrait=E('img','zCompanionPortrait');portrait.alt='';if(typeof win.ZvxCompanionRobot==='string'&&win.ZvxCompanionRobot.startsWith('data:image/webp;base64,')){portrait.src=win.ZvxCompanionRobot;face.append(portrait)}else face.hidden=true;
  let robot3D=null;try{robot3D=win.ZvxRobot3D?.mount(doc)||null}catch{}
+ // Same geometry, independent instance; the second reflects only verified scan activity.
+ let scanRobot3D=null;try{scanRobot3D=win.ZvxRobot3D?.mount(doc,'zCompanionRobot3DSecond')||null}catch{}
  const title=E('h2','zCompanionTitle'),toggle=B('zCompanionToggle');toggle.setAttribute('aria-controls','zCompanionDetails');
  const greeting=E('p','zCompanionGreeting');greeting.setAttribute('role','status');
  const scanStatus=E('p','zCompanionStatus');scanStatus.setAttribute('role','status');
@@ -365,6 +367,7 @@ function install(doc,win,core,articles){
  function renderEvents(){events.replaceChildren(...history.map(e=>E('li',null,e.text)))}
  function observe(raw){
   const now=new Date(),s=scanSnapshot(raw,now);
+  if(scanRobot3D){try{scanRobot3D.setState(!doc.hidden&&s?.scan.state==='running'?'processing':'idle')}catch{}}
   if(!s){if(raw&&typeof raw.running==='boolean'&&!raw.running&&!raw.done&&!raw.error&&!lastSnapshot)scanStatus.textContent=tr().idle;return;}
   lastSnapshot=s;
   let a=core.alerts(s,lang(),now,seen,prof);if(seen.size>512){seen=new Set([...seen].slice(-256))}
@@ -373,7 +376,7 @@ function install(doc,win,core,articles){
  }
  // The host invokes only after a successful native getScanState response.
  win.zvxAssistantObserve=observe;
- top.append(face);if(robot3D)top.append(robot3D.element);top.append(title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
+ top.append(face);if(robot3D)top.append(robot3D.element);if(scanRobot3D)top.append(scanRobot3D.element);top.append(title,toggle);identity.append(nameLabel,name,rLabel,use);confirm.append(yes);
  const settings=row();settings.append(vLabel,volumeLabel,save,change,forget);
  const qr=row();qr.append(q,ask,guide,mic,micCancel);form.append(qLabel,qr,micState,creationHint,creationStatus,creationCancel);
  details.append(identity,confirm,settings,pState,voiceState,privacy,form,answer,source,eventTitle,events);
@@ -384,7 +387,7 @@ function install(doc,win,core,articles){
  forget.onclick=async()=>{if(busy)return;busy=true;resetConversation();v.checked=false;name.value='';try{if(persisted&&prof.name===storedName){if(await win.zvxAssistantProfileForget()!==true)throw Error('forget failed');persisted=false;storedName=''}prof=core.profile({});confirmed=false;pState.textContent=persisted?tr().forgotSession:tr().forgot;remember.checked=false;paintWelcome()}catch{pState.textContent=tr().forgetFailed}finally{busy=false}};
  v.onchange=()=>{if(!v.checked){stopVoice();voiceState.textContent=''}else if(confirmed)voice(greeting.textContent)};
  volume.oninput=()=>{if(voiceVolume()===0){stopVoice();return}if(nativeAudio)nativeAudio.volume=voiceVolume();if(ownUtterance)ownUtterance.volume=voiceVolume()};
- mic.onclick=startMic;micCancel.onclick=()=>stopMic();doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){stopMic();stopVoice()}});win.addEventListener?.('pagehide',()=>{stopMic();stopVoice()});win.addEventListener?.('blur',()=>{stopMic();stopVoice()});
+ mic.onclick=startMic;micCancel.onclick=()=>stopMic();doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden){stopMic();stopVoice();if(scanRobot3D){try{scanRobot3D.setState('idle')}catch{}}}});win.addEventListener?.('pagehide',()=>{stopMic();stopVoice()});win.addEventListener?.('blur',()=>{stopMic();stopVoice()});
  save.onclick=()=>{if(persisted&&confirmed&&prof.name===storedName)persist()};
  creationCancel.onclick=()=>{if(activeCreation){activeCreation.userCancelled=true;activeCreation.cancel();creationStatus.textContent=(CREATIVE_COPY[lang()]||CREATIVE_COPY.pt).cancelled}};
  form.onsubmit=async e=>{e.preventDefault();if(busy||chatBusy)return;stopMic();const question=q.value.trim();if(!question)return;const epoch=conversationEpoch;chatBusy=true;syncRobot();try{lastQuestion=question;const items=articles[lang()]||articles.pt||[];let fact=null;if(typeof win.zeusCoreVerifiedFact==='function'&&!windowsWarning(question.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase(),lang()))fact=await queryVerifiedFact(win,question,lang());if(epoch!==conversationEpoch)return;let a;

@@ -35,10 +35,11 @@ const CSS=`
 @keyframes zr-gesture{to{rotate:1 0 0 -30deg}}
 @media(prefers-reduced-motion:reduce){#zCompanionRobot3D *,#zCompanionRobot3D{animation:none!important}}
 `;
-function mount(doc){
+function mount(doc,instance='zCompanionRobot3D'){
+ if(instance!=='zCompanionRobot3D'&&instance!=='zCompanionRobot3DSecond')return null;
  const node=(tag,cls,parent)=>{const n=doc.createElement(tag);n.className=cls;if(parent)parent.append(n);return n};
- if(doc.getElementById('zCompanionRobot3D'))return null;
- const stage=node('div','zr-stage');stage.id='zCompanionRobot3D';stage.setAttribute('aria-hidden','true');
+ if(doc.getElementById(instance))return null;
+ const stage=node('div','zr-stage');stage.id=instance;stage.setAttribute('aria-hidden','true');
  const scene=node('div','zr-scene',stage);
  function joint(parent,cls,x,y,z){const n=node('div','zr-node '+cls,parent);n.style.transform='translate3d('+x+'px,'+y+'px,'+z+'px)';return n}
  function box(parent,w,h,d,x,y,z){
@@ -59,7 +60,7 @@ function mount(doc){
   box(scene,12,20,14,dir*9-6,63,0);
   box(scene,14,7,21,dir*9-7,85,3);
  }
- const style=node('style','zr-style');style.textContent=CSS;stage.append(style);
+ const style=node('style','zr-style');style.textContent=instance==='zCompanionRobot3D'?CSS:CSS.split('#zCompanionRobot3D').join('#'+instance);stage.append(style);
  function setState(state){stage.setAttribute('data-state',STATES.has(state)?state:'idle')}
  setState('idle');return {element:stage,setState};
 }

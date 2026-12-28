@@ -25,9 +25,9 @@ def prove(page, evidence=None):
     expect(robot).to_be_visible()
     expect(portrait).to_be_visible()
     page.wait_for_function("document.getElementById('zCompanionPortrait').naturalWidth>0")
-    assert page.locator(".zr-box").count()==11
-    assert page.locator(".zr-face").count()==66
-    assert page.locator(".zr-face").evaluate_all("(els)=>els.every(n=>getComputedStyle(n).transform !== 'none')")
+    assert robot.locator(".zr-box").count()==11
+    assert robot.locator(".zr-face").count()==66
+    assert robot.locator(".zr-face").evaluate_all("(els)=>els.every(n=>getComputedStyle(n).transform !== 'none')")
     expect(robot).to_have_attribute("data-state","idle")
     page.locator("#zCompanionToggle").click()
     page.locator("#zCompanionName").fill("Leonardo")
@@ -35,7 +35,7 @@ def prove(page, evidence=None):
     page.locator("#zCompanionMic").click()
     expect(robot).to_have_attribute("data-state","listening")
     if evidence: page.screenshot(path=str(evidence / "14-listening.png"))
-    expect(page.locator(".zr-head")).to_have_css("animation-name","none")
+    expect(robot.locator(".zr-head")).to_have_css("animation-name","none")
     page.wait_for_function("typeof window.resolveMic==='function'")
     page.locator("#zCompanionMicCancel").click()
     expect(robot).to_have_attribute("data-state","idle")

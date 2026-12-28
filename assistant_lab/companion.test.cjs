@@ -518,3 +518,35 @@ test('AS01C real companion controls drive procedural 3D states without native si
  assert.equal(all(robot).filter(n=>n.className?.split(' ').includes('zr-face')).length,66);
  assert.equal(f.el('Portrait').id,'zCompanionPortrait');
 });
+
+test('item 15 same robot factory: isolated IDs, geometry, independent scan and assistant states',async()=>{
+ const f=profileFixture({name:'Maria',voice:false,reminders:true},true);await f.ready();f.el('Yes').onclick();
+ const first=f.el('Robot3D'),second=f.el('Robot3DSecond'),state=n=>n.attrs['data-state'];
+ assert.ok(first&&second&&first!==second);
+ const all=n=>[n,...n.children.flatMap(all)];
+ for(const robot of [first,second]){
+  assert.equal(all(robot).filter(n=>n.className==='zr-box').length,11);
+  assert.equal(all(robot).filter(n=>n.className?.split(' ').includes('zr-face')).length,66);
+ }
+ const factory=require('./robot3d.js');
+ assert.equal(factory.mount(f.document),null);
+ assert.equal(factory.mount(f.document,'zCompanionRobot3DSecond'),null);
+ assert.equal(factory.mount(f.document,'unexpected'),null);
+ let resolveMic;f.win.zvxAssistantSTTStart=async()=>true;
+ f.win.zvxAssistantSTTPoll=()=>new Promise(r=>{resolveMic=r});
+ f.win.zvxAssistantSTTCancel=async()=>true;
+ f.win.zvxAssistantObserve(raw());
+ assert.equal(state(first),'idle');assert.equal(state(second),'processing');
+ const capture=f.el('Mic').onclick();await f.ready();
+ assert.equal(state(first),'listening');assert.equal(state(second),'processing');
+ f.win.zvxAssistantObserve({...raw({cancelled:true,finished:new Date().toISOString()}),running:false,done:true});
+ assert.equal(state(first),'listening');assert.equal(state(second),'idle');
+ f.win.zvxAssistantObserve(raw({scan_id:'native-next'}));
+ assert.equal(state(first),'listening');assert.equal(state(second),'processing');
+ f.el('MicCancel').onclick();
+ assert.equal(state(first),'idle');assert.equal(state(second),'processing');
+ resolveMic({status:'ready',text:'late'});await capture;
+ assert.equal(f.el('Question').value,'');
+ f.win.zvxAssistantObserve(raw({scan_id:''}));
+ assert.equal(state(first),'idle');assert.equal(state(second),'idle');
+});

@@ -1,4 +1,4 @@
-name: LAB visual 14 and Build48
+name: LAB visual 16 and Build48
 on:
   push:
     branches: [lab-327-integracao-01-build48]
@@ -46,7 +46,7 @@ jobs:
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
 
-      - name: Capture 14 offline in Edge
+      - name: Capture 16 offline in Edge
         shell: pwsh
         run: |
           python -m pip install --quiet playwright
@@ -57,21 +57,29 @@ jobs:
           import os,sys,json,subprocess
           sys.path.insert(0,str(Path.cwd()))
           from playwright.sync_api import sync_playwright,expect
-          out=Path(os.environ['RUNNER_TEMP'])/'visual-14'
+          out=Path(os.environ['RUNNER_TEMP'])/'visual-16'
           out.mkdir()
           with sync_playwright() as pw:
               browser=pw.chromium.launch(channel='msedge',headless=True)
               page=browser.new_page(viewport={'width':1440,'height':960},reduced_motion='reduce')
               page.set_default_timeout(12000)
               page.route('http*://**',lambda route:route.abort())
-              subprocess.run(['node','--test','assistant_lab/companion.test.cjs'],check=True)
-              sys.path.insert(0,str(Path('assistant_lab').resolve()))
-              from test_robot3d_browser import prove
-              prove(page,out)
+              subprocess.run(['node','--test','lab/nova-sala/tunnel-focus.test.cjs'],check=True)
+              room=Path('lab/nova-sala')
+              items=json.loads((room/'catalog.json').read_text(encoding='utf-8-sig'))
+              assert len(items)==len({x['id'] for x in items})==100
+              page.goto((room/'index.html').resolve().as_uri())
+              expect(page.locator('#roomTv')).to_be_visible()
+              expect(page.locator('#gameTitle')).to_be_visible()
+              expect(page.locator('#grid')).not_to_be_empty()
+              page.screenshot(path=out/'16-sala.png')
+              page.locator('#catalogo').scroll_into_view_if_needed()
+              page.screenshot(path=out/'16-catalogo.png')
+              print('100 distinct entries and rendered room, no external destination opened')
               browser.close()
       - uses: actions/upload-artifact@v4
         with:
-          name: visual-14
-          path: ${{ runner.temp }}/visual-14/*.png
+          name: visual-16
+          path: ${{ runner.temp }}/visual-16/*.png
           retention-days: 30
           if-no-files-found: error

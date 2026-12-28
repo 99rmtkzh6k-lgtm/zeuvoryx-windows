@@ -8,6 +8,7 @@ import os
 import pathlib
 import re
 import shutil
+import stat
 import subprocess
 import urllib.request
 import zipfile
@@ -92,18 +93,30 @@ def collect(out):
         names=[i.filename for i in entries]
         need(len(names)==len({n.casefold() for n in names}) and LEAF in names and LICENSES.issubset(names),"incomplete or duplicate original media inventory")
         need(next(i.file_size for i in entries if i.filename==LEAF)==TOOL_BYTES,"origin size differs")
+        print("C2PA20_ORIGINAL_MEMBERS",json.dumps([(i.filename,i.file_size) for i in entries]),flush=True)
         total=0
+        seen={}
         for entry in entries:
             if entry.filename==LEAF:continue
             parts=entry.filename.split("/")
-            need(len(parts)==2,"unexpected nested helper dependency")
-            c.safe(parts[1])
+            need(len(parts)>=2 and all(x not in ("",".","..") for x in parts),"unsafe media member: "+entry.filename)
+            for part in parts:
+                c.safe(part)
+            need(not stat.S_ISLNK(entry.external_attr >> 16),"symlink media member: "+entry.filename)
+            for i in range(1,len(parts)+1):
+                prefix="/".join(parts[:i])
+                key=prefix.casefold()
+                need(key not in seen or seen[key]==prefix,"Windows case collision: "+prefix)
+                seen[key]=prefix
+            target=media.joinpath(*parts)
+            target.parent.mkdir(parents=True,exist_ok=True)
             need(entry.file_size<=1000000 and total+entry.file_size<=4000000,"unexpected large helper dependency")
             data=z.read(entry)
             total+=len(data)
             # Preserve original textual license/notice/docs only; unknown binaries require review.
-            need(b"\x00" not in data,"unexpected binary dependency")
-            (folder/parts[1]).write_bytes(data)
+            need(b"\x00" not in data,"unexpected binary dependency: "+entry.filename)
+            with target.open("xb") as stream:
+                stream.write(data)
     files=c.inventory(media)
     need(files[LEAF]=={"sha256":TOOL_SHA,"bytes":TOOL_BYTES} and LICENSES.issubset(files),"media staging identity differs")
     receipt={"scope":"isolated C2PA 0.29.0 media custody, not signature trust","source_artifact":ORIGIN,"source_commit":ORIGIN_SHA,"source_zip_sha256_metadata":ORIGIN_ZIP,"custody_artifact":CUSTODY,"custody_zip_sha256_verified":CUSTODY_ZIP,"files":files}

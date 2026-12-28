@@ -53,7 +53,7 @@ func TestSignatureCWebView(t *testing.T){
   });e!=nil{finish("FAIL: clock binding "+e.Error());return}
   if e:=v.Bind("labSignatureActualYear",func()int{return time.Now().Year()});e!=nil{finish("FAIL: clock reference "+e.Error());return}
   if e:=v.Bind("labSignatureResize",func(width,height int)bool{
-   if (width!=920||height!=650)&&(width!=736||height!=520)&&(width!=613||height!=433){return false}
+   if (width!=920||height!=650)&&(width!=736||height!=520)&&(width!=613||height!=433)&&(width!=613||height!=650){return false}
    r,_,_:=desktopUser.NewProc("SetWindowPos").Call(hwnd,0,0,0,uintptr(width),uintptr(height),0x0016)
    return r!=0
   });e!=nil{finish("FAIL: resize binding "+e.Error());return}
@@ -114,15 +114,33 @@ const signatureCProof = `(async()=>{
     const button=z('quick');eq(button&&main.contains(button),'approved scan control missing');
     return [innerWidth,innerHeight,Math.round(r.width),Math.round(m.height)];
   };
-  const sizes=[];
-  for(const [w,h] of [[920,650],[736,520],[613,433],[920,650]]){
-   eq(await call('labSignatureResize',w,h),'native window resize rejected');await new Promise(r=>setTimeout(r,350));await frames();sizes.push(geometry());
+  const aside=document.querySelector('.shell>aside'),navOrder=()=>Array.from(aside.querySelectorAll('nav [data-page]')).map(x=>x.dataset.page+'|'+x.textContent.trim()).join(' / '),originalOrder=navOrder();
+  const sizes=[],layout=[];
+  const checkNav=async()=>{
+   eq(navOrder()===originalOrder,'navigation order or labels changed');
+   const small=matchMedia('(max-width:720px) and (max-height:470px)').matches,style=getComputedStyle(aside);
+   if(small){
+    eq(style.overflowY==='auto'&&aside.clientHeight<=innerHeight*.4+2&&aside.scrollHeight>aside.clientHeight,'narrow short navigation cannot scroll: '+JSON.stringify({h:aside.clientHeight,scroll:aside.scrollHeight,overflow:style.overflowY}));
+    const items=Array.from(aside.querySelectorAll('nav [data-page]')),last=items[items.length-1];eq(last&&items.length>1,'navigation controls absent');
+    aside.scrollTop=aside.scrollHeight;await frames();const measured=aside.scrollTop;eq(measured>0,'navigation scrollbar did not move');
+    last.scrollIntoView({block:'nearest'});await frames();last.focus({preventScroll:true});
+    const r=last.getBoundingClientRect(),p=aside.getBoundingClientRect();eq(r.top>=p.top-1&&r.bottom<=p.bottom+1&&document.activeElement===last,'last navigation control not reachable/focusable');
+    last.blur();aside.scrollTop=0;await frames();return {limited:true,navHeight:aside.clientHeight,scrollHeight:aside.scrollHeight,lastReachable:true,scrollTop:measured};
+   }
+   eq(style.maxHeight==='none','narrow-only max-height leaked into normal size');
+   if(innerWidth<=720)eq(style.overflowY==='visible','narrow tall navigation behavior changed');
+   return {limited:false,navHeight:aside.clientHeight,overflow:style.overflowY};
+  };
+  for(const [w,h] of [[920,650],[736,520],[613,433],[613,650],[920,650]]){
+   eq(await call('labSignatureResize',w,h),'native window resize rejected');await new Promise(r=>setTimeout(r,350));await frames();sizes.push(geometry());layout.push(await checkNav());
   }
+  eq(!layout[0].limited&&!layout[1].limited&&layout[2].limited&&!layout[3].limited&&!layout[4].limited,'restriction applied outside authorized window condition');
   eq(sizes[0][0]>sizes[1][0]&&sizes[1][0]>sizes[2][0],'native viewport did not shrink');
   const nav=document.querySelector('nav [data-page="alerts"]'),overview=document.querySelector('nav [data-page="overview"]');
   nav.click();await frames();geometry();overview.click();await frames();geometry();
   eq(c.dataset.year==='2027'&&!c.hidden,'navigation changed art');
   main.scrollTop=main.scrollHeight;await frames();geometry();main.scrollTop=0;await frames();
-  emit('PASS: actual local year '+actual+'; 2026→2027 injected native clock tick; outside ROI 0 changed pixels (inside '+[n1,n2,n3].join(',')+'); equivalent resized viewports '+JSON.stringify(sizes)+'; navigation and scroll preserved; accessible copyright year');
+  eq(await call('labSignatureResize',613,433),'final narrow capture resize rejected');await new Promise(r=>setTimeout(r,350));await frames();geometry();await checkNav();
+  emit('PASS: actual local year '+actual+'; 2026→2027 injected native clock tick; outside ROI 0 changed pixels (inside '+[n1,n2,n3].join(',')+'); equivalent resized viewports '+JSON.stringify(sizes)+'; navigation and scroll preserved; narrow-only navigation proof '+JSON.stringify(layout)+'; accessible copyright year');
  }catch(e){emit('FAIL: '+String(e?.message||e));}
 })();`

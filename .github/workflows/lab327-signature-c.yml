@@ -57,7 +57,7 @@ jobs:
           if((Get-Item -LiteralPath $art).Length -ne 493800 -or (Get-FileHash -LiteralPath $art).Hash.ToLowerInvariant() -cne 'aa51d43e6b1cffd4e1b192cc4aa8bc62c9a5c902b4fd1ff0dbc47839d35799e0'){throw 'Approved signature source differs'}
           node --check lab/signature-c/signature.js
           if($LASTEXITCODE -ne 0){throw 'Signature JS syntax'}
-          $env:SIGNATURE_CAPTURE=Join-Path $r 'signature-2027.png'
+          $env:SIGNATURE_CAPTURE=Join-Path $r 'signature-2027-narrow.png'
           $output=& go test -count=1 -v -timeout 120s -tags labsignaturec -run '^TestSignatureC(Native|WebView)$' . 2>&1
           $status=$LASTEXITCODE
           $output|ForEach-Object{Write-Host $_}
@@ -100,3 +100,5 @@ jobs:
           retention-days: 90
 
 # Probe-only correction: late test bindings use existing native RPC envelope.
+
+# Owner-authorized narrow+short navigation fix, retain original gates.

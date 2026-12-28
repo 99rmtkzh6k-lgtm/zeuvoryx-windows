@@ -15,3 +15,8 @@
 }
 @media(max-height:470px){#zSignatureArt{width:64px}}
 @media(forced-colors:active){#zSignatureArt{display:none!important}#zSignatureFooter{border-color:CanvasText;background:Canvas;color:CanvasText}#zSignatureFooter small{color:CanvasText}}
+
+/* Owner-authorized narrow AND short viewport only: reserve room for scanner content. */
+@media(max-width:720px) and (max-height:470px){
+ .shell>aside{max-height:40vh;min-height:0;overflow-y:auto}
+}

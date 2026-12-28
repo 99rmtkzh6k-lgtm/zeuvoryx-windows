@@ -80,6 +80,7 @@ type desktopSessionOptions struct {
     onReady func(webview.RecoveryView,uint64)
     onEvent func(uint64,string,int32)
     onSafe func()
+    signatureClock func() time.Time // optional LAB-only native clock; nil in normal execution
 }
 type desktopSession struct {
     generation desktopGeneration
@@ -246,6 +247,9 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
 		return true
 	}
     if !registerMusic19(bind, newMusic19Store()) { return }
+    var signatureClock func() time.Time
+    if d.options!=nil {signatureClock=d.options.signatureClock}
+    if !registerSignature(bind,signatureClock) {return}
     if err := registerZeusCoreBindings(bind, zeus); err != nil { return }
     if err := registerZeusSTTBindings(bind, companionSTT); err != nil { return }
     // Diagnostics is opt-in; recording stays in memory and never uses a network connection.
@@ -526,7 +530,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         return zResolveLanguage(mode),nil
     }) { return }
     localized := strings.Replace(desktopHTML, `data-z-mode="auto" data-z-lang="pt-BR"`, `data-z-mode="`+mode+`" data-z-lang="`+lang+`"`,1)
-    w.SetHtml(music19Attach(localized))
+    w.SetHtml(signatureAttach(music19Attach(localized)))
     // The STA pumps real COM events and normal window messages. No nested
     // pump from a ProcessFailed callback.
     alive:=managed.RunManaged(func()bool{

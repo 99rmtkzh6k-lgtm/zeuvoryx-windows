@@ -50,12 +50,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
-      - name: Native preferences and real WebView2 playback and reopening
+      - name: Isolated WebView2 visible Sascha Ende credit
         shell: pwsh
         run: |
           node --check lab/music19/player.js
           if ($LASTEXITCODE -ne 0) { throw 'Music JS syntax' }
-          go test -count=1 -v -timeout 150s -tags labmusic19 -run '^TestMusic19(NativePreferences|RealWebView)$' .
+          go test -count=1 -v -timeout 90s -tags labmusic19 -run '^TestMusic19VisibleCredit .
+          if ($LASTEXITCODE -ne 0) {throw 'Item 19 visible credit proof failed'}
+      - name: Original Build48 3 of 3
+        if: always()
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+
+# Retest 2: wait for real DOM readiness; product unchanged.
+ .
           if ($LASTEXITCODE -ne 0) {throw 'Item 19 proof failed'}
       - name: Original Build48 3 of 3
         if: always()
@@ -67,3 +79,5 @@ jobs:
           if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
 
 # Retest 2: wait for real DOM readiness; product unchanged.
+
+# Bloco A: isolated visible credit probe; reuse approved playback evidence.

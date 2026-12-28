@@ -17,6 +17,7 @@ familyDir,familyDirErr:=os.UserConfigDir()
 familyPath:="";if familyDirErr==nil{familyPath=filepath.Join(familyDir,"ZEUVORYX","family314.json")}
 family314=familygate.Open(familyPath)
 if !bind("openClassics03",openClassics03){return}
+if !bind("zvxMusic19ClassicsActive",func()bool{ classics03mu.Lock();defer classics03mu.Unlock();return classics03running }){return}
 if !bind("familyStatus314",family314.Status){return}
 if !bind("familySaveClassics03",setFamilyClassics03){return}
 if !bind("familyDNSCheck314",func()familygate.DNSCheck{return familySystemDNS314(nativeCtx)}){return}

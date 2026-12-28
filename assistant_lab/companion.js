@@ -276,7 +276,7 @@ function install(doc,win,core,articles){
  let prof=core.profile({}),confirmed=false,persisted=false,busy=false,chatBusy=false,conversationEpoch=0,lastQuestion='',lastVoice=0,lastSnapshot=null,seen=new Set(),history=[],speakTicket=0,ownUtterance=null,storedName='',activeCreation=null,creationLanguage='';
  let nativeAudio=null,nativePending=false,queuedVoice='',voiceLanguage=lang();
  let micID=0,micActive=null;
- function syncRobot(){if(robot3D){try{robot3D.setState(doc.hidden||details.hidden?'idle':micActive?'listening':face.classList.contains('speaking')?'speaking':chatBusy?'processing':'idle')}catch{}}}
+ function syncRobot(){try{win.zvxMusic19Speech?.(!!(nativePending||nativeAudio||ownUtterance||micActive))}catch{}if(robot3D){try{robot3D.setState(doc.hidden||details.hidden?'idle':micActive?'listening':face.classList.contains('speaking')?'speaking':chatBusy?'processing':'idle')}catch{}}}
  const micCopy=()=>STT_COPY[lang()]||STT_COPY.pt;
  const voiceEnabled=()=>confirmed&&v.checked&&!details.hidden&&!doc.hidden&&!micActive;
  function stopMic(show=true){
@@ -324,13 +324,13 @@ function install(doc,win,core,articles){
   const spoken=lang()==='pt'?clipped.replace(/ZEUVORYX/g,'Zeuvórix'):clipped;
   const ticket=++speakTicket;
   if(typeof win.zvxAssistantVoiceRender==='function'&&typeof win.Audio==='function'){
-   nativePending=true;
+   nativePending=true;syncRobot();
    Promise.resolve().then(()=>{if(ticket!==speakTicket||!voiceEnabled())return null;return win.zvxAssistantVoiceRender(ticket,lang(),spoken)}).then(r=>{
     if(ticket!==speakTicket)return;
     nativePending=false;
-    if(!voiceEnabled())return;
+    if(!voiceEnabled()){syncRobot();return;}
     if(!r||r.status!=='ready'||typeof r.wav!=='string'||r.wav.length>2800000||!/^[A-Za-z0-9+/]+={0,2}$/.test(r.wav)||String(r.language||'').toLowerCase().split('-')[0]!==lang()){browserVoice(spoken,ticket);return}
-    const a=new win.Audio('data:audio/wav;base64,'+r.wav);nativeAudio=a;a.volume=voiceVolume();
+    const a=new win.Audio('data:audio/wav;base64,'+r.wav);nativeAudio=a;a.volume=voiceVolume();syncRobot();
     a.onplaying=()=>{if(ticket===speakTicket&&voiceEnabled()){face.classList.add('speaking');syncRobot()}};
     a.onended=()=>finishVoice(ticket);
     a.onerror=()=>{if(ticket===speakTicket){nativeAudio=null;browserVoice(spoken,ticket)}};
@@ -342,18 +342,18 @@ function install(doc,win,core,articles){
  }
  function finishVoice(ticket){
   if(ticket!==speakTicket)return;
-  face.classList.remove('speaking');syncRobot();ownUtterance=null;nativeAudio=null;nativePending=false;
+  face.classList.remove('speaking');ownUtterance=null;nativeAudio=null;nativePending=false;syncRobot();
   const next=queuedVoice;queuedVoice='';if(next&&voiceEnabled())voice(next);
  }
  function browserVoice(text,ticket){
-  if(ticket!==speakTicket||!voiceEnabled())return;
+  if(ticket!==speakTicket||!voiceEnabled()){if(ticket===speakTicket)syncRobot();return;}
   if(typeof win.speechSynthesis==='undefined'||typeof win.SpeechSynthesisUtterance!=='function'){voiceState.textContent=tr().voicefail;finishVoice(ticket);return}
   if(win.speechSynthesis.speaking||win.speechSynthesis.pending){voiceState.textContent=tr().voicefail;finishVoice(ticket);return}
   const now=Date.now();
   try {const compatible=win.speechSynthesis.getVoices().filter(x=>x.localService===true&&typeof x.lang==='string'&&x.lang.toLowerCase().split('-')[0]===lang());const local=compatible.find(x=>/Francisca|Jenny|Dalia|Luciana|Joana|Maria|Michelle|Samantha|Zira|Monica|Paulina|Helena|Ava|Aria|Sonia|Elvira/i.test(x.name))||compatible[0];if(!local){voiceState.textContent=tr().voicefail;finishVoice(ticket);return}
    const u=new win.SpeechSynthesisUtterance(text);u.voice=local;u.lang=local.lang;u.volume=voiceVolume();
    u.onstart=()=>{if(ticket===speakTicket&&voiceEnabled()){face.classList.add('speaking');syncRobot()}};u.onend=()=>finishVoice(ticket);u.onerror=()=>{if(ticket===speakTicket){voiceState.textContent=tr().voicefail;finishVoice(ticket)}};
-   lastVoice=now;ownUtterance=u;win.speechSynthesis.speak(u);
+   lastVoice=now;ownUtterance=u;syncRobot();win.speechSynthesis.speak(u);
   }catch{voiceState.textContent=tr().voicefail;finishVoice(ticket)}
  }
  function stopVoice(){const prior=speakTicket++;queuedVoice='';nativePending=false;if(typeof win.zvxAssistantVoiceCancel==='function'&&prior>0){try{Promise.resolve(win.zvxAssistantVoiceCancel(prior)).catch(()=>{})}catch{}}if(nativeAudio){const a=nativeAudio;nativeAudio=null;a.onended=null;a.onerror=null;a.onplaying=null;try{a.pause();a.removeAttribute?.('src');a.load?.()}catch{}}if(ownUtterance){ownUtterance=null;try{win.speechSynthesis.cancel()}catch{}}face.classList.remove('speaking');syncRobot()}

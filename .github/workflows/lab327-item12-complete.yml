@@ -1,0 +1,352 @@
+name: LAB 12 preserved ClamAV and native shortcut single authorized run
+on:
+  push:
+    branches: [lab-327-item12-clamav-17505201827]
+    paths: [.github/workflows/lab327-item12-complete.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  authorized:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Frozen ancestry and original 12 images
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ((git rev-parse HEAD^) -cne '9f2daf339d5ca67cca00bdc9e68ec97a04d5e1e6') { throw 'Wrong direct parent' }
+          $paths=@(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 1 -or $paths[0] -cne '.github/workflows/lab327-item12-complete.yml') { throw 'Only the authorized workflow may change' }
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Original Build48 blob mismatch' }
+          $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          if ($images.Count -ne 12) { throw '12 image count mismatch' }
+          $images | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" } | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/image-hashes-before.txt"
+          git diff --exit-code HEAD^ HEAD -- lab/nova-sala/gallery/art lab/nova-sala/catalog.json
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen assets changed' }
+      - name: Recover and verify 26 archived binaries, download only official bases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          from pathlib import Path
+          from hashlib import sha256
+          from zipfile import ZipFile
+          from datetime import datetime, timezone
+          import os, subprocess, sys, shutil, json, socket, socketserver, threading, select, re
+          
+          root=Path(os.environ['RUNNER_TEMP'])/'lab12'
+          root.mkdir()
+          assembled=root/'assembled'
+          assembled.mkdir()
+          evidence=assembled/'evidence'
+          evidence.mkdir()
+          archive=root/'original.zip'
+          binary_expected={"clamav/clamscan.exe":[292352,"0662897fc4a4bdc2e27edc0a2740b78b94a5e78588af5cc60f6d04fe02d96be0"],"clamav/clamsubmit.exe":[230912,"0cd76a5cb23a9297023318bf7c894021af20194fbe6fe45617aeee10979ae62b"],"clamav/concrt140.dll":[322560,"4f500992a53c41a0ba44a11c33c481d8763505a7453be12d85107856ab8fb332"],"clamav/freshclam.exe":[264192,"63092fb85ab8dbc685d77448d50480f2b27af01a83e5b4c9da689c0f85eef5c1"],"clamav/json-c.dll":[64000,"f0483e7bdd1d0d53ade1ffa86786e989969ac3ccdc508436f025a5e6cb04158e"],"clamav/libbz2.dll":[78336,"52fcbab1be0523b7adb6f016f351da1f81e1f0f228fda54cbcd2da5d2429f2b3"],"clamav/libclamav.dll":[31223296,"7626eed468c71aaa4ea275bdb44eb8e1ff8d82d55eafe014876d375812e09a64"],"clamav/libclammspack.dll":[116736,"4ae8de0eb79aa25c5a9a11b0b8f28245c9f1dafd674c5cf20bb28736ab0bc9fa"],"clamav/libclamunrar.dll":[442368,"7512d919ad04893fb26c13ff3d33ed6ecdc7d354793c07ac99677ade313e48eb"],"clamav/libclamunrar_iface.dll":[46592,"06b24fde7ad4a12fe0696d8e2df823fa9f334c97da16bf4ec2449acabc7ff430"],"clamav/libcrypto-3-x64.dll":[7049216,"e3c206d86d70f99b89048870429e310e5466d5ffbb4865709696f8f0685087ec"],"clamav/libcurl.dll":[851456,"0dfd6176867261c37170e4d15b059c283dc6aee5aaa7df034200c4c3f8708ca4"],"clamav/libfreshclam.dll":[29216256,"9027b594708752414456f624133ea3335754cc52dda6e2bc31818912930b0fb2"],"clamav/libssl-3-x64.dll":[1303552,"d6015f8a2c2b01c7c5dfd81cfc9fc90566aa312c278671dd29a23916e208de65"],"clamav/libxml2.dll":[1215488,"7a38ab4b6000444fb73baa27054f63893c66dff9734e8d18b7da78426fcc9116"],"clamav/msvcp140.dll":[575056,"a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde"],"clamav/msvcp140_1.dll":[35808,"91cd05c16c61c39788c47434602a59c17f5b08dbb3eee04ce85f8d5b70e8e604"],"clamav/msvcp140_2.dll":[268880,"713f17b253d802d283d306ce75647e37d83a546aeb1a881e5d9e529e856c007e"],"clamav/msvcp140_codecvt_ids.dll":[31744,"d52d349fbbe6abc61965c07e04cc82d8ee0cea1de7faf90a838964e3f40acedd"],"clamav/msvcp140_atomic_wait.dll":[50664,"aede4ec454a82f146eb4a721e616e2086870107d88aabc6b0bd1eea0a505d935"],"clamav/nghttp2.dll":[156672,"eadc95dc640c8bfafceabd2c81423341956f3245803a244ef78f55c63fc9c18e"],"clamav/pdcurses.dll":[251904,"7c92a1cb87fca56545159e98eed15d576197f88edaa06d10a73812ea79a2db49"],"clamav/pcre2-8.dll":[386048,"158e432bb60f5b954664ead53251afcecc9a9e366004169660ac9e5f5f1a5a32"],"clamav/pthreadVC3.dll":[103936,"b671e3d2f2ea28bd2630e59caf82c6356322c7dbae7b350733f936b92448bafc"],"clamav/vcruntime140.dll":[119888,"02c6aa0e6e624411a9f19b0360a7865ab15908e26024510e5c38a9c08362c35a"],"clamav/vcruntime140_1.dll":[49640,"7dd9aa02e271c68ca6d5f18d651d23a15d7259715af43326578f7dde27f37637"]}
+          expected={k.casefold():v for k,v in binary_expected.items()}
+          extra={"clamav/copying.txt":[18738,"0c4fd2fa9733fc9122503797648710851e4ee6d9e4969dd33fcbd8c63cd2f584"],"clamav/copying/copying.lgpl":[26527,"a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"],"clamav/copying/copying.yara":[11532,"a20d6317c5384e8d4c05f9c31097878675d9429ec46090656166039cc10bc957"],"clamav/copying/copying.bzip2":[2049,"d72a145c90918184a05ef65a04c9e6f7466faa59bc1b82c8f6a8ddc7ddcb9bed"],"clamav/copying/copying.curl":[1088,"8c8824f50e73a021f5dde1fccbf69685939247399a33a32abab1fa448c9ddabb"],"clamav/copying/copying.file":[1872,"dfb818a0d41411c6fb1c193c68b73018ceadd1994bda41ad541cbff292894bc6"],"clamav/copying/copying.getopt":[1125,"6dce638b76399e7521ad8e182d3e33e4496c85b3b69b6ff434b53017101e82ad"],"clamav/copying/copying.llvm":[3249,"e3a9b913515a42f8ff3ef1551c3a2cdba383c39ed959729e0e2911219496ad74"],"clamav/copying/copying.lzma":[210,"c7cbcf00b59dc61165b655b45bf6c21bb685d593861e7abbc78460c499167b42"],"clamav/copying/copying.pcre":[2515,"accdcf2455c07b99abea59016b3663eaef926a92092d103bfaa25fed27cf6b24"],"clamav/copying/copying.regex":[1762,"e2c1395a3d9fea6d5d25847c9d783db6e2cc8b085b4025861f459139c5dfd90b"],"clamav/copying/copying.unrar":[2403,"1faccc6b5c7b958fb807a3f573d5be9bf7889fe898f7e0617c544b05a81bfd00"],"clamav/copying/copying.zlib":[885,"c2f77553f8d870c5635b0dace0519253233f172b33ce1fdf6578610706294eee"],"clamav/news.md":[309138,"c6e739248dec9dc4292d148a086db4ed68cbc1b7894283897fe6f1a05f98514a"],"clamav/readme.md":[5659,"9506726860097fcf9485af4fcd899fcb6114db780be0dc3d99e0a3f3f27004c6"],"clamav/certs/clamav.crt":[1976,"60200e4b4b1b1b7257bb4550487aeb142034341f3300a8526e77a3134a940e9d"],"clamav/conf_examples/clamd.conf.sample":[25159,"2a8d8e6f72f46d44db7d1ba85b7013366b1b1f83c51a21aba879b854675591df"],"clamav/conf_examples/freshclam.conf.sample":[7793,"bae6d8cc4cebdd801fc62ff57c323f3bad5bcd9d06e866de0d6ca029ddd1b3d2"]}
+          refs={**expected,**{k.casefold():v for k,v in extra.items()},
+                'third-party/clamav-1.5.5.tar.gz':[63759806,'90284644e5568732c15fc4f4312fd0f09ac14c14e5b29fba3909d4da4e281b1e']}
+          def require(condition, message):
+              if not condition: raise RuntimeError('STOP '+message)
+          def digest(path):
+              with path.open('rb') as f:
+                  h=sha256()
+                  while chunk:=f.read(1048576): h.update(chunk)
+              return h.hexdigest()
+          def utc():
+              return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          def write_json(path,data):
+              path.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
+          with archive.open('xb') as dst:
+              subprocess.run(['gh','api','repos/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/artifacts/17505201827/zip'],stdout=dst,check=True)
+          del os.environ['GH_TOKEN']
+          archive_sha=digest(archive)
+          require(archive.stat().st_size==361340673 and archive_sha=='ae33013245aff17a1f667afa6b887e5428e47dbc4c2b1a81a1da5e2170f2ee36','original ZIP identity')
+          print('ZIP VERIFIED',archive.stat().st_size,archive_sha,flush=True)
+          seen={}
+          with ZipFile(archive) as z:
+              for item in z.infolist():
+                  if item.is_dir(): continue
+                  name=item.filename.replace(chr(92),'/')
+                  key=name.casefold()
+                  if key not in refs: continue
+                  require(key not in seen,'duplicate '+key)
+                  require(item.file_size==refs[key][0],'size mismatch '+key)
+                  dst=assembled.joinpath(*name.split('/'))
+                  require(dst.is_relative_to(assembled) and '..' not in name.split('/'),'unsafe archive name')
+                  dst.parent.mkdir(parents=True,exist_ok=True)
+                  with z.open(item) as src,dst.open('xb') as out:
+                      shutil.copyfileobj(src,out,1048576)
+                  checksum=digest(dst)
+                  require(checksum==refs[key][1],'SHA-256 mismatch '+key)
+                  seen[key]={'path':name,'bytes':item.file_size,'sha256':checksum}
+                  if key in expected: print('PE MATCH',name,item.file_size,checksum,flush=True)
+              pe={i.filename.replace(chr(92),'/').casefold() for i in z.infolist() if not i.is_dir() and i.filename.replace(chr(92),'/').casefold().startswith('clamav/') and Path(i.filename).suffix.casefold() in ('.exe','.dll')}
+              require(pe==set(expected),'unexpected or absent runtime binaries')
+          require(set(seen)==set(refs),'missing preserved dependencies/source')
+          require(len(expected)==26,'PE count')
+          require(digest(archive)==archive_sha,'archive changed')
+          print('26/26 binary hashes verified; preserved files',len(seen),flush=True)
+          engine=assembled/'clamav'
+          db=engine/'database'
+          db.mkdir()
+          conf=engine/'freshclam.conf'
+          proxy_log=evidence/'mirror-access.log'
+          proxy_log.touch()
+          events=[]
+          lock=threading.Lock()
+          def record(event):
+              with lock:
+                  events.append(event)
+                  with proxy_log.open('a',encoding='utf-8') as f: f.write(utc()+' '+event+'\n')
+                  print('PROXY',event,flush=True)
+          # Lab-only HTTPS CONNECT allowlist. No TLS interception or Windows firewall changes.
+          class MirrorProxy(socketserver.BaseRequestHandler):
+              def handle(self):
+                  try:
+                      self.request.settimeout(20)
+                      stream=self.request.makefile('rb',buffering=0)
+                      line=stream.readline(4096).decode('ascii','strict').strip()
+                      tokens=line.split()
+                      for _ in range(100):
+                          h=stream.readline(8192)
+                          if h in (b'\r\n',b'\n'): break
+                          if not h: raise ValueError('incomplete proxy request')
+                      else: raise ValueError('excess proxy headers')
+                      if len(tokens)!=3 or tokens[0]!='CONNECT' or tokens[1].casefold()!='database.clamav.net:443':
+                          record('DENY '+line[:250])
+                          self.request.sendall(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+                          return
+                      record('ALLOW CONNECT database.clamav.net:443')
+                      with socket.create_connection(('database.clamav.net',443),timeout=30) as upstream:
+                          self.request.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
+                          while True:
+                              ready,_,_=select.select([self.request,upstream],[],[],180)
+                              if not ready: return
+                              for src in ready:
+                                  data=src.recv(65536)
+                                  if not data: return
+                                  (upstream if src is self.request else self.request).sendall(data)
+                  except Exception as exc:
+                      record('TUNNEL ERROR '+str(exc))
+          class Server(socketserver.ThreadingTCPServer):
+              daemon_threads=True
+          proxy=Server(('127.0.0.1',0),MirrorProxy)
+          port=proxy.server_address[1]
+          thread=threading.Thread(target=proxy.serve_forever,daemon=True)
+          thread.start()
+          conf.write_text('DatabaseMirror database.clamav.net\nTestDatabases yes\nDatabaseDirectory "'+str(db)+'"\nMaxAttempts 1\nHTTPProxyServer 127.0.0.1\nHTTPProxyPort '+str(port)+'\n',encoding='ascii')
+          (db/'zeuvoryx-refresh-attempt').write_text(utc(),encoding='ascii')
+          update_env={k:v for k,v in os.environ.items() if k.casefold() not in ('http_proxy','https_proxy','all_proxy','no_proxy')}
+          for key in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY'):
+              update_env[key]='http://127.0.0.1:'+str(port)
+          update_env['NO_PROXY']=''
+          def command(name,args,timeout,env=None):
+              with (evidence/(name+'.log')).open('wb') as log:
+                  proc=subprocess.run(args,cwd=engine,stdout=log,stderr=subprocess.STDOUT,timeout=timeout,env=env)
+              output=(evidence/(name+'.log')).read_text(encoding='utf-8',errors='replace')
+              print(name,'exit',proc.returncode,output,flush=True)
+              return proc.returncode,output
+          try:
+              code,output=command('freshclam',[str(engine/'freshclam.exe'),'--config-file='+str(conf),'--verbose'],900,update_env)
+          finally:
+              proxy.shutdown()
+              proxy.server_close()
+              thread.join(5)
+          require(code==0,'FreshClam exit '+str(code))
+          require(any(x.startswith('ALLOW CONNECT') for x in events) and not any(x.startswith('DENY') for x in events),'mirror allowlist evidence')
+          baseinfo={}
+          for stem in ('main','daily','bytecode'):
+              files=[p for p in db.iterdir() if p.is_file() and p.stem.casefold()==stem and p.suffix.casefold() in ('.cvd','.cld')]
+              require(len(files)==1,'missing or ambiguous base '+stem)
+              f=files[0]
+              with f.open('rb') as fh: header=fh.read(512).decode('ascii').strip(' \x00\r\n').split(':')
+              require(len(header)>=6 and header[0]=='ClamAV-VDB' and header[2].isdigit() and int(header[2])>0,'invalid CVD metadata '+stem)
+              baseinfo[stem]={'file':f.name,'version':int(header[2]),'signatures':int(header[3]),'bytes':f.stat().st_size,'sha256':digest(f)}
+              print('BASE',json.dumps(baseinfo[stem]),flush=True)
+          version_code,version=command('clamscan-version',[str(engine/'clamscan.exe'),'--database='+str(db),'--version'],30)
+          version=version.strip()
+          require(version_code==0 and version.startswith('ClamAV 1.5.5/'),'version or database unavailable')
+          parts=version.split('/',2)
+          require(len(parts)==3 and int(parts[1])==baseinfo['daily']['version'],'daily version mismatch')
+          when=datetime.strptime(parts[2].strip(),'%a %b %d %H:%M:%S %Y').replace(tzinfo=timezone.utc)
+          age=(datetime.now(timezone.utc)-when).total_seconds()
+          require(-86400<=age<=7*86400,'base not fresh')
+          # The original runtime marker records a successful real FreshClam update and verified version.
+          (db/'zeuvoryx-refresh-ok').write_text(version,encoding='ascii')
+          write_json(evidence/'acquisition.json',{'archive_id':17505201827,'archive_sha256':archive_sha,'binary_count':26,'files_verified':seen,'mirror':'database.clamav.net','timestamp_utc':utc(),'clamscan_version':version,'bases':baseinfo,'proxy_events':events,'status':'acquired_and_version_checked'})
+          # Inventory of every assembled byte except the self-referential manifest and its digest.
+          inventory=[]
+          for f in sorted(assembled.rglob('*')):
+              if f.is_file(): inventory.append({'path':f.relative_to(assembled).as_posix(),'bytes':f.stat().st_size,'sha256':digest(f)})
+          write_json(assembled/'inventory.json',{'files':inventory,'count':len(inventory),'bases':baseinfo,'archive_sha256':archive_sha})
+          (assembled/'inventory.sha256').write_text(digest(assembled/'inventory.json')+'  inventory.json\n',encoding='ascii')
+          print('ACQUISITION PASS',len(inventory),'files',flush=True)
+          '@ | python -u -
+          if ($LASTEXITCODE -ne 0) { throw 'ClamAV acquisition and inventory failed' }
+      - name: Preserve mounted ClamAV and all base hashes before any scan
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZEUVORYX-LAB12-ClamAV-17505201827-mounted-${{ github.run_id }}
+          path: ${{ runner.temp }}/lab12/assembled/
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
+      - name: Prove actual EICAR and clean file without touching Defender
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          @'
+          from pathlib import Path
+          from hashlib import sha256
+          import os, json, re, subprocess
+          root=Path(os.environ['RUNNER_TEMP'])/'lab12'
+          assembled=root/'assembled'
+          engine=assembled/'clamav'
+          db=engine/'database'
+          proof=root/'proof'
+          proof.mkdir()
+          def fail(m): raise RuntimeError('STOP '+m)
+          def digest(p):
+              with p.open('rb') as f:
+                  h=sha256()
+                  while data:=f.read(1048576): h.update(data)
+                  return h.hexdigest()
+          def verify():
+              inv=assembled/'inventory.json'
+              if digest(inv)!=(assembled/'inventory.sha256').read_text().split()[0]: fail('manifest digest')
+              for row in json.loads(inv.read_text(encoding='utf-8'))['files']:
+                  p=assembled/row['path']
+                  if not p.is_file() or p.stat().st_size!=row['bytes'] or digest(p)!=row['sha256']: fail('changed '+row['path'])
+          verify()
+          fixtures=root/'fixtures'
+          fixtures.mkdir()
+          clean=fixtures/'clean.txt'
+          clean.write_bytes(b'ZEUVORYX lab harmless text')
+          eicar=fixtures/'eicar.txt'
+          # Standard harmless EICAR antivirus test file, not malware.
+          eicar.write_bytes(b'X5O!P%@AP[4'+bytes([92])+b'PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')
+          def scan(f,expected):
+              if not f.is_file(): fail('fixture unavailable; keep Windows protections intact')
+              cmd=[str(engine/'clamscan.exe'),'--database='+str(db),'--official-db-only=yes','--stdout',str(f)]
+              proc=subprocess.run(cmd,cwd=engine,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
+              s=proc.stdout.decode('utf-8',errors='replace')
+              (proof/(f.stem+'.log')).write_text(s,encoding='utf-8')
+              print(f.stem,'exit',proc.returncode,s,flush=True)
+              if proc.returncode!=expected or not re.search(r'Scanned files:\s*1\b',s) or not re.search(r'Infected files:\s*'+str(expected)+r'\b',s): fail('scan incomplete/wrong verdict '+f.stem)
+              n=re.search(r'Known viruses:\s*(\d+)',s)
+              if not n or int(n.group(1))<=0: fail('no loaded signatures '+f.stem)
+              if expected and not re.search(r'Eicar-Test-Signature|EICAR',s,re.I): fail('EICAR signature not found')
+              if re.search(r'(^|\n)\s*(?:ERROR|WARNING|LibClamAV Error)\s*:',s,re.I): fail('scan warnings/errors '+f.stem)
+              return {'exit':proc.returncode,'signatures':int(n.group(1)),'scanned':1,'infected':expected}
+          clean_result=scan(clean,0)
+          eicar_result=scan(eicar,1)
+          verify()
+          (proof/'clamav-proof.json').write_text(json.dumps({'clean':clean_result,'eicar':eicar_result,'inventory_verified_after':True},indent=2),encoding='utf-8')
+          print('CLAMAV PROOF PASS clean=0 EICAR=1',flush=True)
+          '@ | python -u -
+          if ($LASTEXITCODE -ne 0) { throw 'ClamAV native proof failed' }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Shortcut to real native JSON in WebView2 with preserved ClamAV
+        shell: pwsh
+        env:
+          SHORTCUT12_OUT: ${{ runner.temp }}/shortcut12
+        run: |
+          $ErrorActionPreference='Stop'
+          New-Item -ItemType Directory -Path $env:SHORTCUT12_OUT | Out-Null
+          python lab/test_report_anchor315.py desktop.html
+          if ($LASTEXITCODE -ne 0) { throw 'Report layout failed' }
+          python -m pip install --quiet playwright
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright missing' }
+          $runroot=Join-Path $env:RUNNER_TEMP 'lab12/native-test'
+          New-Item -ItemType Directory -Path $runroot | Out-Null
+          $source=Join-Path $env:RUNNER_TEMP 'lab12/assembled'
+          Copy-Item -LiteralPath (Join-Path $source 'clamav') -Destination $runroot -Recurse
+          $inventory=Get-Content -Raw (Join-Path $source 'inventory.json') | ConvertFrom-Json
+          foreach ($row in $inventory.files | Where-Object {$_.path.StartsWith('clamav/')}) {
+            $file=Join-Path $runroot $row.path
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $row.sha256) { throw "Native test engine mismatch: $($row.path)" }
+          }
+          $testExe=Join-Path $runroot 'shortcut12.test.exe'
+          go test -c -tags 'build48gate,labshortcut12' -o $testExe .
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $testExe)) { throw 'Native test binary compilation failed' }
+          # No second download in the shortcut test: the real refresh marker and bases are preserved.
+          # Supply dead proxy only for the native test invocation, not for dependency initialization.
+          $savedProxy=@{}
+          foreach($key in @('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY')) {
+            $savedProxy[$key]=[Environment]::GetEnvironmentVariable($key)
+          }
+          try {
+            $env:HTTP_PROXY='http://127.0.0.1:1'; $env:HTTPS_PROXY=$env:HTTP_PROXY; $env:ALL_PROXY=$env:HTTP_PROXY; $env:NO_PROXY=''
+            & $testExe '-test.v' '-test.count=1' '-test.timeout=110s' '-test.run=^TestShortcut12Native$' 2>&1 | Tee-Object -Variable proof -FilePath "$env:SHORTCUT12_OUT/native-proof.log"
+            $status=$LASTEXITCODE
+          } finally {
+            foreach($key in $savedProxy.Keys){[Environment]::SetEnvironmentVariable($key,$savedProxy[$key])}
+          }
+          if ($status -ne 0 -or @($proof -match '^--- PASS: TestShortcut12Native').Count -ne 1) { throw 'Native shortcut proof stopped' }
+          foreach ($name in @('12-atalho.png','12-relatorio.png')) {
+            $p=Join-Path $env:SHORTCUT12_OUT $name
+            if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Item -LiteralPath $p).Length -le 0) { throw "Missing screenshot $name" }
+            Get-FileHash -LiteralPath $p -Algorithm SHA256 | Format-List
+          }
+          foreach ($row in $inventory.files | Where-Object {$_.path.StartsWith('clamav/')}) {
+            $file=Join-Path $runroot $row.path
+            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $row.sha256) { throw "Unexpected modification or additional refresh: $($row.path)" }
+          }
+          if ((git hash-object build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137') { throw 'Build48 original changed' }
+          $images=@(Get-ChildItem -LiteralPath lab/nova-sala/gallery/art -File -Filter '*.jpg' | Sort-Object Name)
+          $after=@($images | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash) $($_.Path)" })
+          $before=@(Get-Content "$env:RUNNER_TEMP/image-hashes-before.txt")
+          if ($images.Count -ne 12 -or (Compare-Object $before $after)) { throw 'Frozen image bytes changed' }
+          git diff --exit-code HEAD -- lab/nova-sala/catalog.json
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen catalogue changed' }
+      - name: Only three original Build48 tests
+        shell: pwsh
+        run: |
+          $output = & go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $status=$LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+      - name: Preserve results and screenshots including failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZEUVORYX-LAB12-proof-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/lab12/proof/
+            ${{ runner.temp }}/lab12/assembled/evidence/
+            ${{ runner.temp }}/shortcut12/
+            ${{ runner.temp }}/image-hashes-before.txt
+          retention-days: 90
+          if-no-files-found: warn

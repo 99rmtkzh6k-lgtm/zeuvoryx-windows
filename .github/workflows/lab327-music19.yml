@@ -65,3 +65,5 @@ jobs:
           $status=$LASTEXITCODE
           $output | ForEach-Object { Write-Host $_ }
           if ($status -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires three passes'}
+
+# Retest 2: wait for real DOM readiness; product unchanged.

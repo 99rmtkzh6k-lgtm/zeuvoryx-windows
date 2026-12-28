@@ -24,6 +24,7 @@ func TestMusic19NativePreferences(t *testing.T){
  if _,e:=fresh.save(101,false);e==nil{t.Fatal("out-of-range accepted")}
  if p,e:=s.load();e!=nil||p!=(music19Pref{Volume:3,Muted:true}){t.Fatal("invalid save changed preferences")}
  if _,e:=music19Info();e!=nil{t.Fatal(e)}
+ if !strings.Contains(music19Attach(desktopHTML),music19JS)||!strings.Contains(music19Attach(desktopHTML),"blob:"){t.Fatal("product HTML attachment not present")}
  if _,e:=music19Chunk(-1);e==nil{t.Fatal("negative chunk accepted")}
  if _,e:=music19Chunk(100000);e==nil{t.Fatal("out-of-range chunk accepted")}
  t.Log("MUSIC19_NATIVE_PREFS_AND_AUTHENTICATED_SOURCE_PASS")
@@ -71,15 +72,16 @@ func TestMusic19RealWebView(t *testing.T){
 }
 
 const music19ProofHelpers = `
-const z=id=>document.getElementById(id),a=z('zMusic19Audio'),m=z('zMusic19Mute'),v=z('zMusic19Volume'),w=z('zMusic19');
+const z=id=>document.getElementById(id);let a,m,v,w;
+const controls=()=>{a=z('zMusic19Audio');m=z('zMusic19Mute');v=z('zMusic19Volume');w=z('zMusic19');return !!(a&&m&&v&&w)};
 const emit=s=>{const rpc=window._rpc=(window._rpc||{nextSeq:1}),id=rpc.nextSeq++;rpc[id]={resolve:()=>{},reject:()=>{}};window.external.invoke(JSON.stringify({id,method:'labMusic19Receipt',params:[s]}));};
 const eq=(v,s)=>{if(!v)throw Error(s)};
-const wait=async(fn,ms=15000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,75));}throw Error('timeout: '+JSON.stringify({loaded:w?.dataset.loaded,saved:w?.dataset.saved,paused:a?.paused,muted:a?.muted,time:a?.currentTime,focus:document.hasFocus(),ready:a?.readyState,volume:a?.volume,status:z('zMusic19Status')?.textContent}));};
+const wait=async(fn,ms=15000)=>{const end=Date.now()+ms;while(Date.now()<end){if(await fn())return;await new Promise(r=>setTimeout(r,75));}throw Error('timeout: '+JSON.stringify({loaded:w?.dataset.loaded,saved:w?.dataset.saved,paused:a?.paused,muted:a?.muted,time:a?.currentTime,focus:document.hasFocus(),ready:a?.readyState,volume:a?.volume,status:z('zMusic19Status')?.textContent,document:document.readyState,nav:!!document.querySelector('nav'),musicScript:[...document.scripts].some(e=>e.textContent.includes('ZEUVORYX LAB item 19')),binding:typeof window.zvxMusic19Load,control:!!w}));};
 const saved=n=>Number(w.dataset.saved||0)>=n;
 `
 const music19ProofFirst = `(async()=>{ `+music19ProofHelpers+`
 try{
- eq(a&&m&&v&&w,'missing product controls');await wait(()=>w.dataset.loaded==='true'&&!m.disabled);
+ await wait(()=>controls()&&document.readyState==='complete',12000);await wait(()=>w.dataset.loaded==='true'&&!m.disabled);
  eq(Number(v.value)===8&&a.volume===0.08&&a.loop===true&&!a.muted,'wrong default');
  eq(w.querySelector('[data-credit="license"]').href==='https://creativecommons.org/licenses/by/4.0/','license link absent');
  await wait(()=>!a.paused&&a.readyState>=2&&a.currentTime>0.3);
@@ -96,7 +98,7 @@ try{
  emit('PASS: real MP3 decoded, currentTime advanced, loop=true, low default 8%, slider 3%, speech arbitration, mute and navigation; preference saved');
 }catch(e){emit('FAIL: '+String(e?.message||e));}})();`
 const music19ProofSecond = `(async()=>{ `+music19ProofHelpers+`
-try{await wait(()=>w&&w.dataset.loaded==='true'&&!m.disabled);
+try{await wait(()=>controls()&&document.readyState==='complete',12000);await wait(()=>w.dataset.loaded==='true'&&!m.disabled);
  await new Promise(r=>setTimeout(r,500));
  eq(a.muted&&a.paused&&Number(v.value)===3&&a.volume===0.03&&m.getAttribute('aria-pressed')==='true','reopen failed to honor saved mute/volume');
  m.click();await wait(()=>saved(1)&&!a.muted&&!a.paused&&a.currentTime>0.25);

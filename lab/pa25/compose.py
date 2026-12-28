@@ -101,7 +101,27 @@ def attach_guard(work,manifest_sha):
     end=text.index("procedure RunACL(",start)
     if "AS00 LAB permits only a previously absent fixed Program Files directory." not in text[start:end]:
         raise ValueError("historical installer guard changed")
-    guard=r'''function RunPA25Guard(Mode: String): Boolean;
+    guard=r'''function PA25Create(Key: LongWord; Name: String; Reserved, Cls, Options, AccessMask, Security: LongWord; var Handle, Disposition: LongWord): Integer;
+  external 'RegCreateKeyExW@advapi32.dll stdcall setuponly';
+function PA25Close(Handle: LongWord): Integer;
+  external 'RegCloseKey@advapi32.dll stdcall setuponly';
+
+function PA25OwnsNewParent: Boolean;
+var
+  Handle, Disposition: LongWord;
+  Status: Integer;
+begin
+  Result := False;
+  { Inno Setup 6 Win32, explicit 64-bit registry view. }
+  Status := PA25Create(HKLM, 'SOFTWARE\ZEUVORYX', 0, 0, 0, $20119, 0, Handle, Disposition);
+  if Status <> 0 then RaiseException('PA25 parent open failed: ' + IntToStr(Status));
+  if PA25Close(Handle) <> 0 then RaiseException('PA25 parent close failed');
+  if (Disposition <> 1) and (Disposition <> 2) then RaiseException('PA25 unknown registry disposition');
+  Result := Disposition = 1;
+  Log('PA25_PARENT_DISPOSITION=' + IntToStr(Disposition));
+end;
+
+function RunPA25Guard(Mode: String): Boolean;
 var Code: Integer; Params, ScriptPath: String;
 begin
   ScriptPath := ExpandConstant('{tmp}\pa25-guard.ps1');
@@ -128,6 +148,7 @@ end;
     text=text[:start]+guard+text[end:]
     # Use a key dedicated to the new LAB installer, removed by its uninstaller.
     marker=r'''[Registry]
+Root: HKLM64; Subkey: "SOFTWARE\ZEUVORYX"; Flags: uninsdeletekeyifempty; Check: PA25OwnsNewParent
 Root: HKLM64; Subkey: "SOFTWARE\ZEUVORYX\LAB327-PA25"; ValueType: string; ValueName: "ManifestSha"; ValueData: "__MANIFEST_SHA__"; Flags: uninsdeletekey
 Root: HKLM64; Subkey: "SOFTWARE\ZEUVORYX\LAB327-PA25"; ValueType: string; ValueName: "Root"; ValueData: "{app}"
 [Files]

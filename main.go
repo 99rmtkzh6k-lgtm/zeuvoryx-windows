@@ -498,6 +498,9 @@ func main() {
 		return
 	}
 
+	// Interactive Windows startup must complete the native entry before engine or WebView setup.
+	if runtime.GOOS == "windows" && *scan == "" && !nativeEntryGate() { return }
+
 	s := engine.New()
 
 	if *ioc != "" {

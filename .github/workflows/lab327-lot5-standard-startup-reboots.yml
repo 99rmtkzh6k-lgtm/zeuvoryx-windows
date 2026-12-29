@@ -1,0 +1,765 @@
+name: LAB327 E actual standard desktop and startup reboots
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-standard-startup-reboots.yml']
+permissions:
+  contents: read
+jobs:
+  native-setup:
+    runs-on: windows-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check frozen source and isolate new workflow
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
+          New-Item -ItemType Directory -Path $r -Force | Out-Null
+          if((git rev-parse HEAD^) -cne 'dbf2ee81c6457ec9a70238582245d7bc6d35a0b2'){throw 'Unexpected parent; no VM provisioning'}
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          if($changed.Count -ne 1 -or $changed[0] -cne '.github/workflows/lab327-lot5-standard-startup-reboots.yml'){throw 'Unexpected source diff'}
+          $expected=@{'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76';'lab/signature-c/brasao.webp'='fb84be4057d5191728359bbcabfd37342fbe92ac';'lab/shortcut12_capture.ps1'='26596309628a96ce2f1ae46c194fe2c2a8e061f0';'music19_windows_test.go'='9bfa571f281fd5cba735e39389ba28912259f9c5';'music19_windows.go'='45ac754f81bfbeb2df84c3d6e495bd549a835dff';'lab/signature-c/signature.css'='ca05aa323ad9c51a1a90f6d2bbabd1ba7b2e1629';'lab/signature-c/signature.js'='b39ece68074037f8cf2d934818bacc7d2ac68925';'desktop_windows.go'='57382f1d30e5ad4ea0317e28405f34f454aff04c';'lab/integracao327/zeus_c.py'='b60ef8ade527079e82b0db88f6d6d74321356cfa';'.github/workflows/lab327-signature-c.yml'='5be1a1b68e9bd72951e6efbbfa20e26477d12fb2';'signature_c_windows.go'='532a21db8c031dc6cda85ad67fe245b73009dbc2';'.github/workflows/lab327-zeus-c.yml'='8507751553d7d9887b0fb37a54f7c3610da25ea9';'signature_c_windows_test.go'='7ddf3f727ab6e0f5476ef31b6dfbed156ea56d6c';'desktop.html'='9f782062a691c08f2d4ba829cedba6fd4d9c10ec';'lab/native-entry/screen.webp'='bafc708522bfbc9b12bf8da88d9ba8fba240f6f3';'lab/native-entry/screen.rgb.zlib'='559250d772623d2664c36ceaf76678e08f9b5a7b'}
+          $expected['native_entry_windows.go']='23b62397bafb89cafb78eac760bf7edc7f1104ed';$expected['native_entry_other.go']='308b410bed4a3bb85d10b0a4696dce6663e5a328';$expected['native_entry_windows_test.go']='c209d2cb28e247d91c56a95271b6ab4a9f996d18';$expected['.github/workflows/lab327-native-entry.yml']='06a294aef19e51f94c16b69f06184577e2b54a72';$expected['lab/native-entry/verify_cache.py']='72ba084e12328b5cc4a56d4888307b0d1d71d2a8'
+          $expected['startup_d1_windows.go']='3b34da8d682a6415bdd8f0aca749162938d6fbd7';$expected['startup_d2_windows_test.go']='b8e42f8ee18820c0518af296554450c651888c3e';$expected['.github/workflows/lab327-startup-d2.yml']='3d61ec787a9355295184841c6e9de15d17e77967';$expected['single_instance309_windows.go']='b278e46001d066ff354accfa7020388b2075df31';$expected['single_instance309_windows_test.go']='7ab56db0ce1784c8e080b50353cef2eba8f4a763';$expected['startup_d1_other.go']='64729fb3d1767a8ed3f862eb1945184e7ff72c67';$expected['startup_d1_windows_test.go']='37583e94b376e173ebf0ebc52b85d4b69cd3d820';$expected['.github/workflows/lab327-startup-d1.yml']='ccfff7f1993f17e5a2ff2f02c8f05be9e978b1bc';$expected['lab/as00_identity/ZEUVORYX-original-exe.ico']='2f603f7760c0f6e2e10d2cb5d9ac31f48223a8e2'
+          $expected['main.go']='58cf5fea037cb8e1de3f8bb5e4c391a70d2ea399';$expected['startup_d2_windows.go']='50f6eb8897d844f039ce9f83c58a4b44445611aa';$expected['startup_d3_windows.go']='3858e19669c9116b066ac43450187c61dc831e97';$expected['startup_d3_windows_test.go']='5e5c2470c2e525b2ce117254c839b8a610660793';$expected['startup_d3_other.go']='c7c0aa9d2fc58b166946557636b5ea3bdd0efd31';$expected['.github/workflows/lab327-startup-d3.yml']='a80f859da548f04010a4cbd751b9a3a47051f9b1'
+          foreach($p in $expected.Keys){if((git rev-parse "HEAD:$p") -cne $expected[$p]){throw "Frozen blob or tree changed: $p"}}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-before.json')
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - shell: pwsh
+        run: |
+          if ((git rev-parse HEAD:build48_windows_test.go) -cne '630a3e3eed51c8fe8937a9dab188c7b97ce00137'){throw 'Original test blob mismatch'}
+          Copy-Item -LiteralPath 'lab/as01b_hybrid_product/approved.json' -Destination 'lab/as01b_native_whisper/hybrid_files.json'
+          python lab/prepare_classics03.py
+          if ($LASTEXITCODE -ne 0) { throw 'Classics integration failed' }
+          python assistant_lab/prepare_guide.py
+          if ($LASTEXITCODE -ne 0) { throw 'Guide integration failed' }
+          python assistant_lab/prepare_companion.py
+          if ($LASTEXITCODE -ne 0) { throw 'Zeus integration failed' }
+          $archive = Join-Path $env:RUNNER_TEMP 'hybrid-root-history'
+          New-Item -ItemType Directory -Path $archive | Out-Null
+          foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+            $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+            Move-Item -LiteralPath $f -Destination $archive
+          }
+          go mod edit '-require=github.com/jchv/go-webview2@v0.0.0' '-replace=github.com/jchv/go-webview2=./third_party/go-webview2'
+          if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
+          go mod tidy
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+      - name: Build temporary LAB test image and original Build48 gates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
+          $b=Join-Path $env:RUNNER_TEMP 'lab327-reboot-binaries'
+          New-Item -ItemType Directory -Path $b -Force | Out-Null
+          $output=& go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
+          $code=$LASTEXITCODE
+          $output|ForEach-Object {Write-Host $_}
+          $output|Set-Content -LiteralPath (Join-Path $r 'build48.txt')
+          if($code -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires all three; stop before VM'}
+          & go build -trimpath -ldflags '-H=windowsgui' -o (Join-Path $b 'ZEUVORYX.exe') .
+          if($LASTEXITCODE -ne 0){throw 'Temporary LAB image build failed'}
+          $lab=Get-Item -LiteralPath (Join-Path $b 'ZEUVORYX.exe')
+          $record=[ordered]@{scope='temporary LAB executable only; not final or distribution';source=$env:GITHUB_SHA;sha256=(Get-FileHash -LiteralPath $lab.FullName).Hash;bytes=$lab.Length;description=$lab.VersionInfo.FileDescription}
+          $record|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $r 'lab-image.json')
+          $source=@'
+          using System;
+          using System.IO;
+          using System.Linq;
+          using System.Collections.Generic;
+          using System.Diagnostics;
+          using System.Runtime.InteropServices;
+          using System.Security.Principal;
+          using System.Threading;
+          using System.Text;
+          using System.Drawing;
+          using System.Windows.Forms;
+          using System.Windows.Automation;
+          using Microsoft.Win32;
+          
+          class LabE {
+              const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run", RunLabel="ZEUVORYX SHIELD";
+              const string TrayClass="ZEUVORYX.LAB.StartupTray.327", EntryClass="ZEUVORYX.LAB.NativeEntry.327";
+              static string Root=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), Exe=Path.Combine(Root,"ZEUVORYX.exe");
+              static string log, status; static int Session=Process.GetCurrentProcess().SessionId;
+              static void Say(string x){File.AppendAllText(log,DateTime.UtcNow.ToString("o")+" "+x+Environment.NewLine);}
+              static void Require(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
+              [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+              [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint id);
+              [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+              [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder b,int n);
+              [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+              delegate bool EnumProc(IntPtr h,IntPtr l);
+              [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f,IntPtr p);
+              [StructLayout(LayoutKind.Sequential)] struct Rect {public int l,t,r,b;}
+              [StructLayout(LayoutKind.Sequential)] struct IconId {public uint size;public IntPtr hwnd;public uint id;public Guid guid;}
+              [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref IconId id,out Rect r);
+              [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+              static uint Pid(IntPtr h){uint p;GetWindowThreadProcessId(h,out p);return p;}
+              static string Class(IntPtr h){var b=new StringBuilder(256);GetClassName(h,b,b.Capacity);return b.ToString();}
+              static IntPtr[] WindowsFor(int pid){var a=new List<IntPtr>();EnumWindows((h,l)=>{if(Pid(h)==(uint)pid)a.Add(h);return true;},IntPtr.Zero);return a.ToArray();}
+              static Process[] Own(){var list=new List<Process>();foreach(var p in Process.GetProcessesByName("ZEUVORYX")){
+                  if(p.SessionId!=Session){p.Dispose();continue;}
+                  // Same basename is not sufficient: never act on a different file.
+                  string path=p.MainModule.FileName;
+                  Require(String.Equals(path,Exe,StringComparison.OrdinalIgnoreCase),"Unexpected same-name image in lab session");
+                  list.Add(p);
+              }return list.ToArray();}
+              static string RunValue(){using(var k=Registry.CurrentUser.OpenSubKey(RunPath,false))return k==null?null:k.GetValue(RunLabel) as string;}
+              static string ExpectedRun(){return "\""+Exe+"\" --windows-startup=logon";}
+              static void Cli(string mode){
+                  Require(mode=="enable"||mode=="disable"||mode=="status","Invalid test action");
+                  var si=new ProcessStartInfo(Exe,"--windows-startup="+mode){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root,RedirectStandardOutput=true,RedirectStandardError=true};
+                  using(var p=Process.Start(si)){
+                      Require(p.WaitForExit(15000),"CLI did not exit");
+                      string o=p.StandardOutput.ReadToEnd(), e=p.StandardError.ReadToEnd();
+                      Require(p.ExitCode==0,"CLI "+mode+" exit="+p.ExitCode+" "+e);
+                      Say("CLI "+mode+" "+o.Trim());
+                  }
+              }
+              static void Capture(string n){
+                  var b=Screen.PrimaryScreen.Bounds;
+                  using(var im=new Bitmap(b.Width,b.Height))
+                  using(var g=Graphics.FromImage(im)){g.CopyFromScreen(b.Left,b.Top,0,0,b.Size);im.Save(Path.Combine(Root,n+".png"),System.Drawing.Imaging.ImageFormat.Png);}
+              }
+              static void ZeroFor(int seconds){
+                  var end=DateTime.UtcNow.AddSeconds(seconds);int n=0;
+                  while(DateTime.UtcNow<end){var a=Own();Require(a.Length==0,"Unexpected product at logon; count="+a.Length);n++;Thread.Sleep(2000);}
+                  Say("ZERO_PRODUCT_OBS seconds="+seconds+" samples="+n);
+              }
+              static IntPtr ValidateTray(Process p){
+                  var w=WindowsFor(p.Id);var a=w.Where(h=>Class(h)==TrayClass).ToArray();
+                  Require(a.Length==1,"Expected one tray owner");
+                  Require(w.All(h=>!IsWindowVisible(h)),"Unexpected visible startup window");
+                  var id=new IconId{size=(uint)Marshal.SizeOf(typeof(IconId)),hwnd=a[0],id=1,guid=Guid.Empty};
+                  Rect r; int hr=Shell_NotifyIconGetRect(ref id,out r);
+                  Require(hr==0 && r.r>r.l && r.b>r.t,"Shell icon rectangle unavailable hr="+hr);
+                  Say("TRAY pid="+p.Id+" hwnd="+a[0]+" icon="+r.l+","+r.t+","+r.r+","+r.b+" visibleWindows=0");
+                  return a[0];
+              }
+              static Process WaitOne(){
+                  var end=DateTime.UtcNow.AddSeconds(240);
+                  while(DateTime.UtcNow<end){
+                      var a=Own();Require(a.Length<=1,"Duplicate logon process");
+                      if(a.Length==1){Thread.Sleep(3000);a=Own();Require(a.Length==1,"Logon process lost or duplicated");ValidateTray(a[0]);return a[0];}
+                      Thread.Sleep(2000);
+                  }
+                  throw new InvalidOperationException("No product observed within 240 seconds of actual shell logon");
+              }
+              static void ResourceAndManual(Process tray,IntPtr trayWindow){
+                  tray.Refresh();var cpu0=tray.TotalProcessorTime.TotalMilliseconds;var ws0=tray.WorkingSet64;var private0=tray.PrivateMemorySize64;var handles0=tray.HandleCount;
+                  Thread.Sleep(10000);tray.Refresh();ValidateTray(tray);
+                  Say("TRAY_RESOURCE windowMs=10000 cpuMs="+(tray.TotalProcessorTime.TotalMilliseconds-cpu0)+" ws0="+ws0+" ws1="+tray.WorkingSet64+" private0="+private0+" private1="+tray.PrivateMemorySize64+" handles0="+handles0+" handles1="+tray.HandleCount);
+                  using(var first=Process.Start(new ProcessStartInfo(Exe){UseShellExecute=false,WorkingDirectory=Root})){
+                      var end=DateTime.UtcNow.AddSeconds(25);IntPtr w=IntPtr.Zero;
+                      while(DateTime.UtcNow<end){Require(!first.HasExited,"Manual route exited before confirmation");w=WindowsFor(first.Id).FirstOrDefault(h=>Class(h)==EntryClass&&IsWindowVisible(h));if(w!=IntPtr.Zero)break;Thread.Sleep(250);}
+                      Require(w!=IntPtr.Zero,"Manual confirmation Window not observed");
+                      using(var dup=Process.Start(new ProcessStartInfo(Exe){UseShellExecute=false,WorkingDirectory=Root})){
+                          Require(dup.WaitForExit(10000)&&dup.ExitCode==0,"Duplicate manual route did not exit cleanly");
+                      }
+                      Require(Own().Length==2 && IsWindowVisible(w),"Expected exactly one manual role plus one tray");
+                      ValidateTray(tray);Capture("manual-confirmation");
+                      Require(PostMessage(w,0x10,IntPtr.Zero,IntPtr.Zero),"Manual close request rejected");
+                      Require(first.WaitForExit(15000)&&first.ExitCode==0,"Manual close did not exit cleanly");
+                      Require(Own().Length==1,"Manual residue");
+                      Say("MANUAL_ROLE_AND_DUPLICATE_PASS");
+                  }
+              }
+              static AutomationElement ExactToggle(){
+                  var items=new List<AutomationElement>();var roots=AutomationElement.RootElement.FindAll(TreeScope.Children,Condition.TrueCondition);
+                  var expectedNames=new HashSet<string>(StringComparer.OrdinalIgnoreCase){RunLabel,"ZEUVORYX.exe"};
+                  var v=FileVersionInfo.GetVersionInfo(Exe).FileDescription;if(!String.IsNullOrWhiteSpace(v)&&v.IndexOf("ZEUVORYX",StringComparison.OrdinalIgnoreCase)>=0)expectedNames.Add(v);
+                  foreach(AutomationElement win in roots){
+                      Process p;try{p=Process.GetProcessById(win.Current.ProcessId);}catch(ArgumentException){continue;}
+                      using(p){if(!String.Equals(p.ProcessName,"SystemSettings",StringComparison.OrdinalIgnoreCase)||p.SessionId!=Session)continue;}
+                      foreach(AutomationElement node in win.FindAll(TreeScope.Descendants,Condition.TrueCondition)){
+                          string name=node.Current.Name;
+                          if(!expectedNames.Contains(name))continue;
+                          object pat;
+                          if(node.TryGetCurrentPattern(TogglePattern.Pattern,out pat))items.Add(node);
+                          else{
+                              var parent=TreeWalker.ControlViewWalker.GetParent(node);
+                              if(parent==null)continue;
+                              // Only the immediate parent of the exact product label, with exactly one toggle.
+                              var toggles=new List<AutomationElement>();
+                              foreach(AutomationElement kid in parent.FindAll(TreeScope.Descendants,Condition.TrueCondition)){
+                                  object kp;if(kid.TryGetCurrentPattern(TogglePattern.Pattern,out kp))toggles.Add(kid);
+                              }
+                              if(toggles.Count==1 && expectedNames.Contains(toggles[0].Current.Name))items.Add(toggles[0]);
+                          }
+                      }
+                  }
+                  var unique=items.GroupBy(x=>String.Join(".",x.GetRuntimeId())).Select(x=>x.First()).ToArray();
+                  if(unique.Length!=1)return null;
+                  return unique[0];
+              }
+              static void DisableInSettings(){
+                  Process.Start(new ProcessStartInfo("ms-settings:startupapps"){UseShellExecute=true});
+                  var end=DateTime.UtcNow.AddSeconds(60);AutomationElement item=null;
+                  while(DateTime.UtcNow<end){item=ExactToggle();if(item!=null)break;Thread.Sleep(1000);}
+                  Require(item!=null,"Windows Startup Apps exact product toggle not identified; no action taken");
+                  var t=(TogglePattern)item.GetCurrentPattern(TogglePattern.Pattern);
+                  Require(t.Current.ToggleState==ToggleState.On,"Windows Startup Apps product toggle not On");
+                  Capture("settings-on");Say("WINDOWS_STARTUP_APPS_ON verified");t.Toggle();
+                  end=DateTime.UtcNow.AddSeconds(15);bool off=false;
+                  while(DateTime.UtcNow<end){var fresh=ExactToggle();if(fresh!=null&&((TogglePattern)fresh.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState==ToggleState.Off){off=true;break;}Thread.Sleep(500);}
+                  Require(off,"Windows Startup Apps Off state not independently observed");
+                  Capture("settings-off");Say("WINDOWS_STARTUP_APPS_OFF verified through actual Settings");
+              }
+              [MTAThread] static int Main(){
+                  int phase=0;
+                  try{
+                      phase=Int32.Parse(File.ReadAllText(Path.Combine(Root,"phase.txt")).Trim());
+                      Require(phase>=1&&phase<=4,"Invalid phase");
+                      log=Path.Combine(Root,"receipt-"+phase+".txt");status=Path.Combine(Root,"status-"+phase+".txt");
+                      Require(!File.Exists(log)&&!File.Exists(status),"Phase already observed; refuse duplicate");
+                      var who=WindowsIdentity.GetCurrent();var sid=who.User.Value;
+                      Require(sid==File.ReadAllText(Path.Combine(Root,"sid.txt")).Trim(),"Unexpected logon SID");
+                      Require(Session>0 && !who.Groups.Any(g=>g.Value=="S-1-5-32-544") && who.Groups.Any(g=>g.Value=="S-1-5-32-545"),"Expected genuine standard Users token");
+                      var shell=GetShellWindow();Require(shell!=IntPtr.Zero,"No actual desktop shell");
+                      using(var p=Process.GetProcessById((int)Pid(shell)))Require(p.ProcessName=="explorer"&&p.SessionId==Session,"Unexpected shell identity");
+                      Say("DESKTOP_STANDARD phase="+phase+" SID="+sid+" session="+Session+" explorer="+Pid(shell)+" uptimeMs="+GetTickCount64());
+                      string before=RunValue();Say("RUN_BEFORE "+(before??"ABSENT"));
+                      if(phase==1){
+                          Require(before==null,"Default opt-out value unexpectedly present");
+                          ZeroFor(180);Capture("default-off");Cli("enable");Require(RunValue()==ExpectedRun(),"Opt-in registration mismatch");
+                      }else if(phase==2){
+                          Require(before==ExpectedRun(),"Expected explicit registration after reboot");
+                          using(var tray=WaitOne()){var w=ValidateTray(tray);Capture("enabled-tray");ResourceAndManual(tray,w);DisableInSettings();
+                              Require(PostMessage(w,0x10,IntPtr.Zero,IntPtr.Zero),"Tray close request rejected");
+                              Require(tray.WaitForExit(15000)&&tray.ExitCode==0 && Own().Length==0,"Tray residue after normal exit");
+                              Say("TRAY_NORMAL_EXIT zero own processes");
+                          }
+                      }else if(phase==3){
+                          Require(before==null||before==ExpectedRun(),"Unexpected startup registry value");
+                          ZeroFor(180);Capture("windows-deactivated-after-reboot");Cli("status");Cli("disable");Require(RunValue()==null,"Own opt-out value not removed");
+                      }else{
+                          Require(before==null,"Opt-out value present after reboot");ZeroFor(180);Capture("explicit-off-after-reboot");
+                      }
+                      Say("RUN_AFTER "+(RunValue()??"ABSENT"));File.WriteAllText(status,"PASS");return 0;
+                  }catch(Exception e){
+                      if(log!=null){try{Say("FAIL "+e.GetType().FullName+" "+e.Message);}catch{}}
+                      if(status!=null){try{File.WriteAllText(status,"FAIL");}catch{}}
+                      return 1;
+                  }
+              }
+          }
+          '@
+          $helper=Join-Path $b 'LabE.cs'
+          [IO.File]::WriteAllText($helper,$source,(New-Object Text.UTF8Encoding($false)))
+          $csc=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          $ref=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
+          $refs=@('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll','System.Drawing.dll','System.Windows.Forms.dll')|ForEach-Object{Join-Path $ref $_}
+          if(!(Test-Path -LiteralPath $csc -PathType Leaf) -or @($refs|Where-Object{!(Test-Path -LiteralPath $_ -PathType Leaf)}).Count){throw 'Documented .NET Framework compiler/reference prerequisites unavailable; no VM'}
+          $out=Join-Path $b 'LabE.exe'
+          $args=@('/nologo','/target:winexe','/platform:x64',"/out:$out")+@($refs|ForEach-Object{"/reference:$_"})+@($helper)
+          & $csc @args
+          if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $out -PathType Leaf)){throw 'Interactive lab observer compilation failed; no VM'}
+          Write-Host "LAB_HELPER_SHA256 $((Get-FileHash -LiteralPath $out).Hash)"
+
+      - name: Provision signed Microsoft ADK Deployment Tools only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $boot=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+          $tool=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          $installer=Join-Path $env:RUNNER_TEMP 'lab327-adksetup.exe'
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          try {
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --silent --show-error --output $installer 'https://go.microsoft.com/fwlink/?linkid=2289980'
+              if ($LASTEXITCODE -ne 0) { throw "Official ADK download exit $LASTEXITCODE" }
+              $signature=Get-AuthenticodeSignature -LiteralPath $installer
+              if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Official ADK installer authenticity not confirmed' }
+              $info=(Get-Item -LiteralPath $installer).VersionInfo
+              Write-Host "ADK_INSTALLER_SIGNED version=$($info.FileVersion) product=$($info.ProductVersion) sha256=$((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+              if ($info.ProductVersion -notmatch '26100\.9457' -and $info.FileVersion -notmatch '26100\.9457') { throw 'ADK installer version 10.1.26100.9457 not confirmed' }
+              $p=Start-Process -FilePath $installer -ArgumentList '/quiet','/features','OptionId.DeploymentTools','/norestart' -Wait -PassThru
+              Write-Host "ADK_DEPLOYMENT_TOOLS_EXIT $($p.ExitCode)"
+              if ($p.ExitCode -ne 0) { throw "ADK installation failed or requires restart: $($p.ExitCode)" }
+              if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime -ne $boot) { throw 'Unexpected host restart' }
+              if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw 'Installed Oscdimg not found at documented location' }
+              $sig=Get-AuthenticodeSignature -LiteralPath $tool
+              if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'Installed Oscdimg authenticity not confirmed' }
+              $record=[ordered]@{installerVersion=$info.FileVersion;installerProductVersion=$info.ProductVersion;installerSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash;installerSigner=$signature.SignerCertificate.Subject;exitCode=$p.ExitCode;toolPath=$tool;toolVersion=(Get-Item -LiteralPath $tool).VersionInfo.FileVersion;toolSha256=(Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash;toolSigner=$sig.SignerCertificate.Subject;hostBootUnchanged=$true}
+              $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $receipt 'adk-provisioning.json')
+              Write-Host "ADK_DEPLOYMENT_TOOLS_VERIFIED $($record.toolVersion) $($record.toolSha256)"
+          } finally {
+              if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
+          }
+          exit 0
+      - name: Run authorized Windows client standard-user reboot proof
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $n='ZEUVORYX-LAB327-SETUP-'+[guid]::NewGuid().ToString('N')
+          $root=Join-Path 'D:\' $n
+          $iso=Join-Path $root 'Windows11-Enterprise-Eval.iso'
+          $answerRoot=Join-Path $root 'answer'
+          $answerISO=Join-Path $root 'answer.iso'
+          $vhd=Join-Path $root 'guest.vhdx'
+          $expected='BC3F24086EBADC94489066B5AD78089E2CF5C3491E90E790BB81A2B199C10E38'
+          $source='https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&country=us&culture=en-us'
+          $owned=$null
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          function NativeOK([string]$op) { if ($LASTEXITCODE -ne 0) { throw "$op failed with exit $LASTEXITCODE" } }
+          function GuestKvp([guid]$id) {
+              $ns='root\virtualization\v2'
+              $cs=Get-WmiObject -Namespace $ns -Class Msvm_ComputerSystem -Filter "Name='$id'"
+              if (!$cs) { throw 'Own WMI VM identity missing' }
+              $kvp=@($cs.GetRelated('Msvm_KvpExchangeComponent'))
+              if ($kvp.Count -ne 1) { throw 'Unexpected guest KVP component count' }
+              $found=[ordered]@{}
+              foreach ($item in $kvp[0].GuestIntrinsicExchangeItems) {
+                  [xml]$x=$item
+                  $key=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Name']/VALUE").InnerText
+                  if ($key -in @('OSName','OSVersion','OSBuildNumber','OSMajorVersion','OSMinorVersion','IntegrationServicesVersion')) {
+                      $found[$key]=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Data']/VALUE").InnerText
+                  }
+              }
+              return $found
+          }
+          if ((Test-Path -LiteralPath $root) -or (Get-VM -Name $n -ErrorAction SilentlyContinue)) { throw 'Unexpected collision' }
+          if ((Get-Volume -DriveLetter D).SizeRemaining -lt 65GB) { throw 'Insufficient lab disk space' }
+          # Use the Microsoft ADK data-disc mastering tool, not an altered Windows ISO.
+          $adk=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          if (!(Test-Path -LiteralPath $adk -PathType Leaf)) { throw 'Official ADK oscdimg unavailable; stop before download' }
+          $adkSig=Get-AuthenticodeSignature -LiteralPath $adk
+          if ($adkSig.Status -ne 'Valid' -or $adkSig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'ADK tool authenticity not confirmed; stop before download' }
+          Write-Host "ADK_OSCDIMG_SIGNED $((Get-Item -LiteralPath $adk).VersionInfo.FileVersion) $((Get-FileHash -LiteralPath $adk -Algorithm SHA256).Hash)"
+          try {
+              New-Item -ItemType Directory -Path $root | Out-Null
+              New-Item -ItemType Directory -Path $answerRoot | Out-Null
+              $vm=New-VM -Name $n -Generation 2 -MemoryStartupBytes 6GB -NoVHD -Path $root
+              $owned=$vm.Id
+              Set-VM -VM $vm -CheckpointType Standard -AutomaticCheckpointsEnabled $false
+              Set-VMProcessor -VM $vm -Count 2
+              Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+              Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
+              Enable-VMTPM -VM $vm
+              if (!(Get-VMSecurity -VM $vm).TpmEnabled -or [string](Get-VMFirmware -VM $vm).SecureBoot -ne 'On') { throw 'Guest protection guard failed' }
+              if (@(Get-VMNetworkAdapter -VM $vm | Where-Object SwitchName).Count -ne 0) { throw 'Guest network unexpected' }
+              Checkpoint-VM -VM $vm -SnapshotName 'empty-secure-baseline'
+              Write-Host "SETUP_EMPTY_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'empty-secure-baseline').Id)"
+              # Stock Windows PE and documented oobeSystem LocalAccounts/AutoLogon only; no bypass, extra administrator or policy modification.
+              $answer=@'
+          <?xml version="1.0" encoding="utf-8"?>
+          <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+            <settings pass="windowsPE">
+              <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>
+                <InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <DiskConfiguration>
+                  <Disk wcm:action="add">
+                    <DiskID>0</DiskID><WillWipeDisk>false</WillWipeDisk>
+                    <CreatePartitions>
+                      <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>260</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Size>76800</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>4</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+                    </CreatePartitions>
+                    <ModifyPartitions>
+                      <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>4</PartitionID><Format>NTFS</Format><Label>Recovery</Label><TypeID>DE94BBA4-06D1-4D40-A16A-BFD50179D6AC</TypeID></ModifyPartition>
+                    </ModifyPartitions>
+                  </Disk>
+                  <WillShowUI>OnError</WillShowUI>
+                </DiskConfiguration>
+                <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData></InstallFrom><InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo><WillShowUI>OnError</WillShowUI></OSImage></ImageInstall>
+                <UserData><AcceptEula>true</AcceptEula></UserData>
+              </component>
+            </settings>
+            <settings pass="oobeSystem">
+              <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <UserAccounts><LocalAccounts><LocalAccount wcm:action="add"><Name>ZEUVORYXLab</Name><DisplayName>ZEUVORYX LAB Standard</DisplayName><Group>Users</Group><Password><Value>__LAB_PASSWORD__</Value><PlainText>true</PlainText></Password></LocalAccount></LocalAccounts></UserAccounts>
+                <AutoLogon><Password><Value>__LAB_PASSWORD__</Value><PlainText>true</PlainText></Password><Enabled>true</Enabled><LogonCount>4</LogonCount><Username>ZEUVORYXLab</Username></AutoLogon>
+              </component>
+            </settings>
+          </unattend>
+          '@
+              # Runtime-only credentials. Never upload or print the generated answer file.
+              $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
+              try{$bytes=New-Object byte[] 24;$rng.GetBytes($bytes)}finally{$rng.Dispose()}
+              $pw='Aa!'+[BitConverter]::ToString($bytes).Replace('-','')+'9z'
+              Write-Host "::add-mask::$pw"
+              $cred=[PSCredential]::new('.\ZEUVORYXLab',(ConvertTo-SecureString $pw -AsPlainText -Force))
+              $answer=$answer.Replace('__LAB_PASSWORD__',$pw)
+              [xml]$parsed=$answer
+              if (!$parsed.DocumentElement) { throw 'Answer XML invalid' }
+              $answerPath=Join-Path $answerRoot 'Autounattend.xml'
+              [IO.File]::WriteAllText($answerPath,$answer,(New-Object Text.UTF8Encoding($false)))
+              & $adk -u2 $answerRoot $answerISO
+              NativeOK 'ADK answer ISO'
+              if (!(Test-Path -LiteralPath $answerISO -PathType Leaf)) { throw 'Answer ISO missing' }
+              Write-Host 'SETUP_STANDARD_ACCOUNT_ANSWER_GENERATED_RUNTIME_ONLY'
+              Write-Host 'SETUP_OFFICIAL_ISO_DOWNLOAD'
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 16000000000 --silent --show-error --output $iso $source
+              NativeOK 'Microsoft ISO download'
+              $actual=(Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash
+              Write-Host "SETUP_OFFICIAL_ISO_BYTES $((Get-Item -LiteralPath $iso).Length) SHA256 $actual"
+              if ($actual -cne $expected) { throw 'Official ISO hash mismatch; do not attach' }
+              New-VHD -Path $vhd -Dynamic -SizeBytes 80GB | Out-Null
+              Add-VMHardDiskDrive -VM $vm -Path $vhd
+              Add-VMDvdDrive -VM $vm -Path $iso
+              Add-VMDvdDrive -VM $vm -Path $answerISO
+              $hd=@(Get-VMHardDiskDrive -VM $vm)
+              $dvd=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $iso)
+              $auto=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $answerISO)
+              if ($hd.Count -ne 1 -or $hd[0].Path -cne $vhd -or $dvd.Count -ne 1 -or $auto.Count -ne 1) { throw 'Own guest device identity mismatch' }
+              # Disk first (blank initially); standard optical installation is next; after Setup reboots, disk is first.
+              Set-VMFirmware -VM $vm -BootOrder @($hd[0],$dvd[0])
+              Checkpoint-VM -VM $vm -SnapshotName 'before-native-install'
+              Write-Host "SETUP_PREINSTALL_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'before-native-install').Id)"
+              Write-Host "SETUP_GUEST_ID $owned"
+              Start-VM -VM $vm
+              # One standard startup key to satisfy the optical boot prompt on an empty guest; no host or OOBE input.
+              Start-Sleep -Seconds 2
+              $cs=Get-WmiObject -Namespace 'root\virtualization\v2' -Class Msvm_ComputerSystem -Filter "Name='$owned'"
+              $keys=@($cs.GetRelated('Msvm_Keyboard'))
+              if ($keys.Count -ne 1) { throw 'Own VM keyboard identity missing' }
+              $keyResult=$keys[0].TypeKey([uint32]32)
+              Write-Host "SETUP_FIRST_BOOT_KEY_RESULT $($keyResult.ReturnValue)"
+              if ($keyResult.ReturnValue -ne 0) { throw 'Guest firmware boot-key input failed' }
+              # Continuous host observations. A boot reset or absence of contact invalidates the stable window.
+              $started=Get-Date
+              $limit=$started.AddMinutes(32)
+              $stableSince=$null
+              $lastUptime=$null
+              $bootResets=0
+              $result=$null
+              $proof=$false
+              $attempt=0
+              function ReadSetupCheckpoint([int]$number) {
+                  $machine=Get-VM -Id $owned
+                  if ($machine.Name -cne $n) { throw 'Own guest mismatch' }
+                  $name="observe-setup-$number"
+                  Checkpoint-VM -VM $machine -SnapshotName $name | Out-Null
+                  $snapshot=Get-VMSnapshot -VM $machine -Name $name
+                  $export=Join-Path $root "export-$number"
+                  New-Item -ItemType Directory -Path $export | Out-Null
+                  $mountPath=$null
+                  $loaded=$false
+                  $hiveKey='ZEUVORYX_SETUP_'+[guid]::NewGuid().ToString('N')
+                  $scratch=Join-Path $export 'hive-copy'
+                  try {
+                      Export-VMSnapshot -VMSnapshot $snapshot -Path $export | Out-Null
+                      $exportPrefix=[IO.Path]::GetFullPath($export).TrimEnd('\')+'\'
+                      $disks=@(Get-ChildItem -LiteralPath $export -Recurse -File | Where-Object Extension -in @('.vhdx','.avhdx'))
+                      if (!$disks.Count) { throw 'No exported VHDX' }
+                      $parents=@{}
+                      foreach ($diskFile in $disks) {
+                          $full=[IO.Path]::GetFullPath($diskFile.FullName)
+                          if (!$full.StartsWith($exportPrefix,[StringComparison]::OrdinalIgnoreCase) -or ($diskFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Export disk outside owned directory or reparse point' }
+                          $meta=Get-VHD -Path $full
+                          if ($meta.ParentPath) {
+                              $parent=[IO.Path]::GetFullPath($meta.ParentPath)
+                              if (!$parent.StartsWith($exportPrefix,[StringComparison]::OrdinalIgnoreCase) -or $parent -notin $disks.FullName) { throw 'Export includes external parent' }
+                              $parents[$parent]=$true
+                          }
+                      }
+                      $leaves=@($disks | Where-Object { !$parents.ContainsKey($_.FullName) })
+                      if ($leaves.Count -ne 1) { throw 'Cannot identify unique exported guest disk' }
+                      $leaf=$leaves[0].FullName
+                      $mountedDisk=Mount-VHD -Path $leaf -ReadOnly -PassThru
+                      $mountPath=$leaf
+                      $info=@($mountedDisk | Get-Disk)
+                      if ($info.Count -ne 1 -or !$info[0].IsReadOnly -or $info[0].IsBoot -or $info[0].IsSystem) { throw 'Export read-only guard failed' }
+                      $vol=Get-Volume -Partition (Get-Partition -DiskNumber $info[0].Number -PartitionNumber 3)
+                      if ($vol.FileSystem -ne 'NTFS' -or !$vol.DriveLetter -or $vol.DriveLetter -in @('C','D')) { throw 'Own exported Windows volume missing' }
+                      $win=Join-Path ("$($vol.DriveLetter):\") 'Windows'
+                      $ini=Join-Path $win 'Setup\State\State.ini'
+                      if (!(Test-Path -LiteralPath $ini -PathType Leaf)) { throw 'Microsoft Setup State.ini unavailable' }
+                      $iniValues=@(Get-Content -LiteralPath $ini | Where-Object { $_ -match '^\s*(?:ImageState|StateName)\s*=' } | ForEach-Object { ($_ -split '=',2)[1].Trim() } | Select-Object -Unique)
+                      if ($iniValues.Count -ne 1) { throw 'Ambiguous Windows Setup file state' }
+                      New-Item -ItemType Directory -Path $scratch | Out-Null
+                      foreach ($file in @('SOFTWARE','SOFTWARE.LOG1','SOFTWARE.LOG2')) {
+                          $from=Join-Path (Join-Path $win 'System32\config') $file
+                          if (Test-Path -LiteralPath $from -PathType Leaf) { Copy-Item -LiteralPath $from -Destination (Join-Path $scratch $file) }
+                      }
+                      & reg.exe load "HKLM\$hiveKey" (Join-Path $scratch 'SOFTWARE') | Out-Host
+                      NativeOK 'Load exported SOFTWARE copy'
+                      $loaded=$true
+                      $rk=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("$hiveKey\Microsoft\Windows\CurrentVersion\Setup\State",$false)
+                      if (!$rk) { throw 'Windows Setup registry state missing' }
+                      try { $vals=@(@($rk.GetValue('ImageState'),$rk.GetValue('StateName')) | Where-Object { $_ } | Select-Object -Unique) } finally { $rk.Dispose() }
+                      if ($vals.Count -ne 1) { throw 'Ambiguous Windows Setup registry state' }
+                      $row=[ordered]@{utc=[datetime]::UtcNow.ToString('o');vmId=[string]$owned;checkpoint=[string]$snapshot.Id;attempt=$number;readOnly=$true;ini=$iniValues[0];registry=$vals[0];iniHash=(Get-FileHash -LiteralPath $ini -Algorithm SHA256).Hash}
+                      $line=$row | ConvertTo-Json -Compress
+                      Add-Content -LiteralPath (Join-Path $receipt 'setup-state.jsonl') -Value $line
+                      Write-Host "SETUP_STATE $line"
+                      return ($iniValues[0] -ceq 'IMAGE_STATE_COMPLETE' -and $vals[0] -ceq 'IMAGE_STATE_COMPLETE')
+                  } finally {
+                      if ($loaded) { & reg.exe unload "HKLM\$hiveKey" | Out-Host; NativeOK 'Unload exported SOFTWARE copy' }
+                      if ($mountPath) { Dismount-VHD -Path $mountPath }
+                      if (Test-Path -LiteralPath $export) { Remove-Item -LiteralPath $export -Recurse -Force }
+                  }
+              }
+              do {
+                  Start-Sleep -Seconds 15
+                  $g=Get-VM -Id $owned
+                  $kv=GuestKvp $owned
+                  $hb=[string]$g.Heartbeat
+                  $up=$g.Uptime.TotalSeconds
+                  $now=Get-Date
+                  $reset=($null -ne $lastUptime -and $up -lt $lastUptime)
+                  if ($reset) { $bootResets++ }
+                  $lastUptime=$up
+                  $valid=($g.State -eq 'Running' -and $hb -match '^Ok' -and [string]$kv.OSName -match '^Windows (10|11) Enterprise Evaluation$' -and [string]$kv.OSVersion -match '^10\.0\.26300(?:\.\d+)?$')
+                  if (!$valid -or $reset) { $stableSince=$null }
+                  if ($valid -and $null -eq $stableSince) { $stableSince=$now }
+                  $entry=[ordered]@{time=$now.ToUniversalTime().ToString('o');vmId=[string]$owned;state=[string]$g.State;heartbeat=$hb;uptime=$up;bootReset=$reset;bootResets=$bootResets;guest=$kv}
+                  $entry | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath (Join-Path $receipt 'guest-observation.jsonl')
+                  Write-Host "SETUP_OBS state=$($g.State) heartbeat=$hb uptime=$up reset=$reset os=$($kv.OSName) version=$($kv.OSVersion)"
+                  # One state snapshot after a sustained boot, and a second only if state was incomplete.
+                  if ($valid -and $stableSince -and ($now-$stableSince).TotalMinutes -ge (5+5*$attempt) -and $attempt -lt 2) {
+                      $attempt++
+                      if ((Get-Volume -DriveLetter D).SizeRemaining -lt 25GB) { throw 'Insufficient free space for owned checkpoint export' }
+                      $beforeExport=Get-Date
+                      $proof=ReadSetupCheckpoint $attempt
+                      $post=Get-VM -Id $owned
+                      $elapsed=((Get-Date)-$beforeExport).TotalSeconds
+                      if ($post.State -ne 'Running' -or [string]$post.Heartbeat -notmatch '^Ok' -or $post.Uptime.TotalSeconds -lt ($up+$elapsed-30)) {
+                          Write-Host "SETUP_CHECKPOINT_BOOT_CHANGED pre=$up post=$($post.Uptime.TotalSeconds) elapsed=$elapsed"
+                          $proof=$false; $stableSince=$null
+                      }
+                      $result=$entry
+                      if ($proof) { break }
+                  }
+              } until ((Get-Date) -ge $limit)
+              # Host Hyper-V provider events, only entries referring to this VM ID; no host-wide logs uploaded.
+              foreach ($log in @('Microsoft-Windows-Hyper-V-VMMS-Admin','Microsoft-Windows-Hyper-V-Worker-Admin')) {
+                  $ev=@(Get-WinEvent -FilterHashtable @{LogName=$log;StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match [regex]::Escape([string]$owned) } | Select-Object TimeCreated,Id,ProviderName,LevelDisplayName)
+                  $ev | ConvertTo-Json -Depth 3 | Add-Content -LiteralPath (Join-Path $receipt 'own-vm-events.jsonl')
+              }
+              if (!$proof) { throw 'Windows Setup completion not independently confirmed; no orderly stop requested' }
+              $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $receipt 'guest-boot-candidate.json')
+              # Continue in this very VM, without replacing disk or restoring a checkpoint.
+              $g=Get-VM -Id $owned
+              if($g.Name -cne $n -or $g.State -ne 'Running'){throw 'Own VM not running after Windows Setup'}
+              $diskIdentity=@(Get-VMHardDiskDrive -VM $g)
+              if($diskIdentity.Count -ne 1){throw 'Unexpected disk count'}
+              $diskPath=$diskIdentity[0].Path
+              $session=$null
+              function Connect-Standard {
+                  $vm=Get-VM -Id $owned
+                  $drives=@(Get-VMHardDiskDrive -VM $vm)
+                  if($vm.Name -cne $n -or $drives.Count -ne 1 -or $drives[0].Path -cne $diskPath){throw 'VM/disk identity changed'}
+                  # Use the authorized standard account only; no additional account, ACL or policy modification on failure.
+                  return New-PSSession -VMId $owned -Credential $cred -ErrorAction Stop
+              }
+              $observe={
+                  $ErrorActionPreference='Stop'
+                  $ident=[Security.Principal.WindowsIdentity]::GetCurrent()
+                  $groups=@($ident.Groups|ForEach-Object{$_.Value})
+                  if($ident.Name -notmatch '\\ZEUVORYXLab$' -or $groups -contains 'S-1-5-32-544' -or $groups -notcontains 'S-1-5-32-545'){throw 'Expected configured standard account; no elevation'}
+                  $os=Get-CimInstance Win32_OperatingSystem
+                  $cv=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+                  $kernel=Get-Item -LiteralPath (Join-Path $env:windir 'System32\ntoskrnl.exe')
+                  $kv=$kernel.VersionInfo
+                  $ver="$($kv.FileMajorPart).$($kv.FileMinorPart).$($kv.FileBuildPart).$($kv.FilePrivatePart)"
+                  $kh=(Get-FileHash -LiteralPath $kernel.FullName -Algorithm SHA256).Hash
+                  if($cv.CurrentBuild -cne '26300' -or $cv.DisplayVersion -cne '26H2' -or $cv.EditionID -cne 'EnterpriseEval' -or $cv.InstallationType -cne 'Client' -or $ver -cne '10.0.26100.9457' -or $kh -cne 'D90C69CFA925D42037EF1CDBA3FF5B3F13CC14E16060938073B97E396FDDE2F2'){throw 'Guest release tuple does not match pinned independently proven installation'}
+                  $state=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State'
+                  $ini=Get-Content -LiteralPath (Join-Path $env:windir 'Setup\State\State.ini') -Raw
+                  if($state.ImageState -cne 'IMAGE_STATE_COMPLETE' -or $ini -notmatch 'IMAGE_STATE_COMPLETE'){throw 'Guest setup is not complete'}
+                  $p=Get-CimInstance Win32_ComputerSystem
+                  if($p.UserName -notmatch '\\ZEUVORYXLab$'){throw 'Actual console user not the authorized standard account'}
+                  $explorer=@(Get-Process -Name explorer -ErrorAction SilentlyContinue|Where-Object SessionId -gt 0)
+                  if($explorer.Count -lt 1){throw 'Actual Explorer session not observed'}
+                  [pscustomobject][ordered]@{sid=$ident.User.Value;user=$ident.Name;standard=$true;consoleUser=$p.UserName;boot=$os.LastBootUpTime.ToUniversalTime().ToString('o');build=$cv.CurrentBuild;edition=$cv.EditionID;kernel=$ver;kernelHash=$kh;explorer=@($explorer|Select-Object Id,SessionId);setup=$state.ImageState;profile=$env:USERPROFILE}
+              }
+              $protection={
+                  $ErrorActionPreference='Stop'
+                  $result=[ordered]@{}
+                  try{
+                      $m=Get-MpComputerStatus -ErrorAction Stop
+                      $result.defender=[ordered]@{}
+                      foreach($f in @('AMServiceEnabled','AntivirusEnabled','RealTimeProtectionEnabled','BehaviorMonitorEnabled','IoavProtectionEnabled','IsTamperProtected','AMRunningMode')){$result.defender[$f]=$m.$f}
+                  }catch{$result.defender='UNREADABLE'}
+                  try{
+                      $p=Get-MpPreference -ErrorAction Stop
+                      $result.preferences=[ordered]@{}
+                      foreach($f in @('DisableRealtimeMonitoring','DisableBehaviorMonitoring','DisableIOAVProtection','DisableScriptScanning')){$result.preferences[$f]=$p.$f}
+                      # Do not release paths or credentials in public artifacts, only exclusion counts.
+                      foreach($f in @('ExclusionPath','ExclusionProcess','ExclusionExtension','ExclusionIpAddress')){$result.preferences[$f]=@($p.$f|Where-Object{$_}).Count}
+                  }catch{$result.preferences='UNREADABLE'}
+                  try{$result.firewall=@(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop|Sort-Object Name|Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction)}catch{$result.firewall='UNREADABLE'}
+                  foreach($entry in @(@('smartPolicy','HKLM:\SOFTWARE\Policies\Microsoft\Windows\System','EnableSmartScreen'),@('smartExplorer','HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer','SmartScreenEnabled'),@('SAC','HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy','VerifiedAndReputablePolicyState'))){
+                      try{$value=Get-ItemProperty -LiteralPath $entry[1] -ErrorAction Stop;$prop=$value.PSObject.Properties[$entry[2]];$result[$entry[0]]=if($null -eq $prop){'VALUE_NOT_PRESENT'}else{$prop.Value}}catch [System.Management.Automation.ItemNotFoundException]{$result[$entry[0]]='KEY_NOT_PRESENT'}catch{$result[$entry[0]]='UNREADABLE'}
+                  }
+                  $result|ConvertTo-Json -Depth 8 -Compress
+              }
+              try {
+                  $session=Connect-Standard
+                  $initial=Invoke-Command -Session $session -ScriptBlock $observe
+                  $initial|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $receipt 'guest-standard-initial.json')
+                  Write-Host "STANDARD_PROFILE_OBSERVED sid=$($initial.sid) boot=$($initial.boot)"
+                  $before=Invoke-Command -Session $session -ScriptBlock $protection
+                  $before|Set-Content -LiteralPath (Join-Path $receipt 'guest-protections-before.json')
+                  $guestRoot=Invoke-Command -Session $session -ScriptBlock {
+                      $ErrorActionPreference='Stop'
+                      $p=Join-Path $env:LOCALAPPDATA 'ZEUVORYX-LAB327-reboot-proof'
+                      $startup=[Environment]::GetFolderPath('Startup')
+                      if(!$startup -or !(Test-Path -LiteralPath $startup -PathType Container)){throw 'Actual user Startup folder missing'}
+                      if((Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $startup 'ZEUVORYX-LAB327-observer.lnk'))){throw 'Unexpected existing test files; preserve'}
+                      $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+                      if(Test-Path -LiteralPath $key){$i=Get-ItemProperty -LiteralPath $key;if($i.PSObject.Properties['ZEUVORYX SHIELD']){throw 'Initial opt-in value exists; preserve'}}
+                      New-Item -ItemType Directory -Path $p|Out-Null
+                      $p
+                  }
+                  $b=Join-Path $env:RUNNER_TEMP 'lab327-reboot-binaries'
+                  foreach($file in @('ZEUVORYX.exe','LabE.exe')){
+                      Copy-Item -LiteralPath (Join-Path $b $file) -Destination (Join-Path $guestRoot $file) -ToSession $session -ErrorAction Stop
+                      $local=(Get-FileHash -LiteralPath (Join-Path $b $file)).Hash
+                      $remote=Invoke-Command -Session $session -ScriptBlock {param($p)(Get-FileHash -LiteralPath $p).Hash} -ArgumentList (Join-Path $guestRoot $file)
+                      if($local -cne $remote){throw 'Guest binary hash mismatch'}
+                  }
+                  Invoke-Command -Session $session -ScriptBlock {
+                      param($root,$sid)
+                      $ErrorActionPreference='Stop'
+                      [IO.File]::WriteAllText((Join-Path $root 'sid.txt'),$sid)
+                      $startup=[Environment]::GetFolderPath('Startup')
+                      $lnk=Join-Path $startup 'ZEUVORYX-LAB327-observer.lnk'
+                      $shell=New-Object -ComObject WScript.Shell
+                      $s=$shell.CreateShortcut($lnk);$s.TargetPath=Join-Path $root 'LabE.exe';$s.WorkingDirectory=$root;$s.Save()
+                      if(!(Test-Path -LiteralPath $lnk -PathType Leaf)){throw 'Temporary observer shortcut missing'}
+                  } -ArgumentList $guestRoot,$initial.sid
+                  function Save-GuestPhase([int]$phase) {
+                      $names=@("receipt-$phase.txt","status-$phase.txt")
+                      if($phase -eq 1){$names+='default-off.png'}
+                      if($phase -eq 2){$names+=@('enabled-tray.png','manual-confirmation.png','settings-on.png','settings-off.png')}
+                      if($phase -eq 3){$names+='windows-deactivated-after-reboot.png'}
+                      if($phase -eq 4){$names+='explicit-off-after-reboot.png'}
+                      foreach($name in $names){
+                          $remote=Join-Path $guestRoot $name
+                          $exists=Invoke-Command -Session $session -ScriptBlock {param($p)Test-Path -LiteralPath $p -PathType Leaf} -ArgumentList $remote
+                          if($exists){Copy-Item -FromSession $session -LiteralPath $remote -Destination (Join-Path $receipt $name)}
+                      }
+                  }
+                  $prior=$initial
+                  for($phase=1;$phase -le 4;$phase++){
+                      # This writes only the lab observer phase marker; product startup is invoked exclusively by Windows.
+                      Invoke-Command -Session $session -ScriptBlock {param($root,$phase)[IO.File]::WriteAllText((Join-Path $root 'phase.txt'),[string]$phase)} -ArgumentList $guestRoot,$phase
+                      $vmBefore=Get-VM -Id $owned
+                      $uptime=$vmBefore.Uptime.TotalSeconds
+                      [ordered]@{phase=$phase;vmId=[string]$owned;disk=$diskPath;before=$prior;vmUptime=$uptime}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $receipt "reboot-$phase-before.json")
+                      # Native orderly restart from inside Windows, no /f and no host reset.
+                      Invoke-Command -Session $session -ScriptBlock {
+                          $p=Start-Process -FilePath (Join-Path $env:windir 'System32\shutdown.exe') -ArgumentList '/r','/t','0' -PassThru
+                          if($p.WaitForExit(5000) -and $p.ExitCode -ne 0){throw "Guest shutdown.exe exit $($p.ExitCode)"}
+                      }
+                      Remove-PSSession $session -ErrorAction SilentlyContinue;$session=$null
+                      $limit=(Get-Date).AddMinutes(8);$reset=$false;$stable=0
+                      do {
+                          Start-Sleep -Seconds 10
+                          $vmNow=Get-VM -Id $owned
+                          if($vmNow.Name -cne $n){throw 'VM changed during restart'}
+                          $current=$vmNow.Uptime.TotalSeconds
+                          if($current -lt $uptime){$reset=$true}
+                          if($reset -and $vmNow.State -eq 'Running' -and [string]$vmNow.Heartbeat -match '^Ok'){$stable++}else{$stable=0}
+                          if($stable -ge 6){break}
+                      }while((Get-Date) -lt $limit)
+                      if(!$reset -or $stable -lt 6){throw "Actual reboot not observed phase $phase"}
+                      $session=Connect-Standard
+                      $after=Invoke-Command -Session $session -ScriptBlock $observe
+                      if($after.sid -cne $initial.sid -or $after.boot -eq $prior.boot){throw 'Same standard user/new boot not independently established'}
+                      [ordered]@{phase=$phase;vmId=[string]$owned;disk=$diskPath;after=$after;vmUptime=(Get-VM -Id $owned).Uptime.TotalSeconds;resetObserved=$true}|ConvertTo-Json -Depth 8|Set-Content -LiteralPath (Join-Path $receipt "reboot-$phase-after.json")
+                      $limit=(Get-Date).AddMinutes(9);$result=$null
+                      do {
+                          $result=Invoke-Command -Session $session -ScriptBlock {param($p)if(Test-Path -LiteralPath $p -PathType Leaf){(Get-Content -LiteralPath $p -Raw).Trim()}else{''}} -ArgumentList (Join-Path $guestRoot "status-$phase.txt")
+                          if($result -in @('PASS','FAIL')){break}
+                          Start-Sleep -Seconds 10
+                      }while((Get-Date) -lt $limit)
+                      Save-GuestPhase $phase
+                      if($result -cne 'PASS'){throw "Interactive desktop proof incomplete or failed phase $phase; no repeat"}
+                      $lines=Get-Content -LiteralPath (Join-Path $receipt "receipt-$phase.txt")
+                      $lines|Write-Host
+                      Write-Host "REAL_REBOOT_PHASE_PASS $phase"
+                      $prior=$after
+                  }
+                  $after=Invoke-Command -Session $session -ScriptBlock $protection
+                  $after|Set-Content -LiteralPath (Join-Path $receipt 'guest-protections-after.json')
+                  if($before -cne $after){throw 'Observed guest protections differ; no changes or retry'}
+                  $protectionValues=$after|ConvertFrom-Json
+                  if($protectionValues.defender -eq 'UNREADABLE' -or $protectionValues.preferences -eq 'UNREADABLE' -or $protectionValues.firewall -eq 'UNREADABLE'){throw 'Guest protection observation incomplete under standard account; cannot assert full protection proof'}
+                  Invoke-Command -Session $session -ScriptBlock {
+                      param($root)
+                      $ErrorActionPreference='Stop'
+                      $startup=[Environment]::GetFolderPath('Startup')
+                      $lnk=Join-Path $startup 'ZEUVORYX-LAB327-observer.lnk'
+                      $shell=New-Object -ComObject WScript.Shell
+                      $s=$shell.CreateShortcut($lnk)
+                      if($s.TargetPath -ine (Join-Path $root 'LabE.exe')){throw 'Observer shortcut identity mismatch; preserve'}
+                      $key='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+                      if(Test-Path -LiteralPath $key){if((Get-ItemProperty -LiteralPath $key).PSObject.Properties['ZEUVORYX SHIELD']){throw 'Own Run value remains'}}
+                      Start-Sleep -Seconds 3
+                      if(Get-Process -Name ZEUVORYX,LabE -ErrorAction SilentlyContinue){throw 'Own test processes still present'}
+                      if($root -ine (Join-Path $env:LOCALAPPDATA 'ZEUVORYX-LAB327-reboot-proof')){throw 'Unexpected cleanup root'}
+                      Remove-Item -LiteralPath $lnk -Force
+                      Remove-Item -LiteralPath $root -Recurse -Force
+                      if((Test-Path -LiteralPath $lnk) -or (Test-Path -LiteralPath $root)){throw 'Own residue remains'}
+                      'OWN_LAB_PROFILE_RESIDUES_REMOVED'
+                  } -ArgumentList $guestRoot|Set-Content -LiteralPath (Join-Path $receipt 'guest-cleanup.txt')
+                  Invoke-Command -Session $session -ScriptBlock { $p=Start-Process -FilePath (Join-Path $env:windir 'System32\shutdown.exe') -ArgumentList '/s','/t','0' -PassThru;if($p.WaitForExit(5000) -and $p.ExitCode -ne 0){throw "Guest shutdown exit $($p.ExitCode)"} }
+                  Remove-PSSession $session -ErrorAction SilentlyContinue;$session=$null
+                  $limit=(Get-Date).AddMinutes(4)
+                  do{Start-Sleep -Seconds 5;$state=(Get-VM -Id $owned).State}while($state -ne 'Off' -and (Get-Date) -lt $limit)
+                  if($state -ne 'Off'){throw 'Normal final guest shutdown not confirmed'}
+                  Write-Host 'STANDARD_USER_REAL_REBOOT_LAB_BINARY_PROOF_COMPLETE_NOT_INSTALLED_CUMULATIVE_OR_FINAL'
+              } finally {
+                  if($session){Remove-PSSession $session -ErrorAction SilentlyContinue}
+              }
+          } finally {
+              if ($owned) {
+                $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
+                if ($own) {
+                  if ($own.Name -cne $n) { throw 'VM identity mismatch; no cleanup' }
+                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
+                  Remove-VM -VM $own -Force
+                }
+                if (Get-VM -Id $owned -ErrorAction SilentlyContinue) { throw 'Own guest cleanup not confirmed' }
+                Write-Host 'SETUP_OWN_GUEST_REMOVAL_CONFIRMED'
+              }
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
+              Write-Host 'SETUP_OWN_TEMP_FILES_REMOVED'
+          }
+          exit 0
+      - name: Verify host protection observation and remove temporary test binaries
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
+          $b=Join-Path $env:RUNNER_TEMP 'lab327-reboot-binaries'
+          try {
+            if(!(Test-Path -LiteralPath (Join-Path $r 'host-protections-before.json'))){throw 'Host initial observation missing'}
+            & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-after.json')
+            if((Get-FileHash -LiteralPath (Join-Path $r 'host-protections-before.json')).Hash -cne (Get-FileHash -LiteralPath (Join-Path $r 'host-protections-after.json')).Hash){throw 'Observed host protections differ'}
+          } finally {
+            if(Test-Path -LiteralPath $b){Remove-Item -LiteralPath $b -Recurse -Force}
+          }
+      - name: Preserve proof receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-standard-user-real-reboot-receipts
+          path: ${{ runner.temp }}/lab327-standard-reboot-receipts/
+          if-no-files-found: ignore
+          retention-days: 7

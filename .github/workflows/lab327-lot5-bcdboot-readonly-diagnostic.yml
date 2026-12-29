@@ -1,0 +1,53 @@
+name: LAB327 BCDBoot read-only diagnosis
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-bcdboot-readonly-diagnostic.yml']
+permissions: {}
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Decode NTSTATUS and examine native Microsoft tool without system changes
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $os=Get-CimInstance Win32_OperatingSystem
+          $os | Select-Object Caption,Version,BuildNumber | ConvertTo-Json
+          $number=-1058471934
+          $u=[BitConverter]::ToUInt32([BitConverter]::GetBytes([int32]$number),0)
+          $hex='0x{0:X8}' -f $u
+          Write-Host "BCDBOOT_PREVIOUS_EXIT $number $hex"
+          $certutil=Join-Path $env:WINDIR 'System32\certutil.exe'
+          & $certutil -error $hex
+          Write-Host "CERTUTIL_EXIT $LASTEXITCODE"
+          $kits=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Include'
+          $headers=@(Get-ChildItem -LiteralPath $kits -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'shared\ntstatus.h' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Sort-Object -Descending)
+          if ($headers.Count -gt 0) {
+              $header=$headers[0]
+              $matches=@(Select-String -LiteralPath $header -Pattern '0xC0E90002|#define\s+STATUS_SYSTEM_INTEGRITY_POLICY_VIOLATION' -Context 0,0)
+              Write-Host "SDK_HEADER $header SHA256 $((Get-FileHash -LiteralPath $header -Algorithm SHA256).Hash)"
+              if ($matches.Count -eq 0) { Write-Host 'SDK_MAPPING_NOT_FOUND' } else { $matches | ForEach-Object { Write-Host "SDK_NTSTATUS $($_.Line.Trim())" } }
+          } else { Write-Host 'SDK_HEADER_NOT_PRESENT' }
+          $bcd=Join-Path $env:WINDIR 'System32\bcdboot.exe'
+          $signature=Get-AuthenticodeSignature -LiteralPath $bcd
+          [ordered]@{
+           path=$bcd
+           version=(Get-Item -LiteralPath $bcd).VersionInfo.FileVersion
+           sha256=(Get-FileHash -LiteralPath $bcd -Algorithm SHA256).Hash
+           signature=[string]$signature.Status
+           signer=$signature.SignerCertificate.Subject
+          } | ConvertTo-Json
+          if ($signature.Status -ne 'Valid') { throw 'Native BCDBoot signature not valid; do not execute' }
+          & $bcd /?
+          Write-Host "NATIVE_BCDBOOT_HELP_EXIT $LASTEXITCODE"
+          $ErrorActionPreference='Continue'
+          $ciLog=Get-WinEvent -ListLog 'Microsoft-Windows-CodeIntegrity/Operational' -ErrorAction SilentlyContinue
+          if ($ciLog) { $ciLog | Select-Object LogName,IsEnabled,RecordCount | ConvertTo-Json }
+          $guard=Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
+          if ($guard) { $guard | Select-Object CodeIntegrityPolicyEnforcementStatus,UsermodeCodeIntegrityPolicyEnforcementStatus,VirtualizationBasedSecurityStatus | ConvertTo-Json }
+          $relevant=@(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-CodeIntegrity/Operational';Id=3033,3076,3077,3089;StartTime=(Get-Date).AddHours(-1)} -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'bcdboot\.exe' })
+          $relevant | Select-Object Id,TimeCreated,RecordId | ConvertTo-Json
+          Write-Host "FRESH_RUNNER_BCDBOOT_MATCHING_EVENTS $($relevant.Count)"
+          Write-Host 'READ_ONLY_DIAGNOSTIC_NO_PREVIOUS_RUNNER_NO_GUEST_EXECUTION_NO_POLICY_CHANGE'

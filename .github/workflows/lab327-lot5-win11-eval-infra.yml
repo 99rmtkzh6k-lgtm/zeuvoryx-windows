@@ -1,0 +1,125 @@
+name: LAB327 Windows 11 Evaluation media and protected guest boot
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-win11-eval-infra.yml']
+permissions: {}
+jobs:
+  evaluation-infrastructure:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Official verified ISO, protected temporary guest and first boot only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $n='ZEUVORYX-LAB327-W11-'+[guid]::NewGuid().ToString('N')
+          $root=Join-Path 'D:\' $n
+          $iso=Join-Path $root 'win11-enterprise-eval-en-us-x64.iso'
+          $vhd=Join-Path $root 'win11-lab.vhdx'
+          $source='https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&country=us&culture=en-us'
+          $expected='BC3F24086EBADC94489066B5AD78089E2CF5C3491E90E790BB81A2B199C10E38'
+          $ownId=$null
+          $isoMounted=$false
+          $vhdMounted=$false
+          function NativeOK([string]$operation) { if ($LASTEXITCODE -ne 0) { throw "$operation failed with exit $LASTEXITCODE" } }
+          if ((Test-Path -LiteralPath $root) -or (Get-VM -Name $n -ErrorAction SilentlyContinue)) { throw 'Unexpected collision' }
+          if ((Get-Volume -DriveLetter D).SizeRemaining -lt 60GB) { throw 'Dedicated lab requires >=60 GiB free on D:' }
+          try {
+              New-Item -ItemType Directory -Path $root | Out-Null
+              $vm=New-VM -Name $n -Generation 2 -MemoryStartupBytes 6GB -NoVHD -Path $root
+              $ownId=$vm.Id
+              Set-VM -VM $vm -CheckpointType Standard -AutomaticCheckpointsEnabled $false
+              Set-VMProcessor -VM $vm -Count 2
+              Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+              Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
+              Enable-VMTPM -VM $vm
+              $sec=Get-VMSecurity -VM $vm
+              $fw=Get-VMFirmware -VM $vm
+              if (!$sec.TpmEnabled -or [string]$fw.SecureBoot -ne 'On') { throw 'Required guest security configuration not confirmed' }
+              if (@(Get-VMNetworkAdapter -VM $vm | Where-Object SwitchName).Count -ne 0) { throw 'Unexpected connected guest adapter' }
+              $sec | Select-Object TpmEnabled, Shielded | ConvertTo-Json
+              $fw | Select-Object SecureBoot, SecureBootTemplate | ConvertTo-Json
+              Checkpoint-VM -VM $vm -SnapshotName 'empty-protected-baseline'
+              Write-Host "WIN11_EMPTY_VM_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'empty-protected-baseline').Id)"
+              Write-Host 'WIN11_ISO_DOWNLOAD_BEGIN_OFFICIAL_MS_LINK'
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 16000000000 --silent --show-error --output $iso $source
+              NativeOK 'Official ISO download'
+              $actual=(Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash
+              Write-Host "WIN11_ISO_BYTES $((Get-Item -LiteralPath $iso).Length) SHA256 $actual"
+              if ($actual -cne $expected) { throw 'Official Microsoft KB5130867 hash mismatch: stop before mount' }
+              Write-Host 'WIN11_ISO_AUTHENTICATED_KB5130867'
+              $mounted=Mount-DiskImage -ImagePath $iso -PassThru
+              $isoMounted=$true
+              $vol=@($mounted | Get-Volume | Where-Object DriveLetter)
+              $imageCandidates=@(foreach ($v in $vol) { foreach ($f in @('install.wim','install.esd')) { $q=Join-Path "$($v.DriveLetter):\" "sources\$f"; if (Test-Path -LiteralPath $q -PathType Leaf) { $q } } })
+              if ($imageCandidates.Count -ne 1) { throw 'Expected one Windows install image on official ISO' }
+              $image=$imageCandidates[0]
+              $images=@(Get-WindowsImage -ImagePath $image)
+              $images | Select-Object ImageIndex, ImageName, ImageDescription | ConvertTo-Json
+              $edition=@($images | Where-Object ImageName -eq 'Windows 11 Enterprise Evaluation')
+              if ($edition.Count -ne 1) { throw 'Expected one Windows 11 Enterprise Evaluation index' }
+              # Prepare only a newly allocated VHD with a guarded identity. No host disk clearing.
+              New-VHD -Path $vhd -Dynamic -SizeBytes 80GB | Out-Null
+              $mountedVhd=Mount-VHD -Path $vhd -PassThru
+              $vhdMounted=$true
+              $disk=Get-Disk -Number $mountedVhd.DiskNumber
+              if ($disk.IsBoot -or $disk.IsSystem -or $disk.PartitionStyle -ne 'RAW' -or $disk.Size -ne 80GB) { throw 'New VHD identity/RAW guard failed' }
+              if ((Get-VHD -Path $vhd).DiskNumber -ne $disk.Number) { throw 'New VHD disk mapping mismatch' }
+              Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+              $efi=New-Partition -DiskNumber $disk.Number -Size 260MB -GptType '{C12A7328-F81F-11D2-BA4B-00A0C93EC93B}' -AssignDriveLetter
+              New-Partition -DiskNumber $disk.Number -Size 16MB -GptType '{E3C9E316-0B5C-4DB8-817D-F92DF00215AE}' | Out-Null
+              $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+              if (!$efi.DriveLetter -or !$win.DriveLetter -or $efi.DiskNumber -ne $disk.Number -or $win.DiskNumber -ne $disk.Number) { throw 'Partition identity guard failed' }
+              Format-Volume -Partition $efi -FileSystem FAT32 -NewFileSystemLabel 'LABEFI' -Confirm:$false | Out-Null
+              Format-Volume -Partition $win -FileSystem NTFS -NewFileSystemLabel 'LABWIN' -Confirm:$false | Out-Null
+              $efiRoot="$($efi.DriveLetter):\"
+              $winRoot="$($win.DriveLetter):\"
+              & dism.exe /Apply-Image "/ImageFile:$image" "/Index:$($edition[0].ImageIndex)" "/ApplyDir:$winRoot" /CheckIntegrity /Verify
+              NativeOK 'DISM apply'
+              $kernel=Join-Path $winRoot 'Windows\System32\ntoskrnl.exe'
+              if (!(Test-Path -LiteralPath $kernel -PathType Leaf)) { throw 'Applied image kernel absent' }
+              Write-Host "WIN11_APPLIED_KERNEL_SHA256 $((Get-FileHash -LiteralPath $kernel -Algorithm SHA256).Hash)"
+              & (Join-Path $winRoot 'Windows\System32\bcdboot.exe') (Join-Path $winRoot 'Windows') /s $efiRoot /f UEFI
+              NativeOK 'BCDBoot'
+              if (!(Test-Path -LiteralPath (Join-Path $efiRoot 'EFI\Microsoft\Boot\bootmgfw.efi'))) { throw 'EFI boot manager missing' }
+              Dismount-VHD -Path $vhd
+              $vhdMounted=$false
+              Dismount-DiskImage -ImagePath $iso
+              $isoMounted=$false
+              Add-VMHardDiskDrive -VM $vm -Path $vhd
+              $drive=@(Get-VMHardDiskDrive -VM $vm)
+              if ($drive.Count -ne 1 -or $drive[0].Path -cne $vhd) { throw 'Own VM disk identity mismatch' }
+              Set-VMFirmware -VM $vm -FirstBootDevice $drive[0]
+              Checkpoint-VM -VM $vm -SnapshotName 'win11-before-first-boot'
+              Write-Host "WIN11_PREBOOT_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'win11-before-first-boot').Id)"
+              Start-VM -VM $vm
+              $deadline=(Get-Date).AddMinutes(8)
+              $pass=0
+              do {
+                Start-Sleep -Seconds 10
+                $g=Get-VM -Id $ownId
+                $hb=[string]$g.Heartbeat
+                Write-Host "WIN11_FIRST_BOOT state=$($g.State) heartbeat=$hb uptime=$($g.Uptime.TotalSeconds)"
+                if ($g.State -eq 'Running' -and $hb -match '^Ok') { $pass++ } else { $pass=0 }
+              } until ($pass -ge 2 -or (Get-Date) -ge $deadline)
+              if ($pass -lt 2) { throw 'Windows guest heartbeat not confirmed within observation deadline' }
+              Get-VMIntegrationService -VM $g | Select-Object Name, Enabled, PrimaryStatusDescription, SecondaryStatusDescription | ConvertTo-Json
+              Write-Host 'WIN11_APPLIED_IMAGE_BOOT_HEARTBEAT_PASS_NO_LOGON_NO_ACTIVATION_NO_ZEUVORYX'
+          } finally {
+              if ($vhdMounted) { Dismount-VHD -Path $vhd }
+              if ($isoMounted) { Dismount-DiskImage -ImagePath $iso }
+              if ($ownId) {
+                $own=Get-VM -Id $ownId -ErrorAction SilentlyContinue
+                if ($own) {
+                  if ($own.Name -cne $n) { throw 'VM identity diverged; stop' }
+                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
+                  Remove-VM -VM $own -Force
+                }
+                if (Get-VM -Id $ownId -ErrorAction SilentlyContinue) { throw 'Own VM cleanup not confirmed' }
+                Write-Host 'WIN11_OWN_VM_REMOVAL_CONFIRMED'
+              }
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
+              Write-Host 'WIN11_OWN_TEMP_FILES_REMOVED'
+          }

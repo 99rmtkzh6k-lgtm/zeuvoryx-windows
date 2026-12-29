@@ -240,3 +240,17 @@ Leonardo entregou mais duas imagens originais WebP, exclusivamente para fundos d
 - Autorizada a continuidade até concluir os lotes com provas, sem custo, mantendo as travas e a parada diante de falha ou contradição. Base 0cd598df. Consultados mapa, pacote pós-aparência, auditoria/07_MICROSOFT_SEGURANCA.md, docs/engineering/windows-ui-proof.md, [serviços Hyper-V](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/integration-services) e [Get-VMIntegrationService](https://learn.microsoft.com/en-us/powershell/module/hyper-v/get-vmintegrationservice?view=windowsserver2025-ps).
 - [Workflow isolado c5ac099](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/commit/c5ac099da81dba0ded9baa79cc21b3c7e8fbfa13), [run 52442234372](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/52442234372), job 162227848457. A VM anterior foi removida. Na nova VM, observar serviços pelo host e exigir três amostras consecutivas de Shutdown habilitado e OK, VM Running e heartbeat Ok antes de um único pedido normal. Desligamento forçado somente para descarte, nunca para prova. Sem alteração nos workflows anteriores. ADK passou, resultado do convidado pendente. Aguardar esta execução.
 - Ambiente local Linux sem /dev/kvm. Inventário administrativo de runners indisponível nesta sessão (404 em navegador sem sessão autenticada). Não se infere inexistência de runner persistente. Sem conta pessoal, sem mudanças de segurança, sem EXE final.
+
+### Lote 5 E — 29/12/2026 — PARADA por repetição de InvalidState com evidência nova
+- [Job 162227848457](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/52442234372/job/162227848457) FAILURE no passo 3. ADK e envio de recibos SUCCESS. [Artefato 18113006111](https://github.com/99rmtkzh6k-lgtm/zeuvoryx-windows/actions/runs/52442234372/artifacts/18113006111) com 5 arquivos e 3162 bytes, SHA-256 informado pelo GitHub 5835116ef959c0162df6eb1baeeaffa642045398add2b70fbbfd2763349b377f. Logs e metadados conferidos, ZIP não baixado.
+- VM 946da423-7bf5-42df-a20e-1a28aafae002. Amostras do host em UTC, todas com Running e Shutdown habilitado, primário OK.
+
+| UTC | Uptime (s) | Heartbeat |
+|---|---:|---|
+| 03:46:33.409 | 102,899 | OkApplicationsUnknown |
+| 03:46:48.889 | 118,516 | OkApplicationsUnknown |
+| 03:47:04.326 | 133,974 | OkApplicationsUnknown |
+| 03:47:06.299 (após falha) | 0,122 | NoContact |
+
+- Às 03:47:06.286 UTC, pedido normal retornou InvalidState,Microsoft.HyperV.PowerShell.Commands.StopVM, código -2146233088. Queda abrupta de uptime e perda de contato compatíveis com reinício durante a janela do pedido. Sem prova do iniciador, da fase do Setup ou do estado interno do serviço. Sem desligamento normal confirmado, leitura de disco, logon ou teste do produto. Remoção exclusiva da VM e dos temporários confirmada às 03:48:32 UTC.
+- Trava anticiclo. Nenhum novo job automático. Próxima proposta para decisão do idealizador é observar passivamente as transições de boot e eventos Hyper-V da VM identificada, invalidar amostras ao cair uptime ou perder contato e exigir evidência de fim do Setup antes de solicitar desligamento. Não repetir a mesma tentativa com mero aumento de espera. Ainda falta ambiente Windows autorizado com sessão interativa persistente para os reboots de produto. Lotes 1–4 travados, 5 aberto, 6 e aparência aguardam, EXE final bloqueado.

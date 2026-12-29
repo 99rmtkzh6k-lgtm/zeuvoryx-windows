@@ -1,0 +1,1505 @@
+name: LAB327 E inspect native OOBE privacy choices second Next only
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-oobe-privacy-second-next.yml']
+permissions:
+  contents: read
+jobs:
+  native-setup:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check frozen source and isolate new workflow
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-oobe-privacy-second-next-receipts'
+          New-Item -ItemType Directory -Path $r -Force | Out-Null
+          if((git rev-parse HEAD^) -cne '6e37183c924f2ba52eae52d09efe4fa7006901d6'){throw 'Unexpected parent; no VM provisioning'}
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          if($changed.Count -ne 1 -or $changed[0] -cne '.github/workflows/lab327-lot5-oobe-privacy-second-next.yml'){throw 'Unexpected source diff'}
+          $expected=@{'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76';'lab/signature-c/brasao.webp'='fb84be4057d5191728359bbcabfd37342fbe92ac';'lab/shortcut12_capture.ps1'='26596309628a96ce2f1ae46c194fe2c2a8e061f0';'music19_windows_test.go'='9bfa571f281fd5cba735e39389ba28912259f9c5';'music19_windows.go'='45ac754f81bfbeb2df84c3d6e495bd549a835dff';'lab/signature-c/signature.css'='ca05aa323ad9c51a1a90f6d2bbabd1ba7b2e1629';'lab/signature-c/signature.js'='b39ece68074037f8cf2d934818bacc7d2ac68925';'desktop_windows.go'='57382f1d30e5ad4ea0317e28405f34f454aff04c';'lab/integracao327/zeus_c.py'='b60ef8ade527079e82b0db88f6d6d74321356cfa';'.github/workflows/lab327-signature-c.yml'='5be1a1b68e9bd72951e6efbbfa20e26477d12fb2';'signature_c_windows.go'='532a21db8c031dc6cda85ad67fe245b73009dbc2';'.github/workflows/lab327-zeus-c.yml'='8507751553d7d9887b0fb37a54f7c3610da25ea9';'signature_c_windows_test.go'='7ddf3f727ab6e0f5476ef31b6dfbed156ea56d6c';'desktop.html'='9f782062a691c08f2d4ba829cedba6fd4d9c10ec';'lab/native-entry/screen.webp'='bafc708522bfbc9b12bf8da88d9ba8fba240f6f3';'lab/native-entry/screen.rgb.zlib'='559250d772623d2664c36ceaf76678e08f9b5a7b'}
+          $expected['native_entry_windows.go']='23b62397bafb89cafb78eac760bf7edc7f1104ed';$expected['native_entry_other.go']='308b410bed4a3bb85d10b0a4696dce6663e5a328';$expected['native_entry_windows_test.go']='c209d2cb28e247d91c56a95271b6ab4a9f996d18';$expected['.github/workflows/lab327-native-entry.yml']='06a294aef19e51f94c16b69f06184577e2b54a72';$expected['lab/native-entry/verify_cache.py']='72ba084e12328b5cc4a56d4888307b0d1d71d2a8'
+          $expected['startup_d1_windows.go']='3b34da8d682a6415bdd8f0aca749162938d6fbd7';$expected['startup_d2_windows_test.go']='b8e42f8ee18820c0518af296554450c651888c3e';$expected['.github/workflows/lab327-startup-d2.yml']='3d61ec787a9355295184841c6e9de15d17e77967';$expected['single_instance309_windows.go']='b278e46001d066ff354accfa7020388b2075df31';$expected['single_instance309_windows_test.go']='7ab56db0ce1784c8e080b50353cef2eba8f4a763';$expected['startup_d1_other.go']='64729fb3d1767a8ed3f862eb1945184e7ff72c67';$expected['startup_d1_windows_test.go']='37583e94b376e173ebf0ebc52b85d4b69cd3d820';$expected['.github/workflows/lab327-startup-d1.yml']='ccfff7f1993f17e5a2ff2f02c8f05be9e978b1bc';$expected['lab/as00_identity/ZEUVORYX-original-exe.ico']='2f603f7760c0f6e2e10d2cb5d9ac31f48223a8e2'
+          $expected['main.go']='58cf5fea037cb8e1de3f8bb5e4c391a70d2ea399';$expected['startup_d2_windows.go']='50f6eb8897d844f039ce9f83c58a4b44445611aa';$expected['startup_d3_windows.go']='3858e19669c9116b066ac43450187c61dc831e97';$expected['startup_d3_windows_test.go']='5e5c2470c2e525b2ce117254c839b8a610660793';$expected['startup_d3_other.go']='c7c0aa9d2fc58b166946557636b5ea3bdd0efd31';$expected['.github/workflows/lab327-startup-d3.yml']='a80f859da548f04010a4cbd751b9a3a47051f9b1'
+          $expected['.github/workflows/lab327-lot5-standard-startup-reboots.yml']='f9e1c0ccb9929c346aa0ae08f66b1dee388c52a5'
+          $expected['.github/workflows/lab327-lot5-console-diagnostic.yml']='12e346cb42899f78f74c22c7ca40e7e38265ae61'
+          $expected['.github/workflows/lab327-lot5-console-capture-proof.yml']='ba240da23fad3ba36c6e8337bc435f66aab322ee'
+          $expected['.github/workflows/lab327-lot5-thumbnail-format.yml']='a4e47a0a5a59665ce3efc185505244e99907e4f8'
+          $expected['.github/workflows/lab327-lot5-console-capture-corrected.yml']='1a9b58b4769e96a69ec05d9112a6c7c20aadc1eb'
+          $expected['docs/engineering/DETERMINACAO-BIBLIOTECAS-MEMORIA-PERMANENTE.md']='34509fb254f3b1b532f0e50e84e9b619df8b1424'
+          $expected['.github/workflows/lab327-lot5-oobe-offline-option.yml']='33ee379c4b2c93645510dc1bd9c671bba5e50eee'
+          $expected['.github/workflows/lab327-lot5-oobe-privacy-navigation.yml']='9fd551313e50d25399c0ea17b538139bc4b938d5'
+          $expected['.github/workflows/lab327-lot5-oobe-privacy-two-frames.yml']='a31732e073560511f36b9f2e2948f234e128be0c'
+          $expected['.github/workflows/lab327-lot5-oobe-privacy-bounded-decoration.yml']='06732e7efcc0760fe56992813ff25d8012db4120'
+          $expected['docs/integracao-327/MAPA-OFICIAL-RETOMADA.md']='39fe29be54459ff4be15c5a4b3573c32a7e8b51c'
+          $expected['.github/workflows/lab327-lot5-oobe-privacy-exact-hover.yml']='c560fca9b80db39f3ff48532fa4ae8b996e57eef'
+          foreach($p in $expected.Keys){if((git rev-parse "HEAD:$p") -cne $expected[$p]){throw "Frozen blob or tree changed: $p"}}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-before.json')
+      - name: Provision signed Microsoft ADK Deployment Tools only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $boot=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+          $tool=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          $installer=Join-Path $env:RUNNER_TEMP 'lab327-adksetup.exe'
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-oobe-privacy-second-next-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          try {
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --silent --show-error --output $installer 'https://go.microsoft.com/fwlink/?linkid=2289980'
+              if ($LASTEXITCODE -ne 0) { throw "Official ADK download exit $LASTEXITCODE" }
+              $signature=Get-AuthenticodeSignature -LiteralPath $installer
+              if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Official ADK installer authenticity not confirmed' }
+              $info=(Get-Item -LiteralPath $installer).VersionInfo
+              Write-Host "ADK_INSTALLER_SIGNED version=$($info.FileVersion) product=$($info.ProductVersion) sha256=$((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+              if ($info.ProductVersion -notmatch '26100\.9457' -and $info.FileVersion -notmatch '26100\.9457') { throw 'ADK installer version 10.1.26100.9457 not confirmed' }
+              $p=Start-Process -FilePath $installer -ArgumentList '/quiet','/features','OptionId.DeploymentTools','/norestart' -Wait -PassThru
+              Write-Host "ADK_DEPLOYMENT_TOOLS_EXIT $($p.ExitCode)"
+              if ($p.ExitCode -ne 0) { throw "ADK installation failed or requires restart: $($p.ExitCode)" }
+              if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime -ne $boot) { throw 'Unexpected host restart' }
+              if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw 'Installed Oscdimg not found at documented location' }
+              $sig=Get-AuthenticodeSignature -LiteralPath $tool
+              if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'Installed Oscdimg authenticity not confirmed' }
+              $record=[ordered]@{installerVersion=$info.FileVersion;installerProductVersion=$info.ProductVersion;installerSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash;installerSigner=$signature.SignerCertificate.Subject;exitCode=$p.ExitCode;toolPath=$tool;toolVersion=(Get-Item -LiteralPath $tool).VersionInfo.FileVersion;toolSha256=(Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash;toolSigner=$sig.SignerCertificate.Subject;hostBootUnchanged=$true}
+              $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $receipt 'adk-provisioning.json')
+              Write-Host "ADK_DEPLOYMENT_TOOLS_VERIFIED $($record.toolVersion) $($record.toolSha256)"
+          } finally {
+              if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
+          }
+          exit 0
+      - name: Recreate approved offline path and inspect remaining native privacy options
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $n='ZEUVORYX-LAB327-SETUP-'+[guid]::NewGuid().ToString('N')
+          $root=Join-Path 'D:\' $n
+          $iso=Join-Path $root 'Windows11-Enterprise-Eval.iso'
+          $answerRoot=Join-Path $root 'answer'
+          $answerISO=Join-Path $root 'answer.iso'
+          $vhd=Join-Path $root 'guest.vhdx'
+          $expected='BC3F24086EBADC94489066B5AD78089E2CF5C3491E90E790BB81A2B199C10E38'
+          $source='https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&country=us&culture=en-us'
+          $owned=$null
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-oobe-privacy-second-next-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          function NativeOK([string]$op) { if ($LASTEXITCODE -ne 0) { throw "$op failed with exit $LASTEXITCODE" } }
+          function GuestKvp([guid]$id) {
+              $ns='root\virtualization\v2'
+              $cs=Get-WmiObject -Namespace $ns -Class Msvm_ComputerSystem -Filter "Name='$id'"
+              if (!$cs) { throw 'Own WMI VM identity missing' }
+              $kvp=@($cs.GetRelated('Msvm_KvpExchangeComponent'))
+              if ($kvp.Count -ne 1) { throw 'Unexpected guest KVP component count' }
+              $found=[ordered]@{}
+              foreach ($item in $kvp[0].GuestIntrinsicExchangeItems) {
+                  [xml]$x=$item
+                  $key=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Name']/VALUE").InnerText
+                  if ($key -in @('OSName','OSVersion','OSBuildNumber','OSMajorVersion','OSMinorVersion','IntegrationServicesVersion')) {
+                      $found[$key]=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Data']/VALUE").InnerText
+                  }
+              }
+              return $found
+          }
+          if ((Test-Path -LiteralPath $root) -or (Get-VM -Name $n -ErrorAction SilentlyContinue)) { throw 'Unexpected collision' }
+          if ((Get-Volume -DriveLetter D).SizeRemaining -lt 65GB) { throw 'Insufficient lab disk space' }
+          # Use the Microsoft ADK data-disc mastering tool, not an altered Windows ISO.
+          $adk=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          if (!(Test-Path -LiteralPath $adk -PathType Leaf)) { throw 'Official ADK oscdimg unavailable; stop before download' }
+          $adkSig=Get-AuthenticodeSignature -LiteralPath $adk
+          if ($adkSig.Status -ne 'Valid' -or $adkSig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'ADK tool authenticity not confirmed; stop before download' }
+          Write-Host "ADK_OSCDIMG_SIGNED $((Get-Item -LiteralPath $adk).VersionInfo.FileVersion) $((Get-FileHash -LiteralPath $adk -Algorithm SHA256).Hash)"
+          try {
+              New-Item -ItemType Directory -Path $root | Out-Null
+              New-Item -ItemType Directory -Path $answerRoot | Out-Null
+              $vm=New-VM -Name $n -Generation 2 -MemoryStartupBytes 6GB -NoVHD -Path $root
+              $owned=$vm.Id
+              Set-VM -VM $vm -CheckpointType Standard -AutomaticCheckpointsEnabled $false
+              Set-VMProcessor -VM $vm -Count 2
+              Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+              Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
+              Enable-VMTPM -VM $vm
+              if (!(Get-VMSecurity -VM $vm).TpmEnabled -or [string](Get-VMFirmware -VM $vm).SecureBoot -ne 'On') { throw 'Guest protection guard failed' }
+              if (@(Get-VMNetworkAdapter -VM $vm | Where-Object SwitchName).Count -ne 0) { throw 'Guest network unexpected' }
+              Checkpoint-VM -VM $vm -SnapshotName 'empty-secure-baseline'
+              Write-Host "SETUP_EMPTY_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'empty-secure-baseline').Id)"
+              # Stock Windows PE and documented oobeSystem LocalAccounts/AutoLogon only; no bypass, extra administrator or policy modification.
+              $answer=@'
+          <?xml version="1.0" encoding="utf-8"?>
+          <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+            <settings pass="windowsPE">
+              <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>
+                <InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <DiskConfiguration>
+                  <Disk wcm:action="add">
+                    <DiskID>0</DiskID><WillWipeDisk>false</WillWipeDisk>
+                    <CreatePartitions>
+                      <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>260</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Size>76800</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>4</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+                    </CreatePartitions>
+                    <ModifyPartitions>
+                      <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>4</PartitionID><Format>NTFS</Format><Label>Recovery</Label><TypeID>DE94BBA4-06D1-4D40-A16A-BFD50179D6AC</TypeID></ModifyPartition>
+                    </ModifyPartitions>
+                  </Disk>
+                  <WillShowUI>OnError</WillShowUI>
+                </DiskConfiguration>
+                <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData></InstallFrom><InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo><WillShowUI>OnError</WillShowUI></OSImage></ImageInstall>
+                <UserData><AcceptEula>true</AcceptEula></UserData>
+              </component>
+            </settings>
+            <settings pass="oobeSystem">
+              <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <UserAccounts><LocalAccounts><LocalAccount wcm:action="add"><Name>ZEUVORYXLab</Name><DisplayName>ZEUVORYX LAB Standard</DisplayName><Group>Users</Group><Password><Value>__LAB_PASSWORD__</Value><PlainText>true</PlainText></Password></LocalAccount></LocalAccounts></UserAccounts>
+                <AutoLogon><Password><Value>__LAB_PASSWORD__</Value><PlainText>true</PlainText></Password><Enabled>true</Enabled><LogonCount>4</LogonCount><Username>ZEUVORYXLab</Username></AutoLogon>
+              </component>
+            </settings>
+          </unattend>
+          '@
+              # Runtime-only credentials. Never upload or print the generated answer file.
+              $rng=[Security.Cryptography.RandomNumberGenerator]::Create()
+              try{$bytes=New-Object byte[] 24;$rng.GetBytes($bytes)}finally{$rng.Dispose()}
+              $pw='Aa!'+[BitConverter]::ToString($bytes).Replace('-','')+'9z'
+              Write-Host "::add-mask::$pw"
+              $cred=[PSCredential]::new('.\ZEUVORYXLab',(ConvertTo-SecureString $pw -AsPlainText -Force))
+              $answer=$answer.Replace('__LAB_PASSWORD__',$pw)
+              [xml]$parsed=$answer
+              if (!$parsed.DocumentElement) { throw 'Answer XML invalid' }
+              $answerPath=Join-Path $answerRoot 'Autounattend.xml'
+              [IO.File]::WriteAllText($answerPath,$answer,(New-Object Text.UTF8Encoding($false)))
+              & $adk -u2 $answerRoot $answerISO
+              NativeOK 'ADK answer ISO'
+              if (!(Test-Path -LiteralPath $answerISO -PathType Leaf)) { throw 'Answer ISO missing' }
+              Write-Host 'SETUP_STANDARD_ACCOUNT_ANSWER_GENERATED_RUNTIME_ONLY'
+              Write-Host 'SETUP_OFFICIAL_ISO_DOWNLOAD'
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 16000000000 --silent --show-error --output $iso $source
+              NativeOK 'Microsoft ISO download'
+              $actual=(Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash
+              Write-Host "SETUP_OFFICIAL_ISO_BYTES $((Get-Item -LiteralPath $iso).Length) SHA256 $actual"
+              if ($actual -cne $expected) { throw 'Official ISO hash mismatch; do not attach' }
+              New-VHD -Path $vhd -Dynamic -SizeBytes 80GB | Out-Null
+              Add-VMHardDiskDrive -VM $vm -Path $vhd
+              Add-VMDvdDrive -VM $vm -Path $iso
+              Add-VMDvdDrive -VM $vm -Path $answerISO
+              $hd=@(Get-VMHardDiskDrive -VM $vm)
+              $dvd=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $iso)
+              $auto=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $answerISO)
+              if ($hd.Count -ne 1 -or $hd[0].Path -cne $vhd -or $dvd.Count -ne 1 -or $auto.Count -ne 1) { throw 'Own guest device identity mismatch' }
+              # Disk first (blank initially); standard optical installation is next; after Setup reboots, disk is first.
+              Set-VMFirmware -VM $vm -BootOrder @($hd[0],$dvd[0])
+              Checkpoint-VM -VM $vm -SnapshotName 'before-native-install'
+              Write-Host "SETUP_PREINSTALL_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'before-native-install').Id)"
+              Write-Host "SETUP_GUEST_ID $owned"
+              Start-VM -VM $vm
+              # One standard startup key to satisfy the optical boot prompt on an empty guest; no host or OOBE input.
+              Start-Sleep -Seconds 2
+              $cs=Get-WmiObject -Namespace 'root\virtualization\v2' -Class Msvm_ComputerSystem -Filter "Name='$owned'"
+              $keys=@($cs.GetRelated('Msvm_Keyboard'))
+              if ($keys.Count -ne 1) { throw 'Own VM keyboard identity missing' }
+              $keyResult=$keys[0].TypeKey([uint32]32)
+              Write-Host "SETUP_FIRST_BOOT_KEY_RESULT $($keyResult.ReturnValue)"
+              if ($keyResult.ReturnValue -ne 0) { throw 'Guest firmware boot-key input failed' }
+              # Continuous host observations. A boot reset or absence of contact invalidates the stable window.
+              $started=Get-Date
+              $limit=$started.AddMinutes(32)
+              $stableSince=$null
+              $lastUptime=$null
+              $bootResets=0
+              $result=$null
+              $proof=$false
+              $attempt=0
+              function ReadSetupCheckpoint([int]$number) {
+                  $machine=Get-VM -Id $owned
+                  if ($machine.Name -cne $n) { throw 'Own guest mismatch' }
+                  $name="observe-setup-$number"
+                  Checkpoint-VM -VM $machine -SnapshotName $name | Out-Null
+                  $snapshot=Get-VMSnapshot -VM $machine -Name $name
+                  $export=Join-Path $root "export-$number"
+                  New-Item -ItemType Directory -Path $export | Out-Null
+                  $mountPath=$null
+                  $loaded=$false
+                  $hiveKey='ZEUVORYX_SETUP_'+[guid]::NewGuid().ToString('N')
+                  $scratch=Join-Path $export 'hive-copy'
+                  try {
+                      Export-VMSnapshot -VMSnapshot $snapshot -Path $export | Out-Null
+                      $exportPrefix=[IO.Path]::GetFullPath($export).TrimEnd('\')+'\'
+                      $disks=@(Get-ChildItem -LiteralPath $export -Recurse -File | Where-Object Extension -in @('.vhdx','.avhdx'))
+                      if (!$disks.Count) { throw 'No exported VHDX' }
+                      $parents=@{}
+                      foreach ($diskFile in $disks) {
+                          $full=[IO.Path]::GetFullPath($diskFile.FullName)
+                          if (!$full.StartsWith($exportPrefix,[StringComparison]::OrdinalIgnoreCase) -or ($diskFile.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Export disk outside owned directory or reparse point' }
+                          $meta=Get-VHD -Path $full
+                          if ($meta.ParentPath) {
+                              $parent=[IO.Path]::GetFullPath($meta.ParentPath)
+                              if (!$parent.StartsWith($exportPrefix,[StringComparison]::OrdinalIgnoreCase) -or $parent -notin $disks.FullName) { throw 'Export includes external parent' }
+                              $parents[$parent]=$true
+                          }
+                      }
+                      $leaves=@($disks | Where-Object { !$parents.ContainsKey($_.FullName) })
+                      if ($leaves.Count -ne 1) { throw 'Cannot identify unique exported guest disk' }
+                      $leaf=$leaves[0].FullName
+                      $mountedDisk=Mount-VHD -Path $leaf -ReadOnly -PassThru
+                      $mountPath=$leaf
+                      $info=@($mountedDisk | Get-Disk)
+                      if ($info.Count -ne 1 -or !$info[0].IsReadOnly -or $info[0].IsBoot -or $info[0].IsSystem) { throw 'Export read-only guard failed' }
+                      $vol=Get-Volume -Partition (Get-Partition -DiskNumber $info[0].Number -PartitionNumber 3)
+                      if ($vol.FileSystem -ne 'NTFS' -or !$vol.DriveLetter -or $vol.DriveLetter -in @('C','D')) { throw 'Own exported Windows volume missing' }
+                      $win=Join-Path ("$($vol.DriveLetter):\") 'Windows'
+                      $ini=Join-Path $win 'Setup\State\State.ini'
+                      if (!(Test-Path -LiteralPath $ini -PathType Leaf)) { throw 'Microsoft Setup State.ini unavailable' }
+                      $iniValues=@(Get-Content -LiteralPath $ini | Where-Object { $_ -match '^\s*(?:ImageState|StateName)\s*=' } | ForEach-Object { ($_ -split '=',2)[1].Trim() } | Select-Object -Unique)
+                      if ($iniValues.Count -ne 1) { throw 'Ambiguous Windows Setup file state' }
+                      New-Item -ItemType Directory -Path $scratch | Out-Null
+                      foreach ($file in @('SOFTWARE','SOFTWARE.LOG1','SOFTWARE.LOG2')) {
+                          $from=Join-Path (Join-Path $win 'System32\config') $file
+                          if (Test-Path -LiteralPath $from -PathType Leaf) { Copy-Item -LiteralPath $from -Destination (Join-Path $scratch $file) }
+                      }
+                      & reg.exe load "HKLM\$hiveKey" (Join-Path $scratch 'SOFTWARE') | Out-Host
+                      NativeOK 'Load exported SOFTWARE copy'
+                      $loaded=$true
+                      $rk=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("$hiveKey\Microsoft\Windows\CurrentVersion\Setup\State",$false)
+                      if (!$rk) { throw 'Windows Setup registry state missing' }
+                      try { $vals=@(@($rk.GetValue('ImageState'),$rk.GetValue('StateName')) | Where-Object { $_ } | Select-Object -Unique) } finally { $rk.Dispose() }
+                      if ($vals.Count -ne 1) { throw 'Ambiguous Windows Setup registry state' }
+                      $row=[ordered]@{utc=[datetime]::UtcNow.ToString('o');vmId=[string]$owned;checkpoint=[string]$snapshot.Id;attempt=$number;readOnly=$true;ini=$iniValues[0];registry=$vals[0];iniHash=(Get-FileHash -LiteralPath $ini -Algorithm SHA256).Hash}
+                      $line=$row | ConvertTo-Json -Compress
+                      Add-Content -LiteralPath (Join-Path $receipt 'setup-state.jsonl') -Value $line
+                      Write-Host "SETUP_STATE $line"
+                      return ($iniValues[0] -ceq 'IMAGE_STATE_COMPLETE' -and $vals[0] -ceq 'IMAGE_STATE_COMPLETE')
+                  } finally {
+                      if ($loaded) { & reg.exe unload "HKLM\$hiveKey" | Out-Host; NativeOK 'Unload exported SOFTWARE copy' }
+                      if ($mountPath) { Dismount-VHD -Path $mountPath }
+                      if (Test-Path -LiteralPath $export) { Remove-Item -LiteralPath $export -Recurse -Force }
+                  }
+              }
+              do {
+                  Start-Sleep -Seconds 15
+                  $g=Get-VM -Id $owned
+                  $kv=GuestKvp $owned
+                  $hb=[string]$g.Heartbeat
+                  $up=$g.Uptime.TotalSeconds
+                  $now=Get-Date
+                  $reset=($null -ne $lastUptime -and $up -lt $lastUptime)
+                  if ($reset) { $bootResets++ }
+                  $lastUptime=$up
+                  $valid=($g.State -eq 'Running' -and $hb -match '^Ok' -and [string]$kv.OSName -match '^Windows (10|11) Enterprise Evaluation$' -and [string]$kv.OSVersion -match '^10\.0\.26300(?:\.\d+)?$')
+                  if (!$valid -or $reset) { $stableSince=$null }
+                  if ($valid -and $null -eq $stableSince) { $stableSince=$now }
+                  $entry=[ordered]@{time=$now.ToUniversalTime().ToString('o');vmId=[string]$owned;state=[string]$g.State;heartbeat=$hb;uptime=$up;bootReset=$reset;bootResets=$bootResets;guest=$kv}
+                  $entry | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath (Join-Path $receipt 'guest-observation.jsonl')
+                  Write-Host "SETUP_OBS state=$($g.State) heartbeat=$hb uptime=$up reset=$reset os=$($kv.OSName) version=$($kv.OSVersion)"
+                  # One state snapshot after a sustained boot, and a second only if state was incomplete.
+                  if ($valid -and $stableSince -and ($now-$stableSince).TotalMinutes -ge (5+5*$attempt) -and $attempt -lt 2) {
+                      $attempt++
+                      if ((Get-Volume -DriveLetter D).SizeRemaining -lt 25GB) { throw 'Insufficient free space for owned checkpoint export' }
+                      $beforeExport=Get-Date
+                      $proof=ReadSetupCheckpoint $attempt
+                      $post=Get-VM -Id $owned
+                      $elapsed=((Get-Date)-$beforeExport).TotalSeconds
+                      if ($post.State -ne 'Running' -or [string]$post.Heartbeat -notmatch '^Ok' -or $post.Uptime.TotalSeconds -lt ($up+$elapsed-30)) {
+                          Write-Host "SETUP_CHECKPOINT_BOOT_CHANGED pre=$up post=$($post.Uptime.TotalSeconds) elapsed=$elapsed"
+                          $proof=$false; $stableSince=$null
+                      }
+                      $result=$entry
+                      if ($proof) { break }
+                  }
+              } until ((Get-Date) -ge $limit)
+              # Host Hyper-V provider events, only entries referring to this VM ID; no host-wide logs uploaded.
+              foreach ($log in @('Microsoft-Windows-Hyper-V-VMMS-Admin','Microsoft-Windows-Hyper-V-Worker-Admin')) {
+                  $ev=@(Get-WinEvent -FilterHashtable @{LogName=$log;StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match [regex]::Escape([string]$owned) } | Select-Object TimeCreated,Id,ProviderName,LevelDisplayName)
+                  $ev | ConvertTo-Json -Depth 3 | Add-Content -LiteralPath (Join-Path $receipt 'own-vm-events.jsonl')
+              }
+              if (!$proof) { throw 'Windows Setup completion not independently confirmed; no orderly stop requested' }
+              $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $receipt 'guest-boot-candidate.json')
+              # Authorization limited to the native offline choice in this disposable guest.
+              # Reference: prior capture 18142712868, raw SHA256 96f354454d864b8fb54adfa88b4b6e5e9e29a2bb839f13f0fc5985b7062f92fb.
+              # Strict pixel guards, no blind input, no alternative route, no passwords, no product.
+              $ns='root\virtualization\v2'
+              $reference=@{
+                  title=@{x=545;y=87;w=330;h=67;sha='7e2ed05368318c8df243ab28aa185c55aa0318ce3d934858b66eb75b40d6c528'}
+                  network=@{x=565;y=330;w=265;h=50;sha='9bb13c6817fd7da69d52829d1775e1cae372b2c2de5dabdab5ae7fa41648d24c'}
+                  offline=@{x=647;y=646;w=135;h=25;sha='93fd6969b643832447293bf1fc90ad191dbc0503bfb775e34a09ad1eeb456cea'}
+                  next=@{x=799;y=637;w=136;h=43;sha='2ab9ec8fda7efb6c147e8c4407a5b379dee92e31c6797c6c8de4ea5ab2b04f94'}
+              }
+              function Get-OwnTarget {
+                  $machine=Get-VM -Id $owned
+                  if($machine.Name -cne $n -or $machine.State -ne 'Running'){throw 'Own VM identity/state mismatch'}
+                  if(@(Get-VMNetworkAdapter -VM $machine | Where-Object SwitchName).Count -ne 0){throw 'Unexpected external network; no input'}
+                  $target=Get-WmiObject -Namespace $ns -Class Msvm_ComputerSystem -Filter "Name='$owned'" -ErrorAction Stop
+                  if(!$target -or $target.ElementName -cne $n){throw 'Own WMI target mismatch'}
+                  return $target
+              }
+              function Hash-Crop([byte[]]$raw,[int]$offset,$region){
+                  $buffer=New-Object byte[] ($region.w*$region.h*2)
+                  for($row=0;$row -lt $region.h;$row++){
+                      [Array]::Copy($raw,($offset+(($region.y+$row)*1024+$region.x)*2),$buffer,($row*$region.w*2),($region.w*2))
+                  }
+                  $shaObj=[Security.Cryptography.SHA256]::Create()
+                  try { return [BitConverter]::ToString($shaObj.ComputeHash($buffer)).Replace('-','').ToLowerInvariant() } finally { $shaObj.Dispose() }
+              }
+              function Read-Frame([string]$tag){
+                  $target=Get-OwnTarget
+                  $settings=@($target.PSBase.GetRelated('Msvm_VirtualSystemSettingData','Msvm_SettingsDefineState',$null,$null,'SettingData','ManagedElement',$false,$null))
+                  if($settings.Count -ne 1 -or $settings[0].VirtualSystemType -cne 'Microsoft:Hyper-V:System:Realized'){throw 'Live VM settings not uniquely identified'}
+                  $service=Get-WmiObject -Namespace $ns -Class Msvm_VirtualSystemManagementService -ErrorAction Stop
+                  $in=$service.PSBase.GetMethodParameters('GetVirtualSystemThumbnailImage')
+                  $in['TargetSystem']=$settings[0].PSBase.Path.Path
+                  $in['WidthPixels']=[uint16]1024;$in['HeightPixels']=[uint16]768
+                  $capture=$service.PSBase.InvokeMethod('GetVirtualSystemThumbnailImage',$in,$null)
+                  if($capture.ReturnValue -ne 0){throw "Thumbnail API failed: $($capture.ReturnValue)"}
+                  $raw=[byte[]]$capture.ImageData;$offset=0
+                  if($raw.Length -eq 1572868){
+                      $total=[uint64]$raw[0]*16777216+[uint64]$raw[1]*65536+[uint64]$raw[2]*256+[uint64]$raw[3]
+                      if($total -ne $raw.Length){throw 'Thumbnail prefix total length mismatch'}
+                      $offset=4
+                  }elseif($raw.Length -ne 1572864){throw 'Thumbnail frame size invalid'}
+                  $rawPath=Join-Path $receipt "$tag.raw"
+                  [IO.File]::WriteAllBytes($rawPath,$raw)
+                  $hashes=[ordered]@{};$matched=[ordered]@{}
+                  foreach($key in $reference.Keys){
+                      $hashes[$key]=Hash-Crop $raw $offset $reference[$key]
+                      $matched[$key]=($hashes[$key] -ceq $reference[$key].sha)
+                  }
+                  $rec=[ordered]@{utc=[datetime]::UtcNow.ToString('o');vmId=[string]$owned;tag=$tag;width=1024;height=768;returnValue=0;byteCount=$raw.Length;headerBytes=$offset;sha256=(Get-FileHash -LiteralPath $rawPath -Algorithm SHA256).Hash;status='CAPTURED_FRAMED_RGB565';cropHashes=$hashes;match=$matched}
+                  $rec|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $receipt "$tag-capture.json")
+                  return [pscustomobject]@{match=$matched;sha256=$rec.sha256}
+              }
+              $action=[ordered]@{vmId=[string]$owned;scope='native I do not have internet option only';referenceArtifact=18142712868;clicks=0;phase='before';status='NOT_CLICKED';utc=[datetime]::UtcNow.ToString('o')}
+              try{
+                  $before=Read-Frame 'console'
+                  if(@($before.match.Values|Where-Object {$_ -ne $true}).Count -ne 0){throw 'OOBE screen or offline control not identical to inspected reference; no input'}
+                  $action.phase='native-display-and-mouse'
+                  $target=Get-OwnTarget
+                  $display=@($target.PSBase.GetRelated('Msvm_SyntheticDisplayController','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($display.Count -ne 1){throw 'Synthetic display not uniquely identified; no input'}
+                  $video=@($display[0].PSBase.GetRelated('Msvm_VideoHead','Msvm_VideoHeadOnController',$null,$null,'Dependent','Antecedent',$false,$null))
+                  if($video.Count -ne 1 -or $video[0].CurrentHorizontalResolution -ne 1024 -or $video[0].CurrentVerticalResolution -ne 768){throw 'Native video size differs from captured frame; no input'}
+                  $mouse=@($target.PSBase.GetRelated('Msvm_SyntheticMouse','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($mouse.Count -ne 1 -or !$mouse[0].AbsoluteCoordinates -or $mouse[0].NumberOfButtons -lt 1){throw 'Own absolute mouse not uniquely available; no input'}
+                  $action.phase='position-only'
+                  $move=$mouse[0].PSBase.GetMethodParameters('SetAbsolutePosition')
+                  $move['horizontalPosition']=[int32]711;$move['verticalPosition']=[int32]658
+                  $out=$mouse[0].PSBase.InvokeMethod('SetAbsolutePosition',$move,$null)
+                  $action.moveReturn=[uint32]$out.ReturnValue
+                  if($out.ReturnValue -ne 0){throw "SetAbsolutePosition failed: $($out.ReturnValue)"}
+                  Start-Sleep -Milliseconds 300
+                  $hover=Read-Frame 'hover'
+                  if(!$hover.match.title -or !$hover.match.network -or !$hover.match.next){throw 'OOBE page changed after pointer movement; no click'}
+                  # Tooltip/hover may change the offline link pixels; require native pointer coordinates and unchanged page landmarks.
+                  $target=Get-OwnTarget
+                  $fresh=@($target.PSBase.GetRelated('Msvm_SyntheticMouse','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($fresh.Count -ne 1 -or $fresh[0].DeviceID -cne $mouse[0].DeviceID -or !$fresh[0].AbsoluteCoordinates){throw 'Mouse identity changed; no click'}
+                  $action.pointerX=$fresh[0].HorizontalPosition;$action.pointerY=$fresh[0].VerticalPosition
+                  if($action.pointerX -ne 711 -or $action.pointerY -ne 658){throw 'Native pointer position not confirmed; no click'}
+                  $action.phase='native-offline-click'
+                  $click=$fresh[0].PSBase.GetMethodParameters('ClickButton')
+                  $click['buttonIndex']=[uint32]1
+                  $action.clicks=1
+                  $res=$fresh[0].PSBase.InvokeMethod('ClickButton',$click,$null)
+                  $action.clickReturn=[uint32]$res.ReturnValue
+                  if($res.ReturnValue -ne 0){throw "Native offline ClickButton failed: $($res.ReturnValue); no retry"}
+                  $action.phase='passive-observation'
+                  Start-Sleep -Seconds 5
+                  $a=Read-Frame 'after-05'
+                  Start-Sleep -Seconds 10
+                  $b=Read-Frame 'after-15'
+                  Start-Sleep -Seconds 15
+                  $c=Read-Frame 'after-30'
+                  if($c.match.title -and $c.match.network -and $c.match.next){throw 'Original network page still present after native offline click; stopped without retry'}
+                  $action.status='CLICK_RETURNED_ZERO_NEW_FRAME_REQUIRES_VISUAL_INSPECTION'
+                  # Do not toggle Location or Find my device: Microsoft documents their security dependency.
+              # The inspected page explicitly says Accept saves settings; Next is navigation only.
+              # Exact controls and bounded decorative differences before pointer motion or any new UI operation.
+              $privacy=[ordered]@{vmId=[string]$owned;referenceArtifact=18145281944;clicks=0;settingsChanged=0;consentAccepted=$false;status='NOT_NAVIGATED'}
+              try {
+                  $privacy.referenceArtifacts=@(18145281944,18146208787,18152480201)
+                  $privacy.observedFrameSha256=$c.sha256.ToLowerInvariant()
+                  $guardScript=Join-Path $root 'privacy-guard.py'
+                  @'
+          import base64, hashlib, json, pathlib, struct, sys, zlib
+          W,H=1024,768
+          SIZE=W*H*2
+          REF_SHA="ce2b9262cf7365d6343e1a2ea7a63eccb69c53a6f3c713a1b4e0611df0149435"
+          REFERENCE=(
+              "eNrs3U9sG1eWL34B7UUDo4UG7fTPsa0MnP7hIcg4jdgz8rSsUAP49RiYdNuAPGP52bK00TxvNDYQaFqeNiU1YGjUQMCOAVljua1/"
+              "K3WAALKA9FPkRBa5o3fUwr9HxbGjWnJJL9Sg48jxr04dXt1bxSqySBbJquJXB4lEsv6Rsv0599xb97YcaNkX2WpoaMGI7obEAAIR"
+              "8HD1J30LEaaINGG0BzQgfqN0h/MIZALIAEIWDr/hov8CIy9oHv8DUgFARoBA1LTtDytRCYD0ze5/wPoEkBMgEDAf0Zzmt4csIL6f"
+              "egLgPCLkmQCERE6AzAD+B6gCgIwAgaiq7d8Exr1V44D5cL6J8wL0ByArQGBMX8hUD1POAOGhPfoFYD0CWUC42vxQH+3/9iYN5ASo"
+              "ASAQ4a7zv9WEAfHhO+oAwRkbCHkQPs8D0M5HbSBE7X9kBKgDoAaAQBRt98N55AiBNB+q474A1AAQiOZr9cP52tYF0OpHZtBMVQBk"
+              "BQiM74P1zZwjQHdoH3b1UQNAIAsIXqsffte3KoBWPzKDZqsDICtAhLzdD+0RjjkCbIf2zaA+agAItPuRA6AmgL4ARDtyAtQBEGj1"
+              "w/qmjsbbAIlxNyBmB0Qgmq/ND3/9UyFAKx/mh9V9rBGIaLocAP4jKuoXQOUfuUFz9QAgM0Dgvn54j16AWssBdWF+o91HLQCBNj/8"
+              "R5TOA9DCh/jBVr8b1X9Es+QAqPgjPOkVQN0fuQHuC0RmgAhA3T+c3m82LND2R8D8kLqPWgAiZDlA2Fr8mz4J5AE1lwQeIzfAnYHI"
+              "CxBhub8vgM43fV4A+WA+xgLCfATG+tUpA9gMeKAPAAH1MR4Q5iMw1q8c/zdDFMgCEFDf5+7jDgBE6DKAIOq/GcrASICKlIHGyA/8"
+              "1PuP3ACBmr+n4m82aaDdj4D6uBMA6iOaoOIP+8NVF4CIUD+c8qMXABHgDCAo/sP+EPQMQEioHwb50fePCEUOEAz9oX6oRgdATGQH"
+              "WB8QuQECs/sEUfwfUo2LYOYDUBDuh19+VAQQqPlX7T/sD2EGgCwA6uM+QKiP8EEO4Gf/YX+ocwBkAVA/2PLjzn9EoMO/Pf4VmPw3"
+              "ZUbw7S+SA2AUAAL5QdPfCQjjEP6v+fuvve8/46vKDuA9AvJvYdQfAv6Hpb0P/cuqDyAHQGDUf8hHAcA4RNB6/MvX/29qGGGz379V"
+              "AGQBkB+zAMB9RDPf5d8o5+3idcopkAMgB0Bg5D9G/COCPN7PZyP+NrsbqL17/cOTD/h3ZCDURH6A8X/IDhBh7/Gvx9h+b6z/IeyR"
+              "5oD3CMiPUf+IUPrvszZ/I3v3y2/phzwnaGAGgBwA7mP8H9xHNE2P/2Z3w/v5q7E/pNlAAzMAZAGQH+P/4D6iCfzfFP4Ho4+/iXKB"
+              "BmcAyAHgfjDlh/sIjPhzY/8/GhGcEX5Nlgk0PANADgD5g2M/xv0jgqF/Y/3/R4pNGeG3P7B5QBo5ACL0GQJG/iMww0+d6/2N6O2H"
+              "99XnAvXICKAh5MfYf8iPCFV//6ZV/wC09pMeRFgyAWQACNiPFj8C/lehv68r/cmaR2hyANT9EQEdEQD5EVjRt672N7K3v+Hm28YP"
+              "SVQBkANA/jDaj1o/AqP9/THWz2/uF2QBSWQAyAFgv2r0eGYhm8hpYYvXCIQHkUMgEM0YidxCdjwTCXGrfzwTyt8c1EJAfwQC4UEM"
+              "ZMJZ8V/IQn4EAv4jEAjnWMiGr69/IAP7EQjoj0AgwlMDcJUhaE3ym4NiCKiPQCCqivDYT49D2vMP+xHQH4FAeBzjmXDcCcDPhbDv"
+              "H/YjoD8CgWjSMQBuRgXw84ks7EcgoD8CgXDj/6t08O8DbA+7/1AMAf0RCITn/gcnA3Aa9R9q/2EYAv4jEIgm9j9SUv8Q+g+/ENAf"
+              "gUDUyP/dlP8zgOL3/IutXqVD5T/0QkB/BAJRU/8pAwi6/aR/iPyHXQjoj0AgahqLhv9+rQG4kz9k/kMuBPxHIBB18P8Z6e9D/8ux"
+              "n/XfDYP/cAsB/REIRN3891v7vzz7Q+M/1EJAfwQCUUf/RQUgSCP9C/3fTe+mAuw/zEJAf0QVkXAMfDaIYPgfqVz/9LPg+g+zENAf"
+              "4YH1bgOfIUL475cMoBL7Zes/oP5DLAT0R9TBfOQCiCL+p4Jwn59T338g/YdXCOiPaIj6yAQQ/vG/8jD8TwW2/Y+sAAHzobyvA7+h"
+              "cMZC9mHe/92A+/8sHP7DMwT8h/zIAhB19z9oawGae/9D4D80Q0B/2I8sAFFX/5/Bf9iPgP4IyI8coCn934X/0B8B/RGwH1kA/PfB"
+              "3YBN4T8kQ0B/2I8cAFF3/9dN/vtrFsCmaP9DMgT0h/3IARANuP9vPfXQ5L8/coBImf4/C6b/cAwB+2E/sgBEg/x/aON/YzMAt7P+"
+              "Bd5/SIaA/rAfOQCi4f4/M/nfuAygEv0D6D8cQ0B/2I8cAAH/bWcBDrH/cAwB/aE/MgCET/r/rT0A9c8AylvzJ7D+QzEE9If9yAEQ"
+              "PvP/lcn/+mYAkebwH4ohoD/sRw6A8L3/9csAKtU/UP7DMAT0h/3IARD+9D/dGP8jzeA/DENAf+iPHAARGP9rnwFEHKI8/30//w8M"
+              "Q0B/2I8MAOEv/5ON9D/SDP5DMAT0h/7IARC+9r/eGUD1+geg/g/BELAf9iOQA8B/V/pHyjqOr/2HYQjoD/0RyAAC6n9tMoCIl/6n"
+              "fOk/BENAf9iPQA4A/8vQvzL/H/rLfwiGgP7QH4EMwMf+z+75/8zRf68zgIiH/svRf77yH4IhoD/sRyAH8Ln/63X2PxJ+/yEYAvZD"
+              "fwQygAD4/7CO/kfC7j8EQ0B/6I9ABhA4/2udAUQ89//V3uh/X/gPwRDQH/YjkAPA/5rrb/ifv/r1xvsPwRDQH/ojkAEE1P/a3QMQ"
+              "Cbv/EAwB+6E/AjlAUP5Ek/9Js/+1yQAiNfJ/1y/+wzAE9If9CGQAAfW/dhWASI38f5X2hf8QDAH7oT8CGUAg/XdTAYD/0B8B/aE/"
+              "AhlA8/lfTQZQG//pmhruPwxDQH/Yj0AOEBr/va4A1NJ/cfdfQ/yHYQjoD/0RyABC0/8fDP/5mkTrvyH+wzAE7If+CGQAIfPfLgOA"
+              "/7AfAf1hPwIZAPxvpP95/RtV/4dhCNgP/RHIAELZ/+9tD0DI/IdiCOgP/RHIAALv/6yD/15WAGqnfwP8h2II2A/9EcgB4H+z+Q/H"
+              "ENAf+iOQAYTE//VA+s/6i7V/6+Q/HEPAftiPQAYQev8LMwB/+K+2/uvqPyRDQH9fxzunWlreORVM/S8mb7bdbLuYDLrXkczksZaW"
+              "/fP1yACOTew70tJys23/Ev7s197/SjOAcv2PVOD/bG39h2MI2O+bWE+vDJMy9PXOqT9PR7Tq/PeDm8cm6N0cmwi6/y82+LdS+xrA"
+              "Z+da8l8XU/g7ERb/Iy7837X4v15b/yEZAvb7JlaGWyxfN9suJSv33x9uBqf9v54eWbZe+4uN2rX/7TOAiynOlygbxN+J6vyvbQ9A"
+              "pOxw2fqvj/+wDAH9fRPvDbL4K8N3ll9s3FleGSY32YDy/Uf/eiV1CnPrnj712tctrL+5/Uv05wB/H6r2Pxk0/3fr6T8sQ8B+3wRX"
+              "yd8bjGTkcxHtznJl9X9oHhz/E7Z/EvA3opn9l3f/zSZr4j80Q0B/H/X7c9+yN+P/YHmw/E/A/5r4L0cAlMoAGu2/pfpfa/+hGQL2"
+              "+yj+PE3/5jv397L/EU2MC39vUIwMzNeM52kLziGsPdTOr+2f57GGk8eOTUQ02Qv+3iCdpaXls3Oy97twJNyLjUtJHqm274i6P/de"
+              "v9igY5OnYuuE0cOx74h6JDrPyrD5rJPHzFdJ75qvc9+R9wbX07zXZ+esxymUmo55s40+L/M7EZ+IvG42V3zRVYvPjL/42Oo4Rv75"
+              "ov4J0BnoSPZnpoqOmkdEMvw7NH4bS9YMwHodIjsUnw1/AuK3Lj7Zz6fp1fcnrL1JN9usz4gjRjLv5z9T/mysR7R7XOxs8N/T6n9t"
+              "/YdnCNjvu/v7Jo+Vel3cGcBKyl4C9XnuRZB2Or/G4w3eOcXSCZ8uJdmtd06xOHbj3VgC82jFyWMiA+Cz0FHYdun/yLIxpj0pR9dx"
+              "1kOvmM/KOYEYPWg+TyI3FaOfZMYhj2Mdd0hi8jFvtont+X1PHuP3zdddmf/vnFKvzema+ffG+/EYQnqf/HtRsxIn/3k8gDomVNwV"
+              "YP49iL4idRSh+hxdE99PeDFl/kzF8278tz+b//1/VoMegED6D9EQsN9nQf8erwwX95/+5ad/iSMaC6aODWhpoXsFE8b9g6pS/Nrt"
+              "WOFrl5J0PDYzoq0Ms44Rja6EqgvcTrZzVYhObXB6jdrnin9ZoR7NXELHkf6r7X0Kuh6uuNM7EtfMRxNXlr8Pfp5d/ewcZQ8RzZyZ"
+              "0HHM9QAKqk2Ic40si63p6PQ5yuxIZESl6/9W/8UnsJ5mzSMZNp4+w8ljfC/B/nm2lvebmjbqOBl+N9aKhV39nz+9yWNs/p3lfC6T"
+              "ka+JUSPqyBEKfm/i0Z1lUQ/g67vZxn9+Lqb4z4i5je/sv9PZ/Of/rLP/aX/5b63+C//XvfcfpiFgv+9C3PFV3H++F1DkC7w9/6u8"
+              "f172+nPlV8qrtuDNr5lr8cJA9Vky5HbM8U74rAg+Lv/MmYp+jvxrL1YNQ1bpZ5JaPz49n88GxNWpLWHanvXkln7hvYNkuxRfPY5Z"
+              "b+uznN/IZ0cMFSv1f98RllxUIPg9cIYhXhGfFu9Hr8kKjP04ALP/XPmR2vJIkfeV373TuJDPp9UeAPoNcTbw/oRaQ6Cgz4+PUtr/"
+              "ymahqrf/0aT1DkCL/2kvegC89H+39v7DNATsD6z/6r+89JjrBXlRTX3PwqJir/FPn50bWZZ1dPZeFc9iokl0Xeis+ZlLSeG/blzW"
+              "zv/1VN5z/We218gTLApKL+l92nnJPQl85arhanBOMjWtZg+8n/Vc0u3y/Ld/rfCa5egEruWvDNuPqyj0P5JRq/PWfvx8fucwRyDv"
+              "y618/pnNN9cFzHcclvY/CDMS7vmffGhfATCMDYz/0B8B/UMdsgXm3n9+zD8V+kmt9mKvieq+eZxfi82X2s4vFL3wmbyEDluTPivD"
+              "omYg84SItn9+ZViMRrDrcTeHbPPnj1M4X+/e2AencX7iy1v/C69ZPQ733fDIwMKelYTFf6vHsv3u9Ko1U2DpSfh9R2SuaR69x8eh"
+              "7MDN+L8Q+J8Kgv8PvfQfqiFgv8/n/jGP6a+1/wnTbMNsKWtJCstgrb3ynyr63ANAlXiuBCSy6og5dTyis/+kJI0FTOTyx7FtT++f"
+              "5/H55nF+5vf3zineuz7+U3+AGM1vPyuid/7z69R3QP0ln0/D/yb1H64hYL+P484yV83L97/S+r/6HOnAFfR8pTpbPAr951oC9/kX"
+              "95/H7l1MUiVe9zv/HI86FNnA3hGM67HvL+d3QjP2ijzAOXgM3tS0qHlUev+/O//NYxydshi+P7Jw1GKi7Pp/MZGNKskSH0WMIaiu"
+              "/h9G/0lgf/o/64X/kA0B+wNwB6D1HoD19J+ni/kve7TVeetJfda82GvmSrmhYr4mnx+flw8axW/vv1oXIFOE5sX9T2R5XD6daf+8"
+              "uoXsCZBH4D58uzo56zwVo6NNxUrNr0PvmwTmrEEdFSiP7ZX/dEVyZCCP+berYtBvx241IfP4P/5k1T8TlMtwW760yFQr+OwcjQT8"
+              "7Jx4jv8MPE2b7xQQr5vzDa5Lhd//xt7/X1P/YRsC9gdgBkCuU1Nf9YuNFxv759V/e5395zF7N9vM9/iJCr/zaxFN9vrf3qvJ8/i8"
+              "d05dyo/Qo3vn5Uh+s+hkGmUH6ymeBUiMByzlP7fY6d2KI/MW3PqPaHv1f+N6+F41FpuuR45WpLY8b6uOYFRb/fKuRvNoARoVyJ/I"
+              "sQn6WTotZwkQkqtCu/N/7449ulMxw/qL1+gORpFx0NHtahtm/7ky9M4p9f4/yi7cifw0LXpU5P36T9M8L4L5/j9xPwD/iTHuM828"
+              "PyHGR8D/gPoP3RCQPxBxKWmdq4f+lbZf/0/1v3COH1l9dn7tdkz09fMWoi0uRwXKK7D333xkOZKvlP/c82++R4CPxaP/+GdxBHH/"
+              "vByrKKXcO45tm59fpWPy/fgiF3D6RLg2QJ+IOAd/FjR/D+cI7vyXY/zEJyPrCJwp0dxDfB+/c/9/wlKdV38j5vl/iossZmg0zw1k"
+              "/kz1/GrJnG/IuYvgvyf+aw3xH8IhYH+AgsaribFhn52ju/rt6v/WkX0R7XZMnc3VXNt3eu3Fqhgbpz+v6HwpKWfiNSoHjv3/++fF"
+              "TLbqvYCl/ec6hPoMzWkk5tFV6/9cA5DXo84zLJy1rtlrN2+web+paTGf0nuD6icysszbyxxDzLfsNP+vUx+/nFmZMge1H0HMPew0"
+              "/r/Qf80YMShGMb4/IecCcCOyuOPQWhdYGZYzCj9Nm8eiiGvfv9Qs/f819l9riP8wDgH5QxeerDiTrSYKRa977LXPC+cw8l8438VQ"
+              "3srAlQT3ADxNN9XfEH/5rzXEfziHgP2w31P5feN/VtwdUJ/1+aoJu3su6pcBqKv+wP8G+K+V8r9w9l8P/Id0CNgP/T233z/+f71q"
+              "vzqB3yI/N7IHKwOXHzzXfxDm7Aup/1pD/Id1CMgP/Wtgvx/8b9doVEB+7Z6s37yPZKhPndv7PLdCdVWKyu2PZPh+zqb7m+IX/7WG"
+              "+A/vELAf9tdAfn/4L+5RuNm2NzuBj/x/sWFdXbfYij+18p97Hfy+Um+o/dca4D+8Q0B+6F8z+/3gP98/8Nk5y9xEPurxF/MqF96P"
+              "Ua8MgO/jmzwWhPH6ofRfa4D/MA8B+2F/zeT3feTCGfh7EDD/NW/8L2v+f6iHgPzQv3n1D3EOgL8LAfJfa4D/kA/uI2B/c9sf2gwA"
+              "fx8C47/WAP/hH+RHQH/YH9ocAH8nAuC/5hhl+//Mvf8wEPIjQmW/de25cuyn8fHGfPfIAJABwP/6+a81xH84CPkRIWv5l+m/ST6e"
+              "Yb7h8/MhB4D/zeS/1hD/YSHkR4Su6l+G/7b3x6P9jwwA/tfRf60h/sNDuI8IYZ+/S//he5PlAPhb4kv/tYb4DxUhPyKU4/1c+A/X"
+              "mzADwN8UH/qvNcR/yAj5ESEd7V/Cf4iODADhD/+1hvgPHSE/IkT2r6ffG6SZ42+2vTcY0cz+R7RjEzyj7OSx/fMsGq/tohpH6+Gu"
+              "DCeyxyZoS/n8euq9QXqN9j42IcYF2B0TOQAyAPhflv9aQ/yHkHAfEaJ2/8iyumrM5DGSWfgf0djpd07xd2PVu+yIMcP7paTQ7VLS"
+              "WA83ZfVfrJYjvihDIP3tjokMAP7D/zL81xriP5yE+4gQ6R/RSP/JYyPL9Gj/POcCwn+qBUweW0+z8saK7vNqe1+uivPOKfpJ9Z+z"
+              "gsljfDfgyPJn57j9nz9mynpMZADIAOC/S/+1hvgPLeE+IlQ9/iT2zTZd+L01ZKX//DPrL5z/7Jz4SfYAUDbAhqv+0/rz+45Y7wXk"
+              "Ffzk+nnymMgAkAHA/5r4r3niP8yE+4gQjvYzrxJPmrP/sl2v2s39+rIHgHoDbrax86r/9FNhy975mMgA4D/8r4H/mif+Q07IjwiZ"
+              "/omcWu23jv/n2fysXywZ9d1zDwCNBhR9+NJ/dr1wJsBix0QGgAwA/tfX//YtV/5DT7iPCJn9Rf3PW32z7Z1T5mDHbsdEDwD14Iux"
+              "gO78dzomMgD4D//r6T/934X/MBTyI0Jnv6j26+34wowg37J3sjmicQ8AVf8nj4lnpf/cQ1BY/y92TGQAyABC4n8qCP5zlPQfjsJ9"
+              "RAjtp6BRekbvff4xteuF/3z/nhyrR6rLn2nPlWHyXCqv9v9TZiEzA/M9gU7HRAaADAD++8p/aAr5ESHVX4zxnzx2KUn3ArL+wn82"
+              "fN+RkWW+V4+sl3f9c8ufqv9yjL/qP88SwPf/RbT982KUf7FjIgOA//DfR/5DVMiPCKn9HCSw/HpvUPb/i/vz5dfNNrWiz6+p8/eY"
+              "5/+hsf7q1+1Y6WMiA0AGAP/hPwLuI2ptP8f+eXU2XtV/armvDPOr+46sDJtr9ey7OsbPOv/vi9XPzrH275ySyhc7JjIA+A//feF/"
+              "Cv5DfkS47ceaPsgAkAHAf/gP9xHQH4EMAP7Df/gP+RGwH4EMABkA/EdAfkSo7If+yADgP/y38f8h/If8CNiPQAaADMAr/9PwHwH5"
+              "Eaj6I8KRAeDvX1n+p33vfxr+Q34EWv4IZADIAOA/AvIjYD8C/sP/oPofgf+wH9HM9kN/ZADIAJrS/wj8h/wI2I9ABgD/4T/8h/wI"
+              "6I9ABoAMAP7Df8iPgP0I+A//4T/8h/wI2I9ABoAMoAn8fwX/YT8iTPZDf2QA8B/+u/D/FfyH/Igw2Q/9kQEgA4D/Lvx/Bf9hPwIt"
+              "fwQyAPgP/+E/5EfAfgT8h/9l+T8bOP9fwX/Yj0DVH4EMABkA/If/sB8B+xHwH/5X4P86/If8CAT0RyADgP/wH/YjELAfEeoMAP7D"
+              "f8iPQNTRfugP/5EB+M7/Z4H0fxf+w34E7EcgA4D/8B8B+xHQHwH/4b87/1PwH/YjELAfgQwA/kv/X8F/yI9AVPvvbI3VuZjsWAqf"
+              "pQF9V1Wb3LF0MQn/G+P/rsX/V/Af9iNgvy/sb5u4OtSuyccjy0cHX2wksh1LV4e8OsfI8tWho4P6vycNl9TLd+Xu06XP0jkeTx8d"
+              "vD9ce/+vDul5j2fC75+/P3x08Ohg28R6OpE7Ogj/i/u/6wf/NfgP+xHQ3yrU/WG1TbwZvTpU3Kzy4+rQyDJrtzNX3p6bUa+vxbvo"
+              "TJaWu7j/nUnXWZFvqvuRzGa0bYKrCWurkUyh/wn47z//NfgP+xGwv1Conph07MXG/eFSbdbygysKdK5y/Rd7+jFebOjyVeW/myP4"
+              "zf/985tR8zPwH/7DfgSixvbnalOh3pm7P7y2yo96YiPLbNaLjbYJeqZdm4pR9X4z2q7tzD2ebptgs3bm6Nn7w9yyH1mmivD9Yb1d"
+              "aHmNjONaMX9XRd+ZoyPSc4+nxWPpptiTzmc+Pl8p75PITsVor4tJPkNPjHozxNWrx2Rx+fm2iY6lzSgdsTNpbpH3xOgoUzF+5/Tz"
+              "ZrQz/64eT9OrXM3YmRPvi49GeRPtr16F1X/zEcURxPVRNYD3mk1xn4zpM84Z78T4c2AcNbf329j789E2sbZKzxhXmFO3oD06lvQr"
+              "zI8G6IklcuIz1X/3Od6aH3cs6deRoWfW0/p1ZMx/BuX20v+1VdqzbSJibHsxJT6DSIb+1F9MvW96/Nh4V+9P0KNIhj/Rx3Pyb4n+"
+              "m80/mpreP1+4/9FBfvVA8v0J+v7+xHn90+ef4X8l/nMOAP9hP6KZ7Bf+k/n083qKesfN/rdNTOVFZY/Ys8fTm9H1FD17dYhyh6OD"
+              "/Ii2pNdmldec2/90PLJtNsV9EGb/1T25Ts7H5yBz2FR6jcSkI5CwevvUhf98jT0xXULFZ3EU8nkzyu+cxgzQtuLdizEEsvUujma9"
+              "Cqv/1iNa2/+bUdFPQvmH5XO08d+4npzqv9FfkqPjUoVebkF7zKb1TypNjzajdLypaXrNeDeG/vpvVH/1YrI9Y1yH/tzjualp659D"
+              "/Tedtj7zeC6SiWTuDz+e45yhY4lkn9KvXzMen1ceH4hvRsnxtVX6W6F/ItORzHr6/vCdZfE3ZUv/zdL3SIbOZd3fzn+6cp+3/9P+"
+              "9V/UAOA/7Ec0l/5sMrlHLWtuSav+X0yqowN35qZiokdftMR35khQ+jdfbGd9rZj/4nhG27SI/+rxRdwfptdGlukcRot2r8/gYrK0"
+              "/5yZmAXmqxCtcTlSkNr33P5XeyVU/9lt81VQDqH6X3hEq/8iD+OqxNWhTtPnWOi//unlzP6z2wm9DU3b7uz5zXv0xGgU4EUat1BQ"
+              "v1dzCeM6jLZ+4V0DRwcjGftn9s/TXlxb4D/1+m8idV5/rCmPL6Yom+HH9DP/tH9ebqXp5z0Q13J3luk56/52/svcwcf+pwPjfxr+"
+              "w35E+O2XJpMllAVQK171XzpqtlS6JfIEquNy1dv6WjH/xWPe0tl/9fjm7MFoy5qU576DUv7zcc0Cq9uq75yfV9+91X8+mvUqzP4X"
+              "HtHqP/0GZlNrq1w7sH6Ohf6Lx9J/YTi/Zt1jZJn67o1RmMbovZ4YV+qtvfjtGf1PQtq4jlyh/4X1fzEygPzfP79/XowBeH/iQJwe"
+              "i78J9Jha/jTGlGr8B+Kih4f6A+TfmP3zU9NUG9ha1XKF+xf6fyAZCP/T8B/2I2C/n+7zZ5PXU9QPza1xs//q/XKqgNY2PunFffKF"
+              "rzn7L1rU1LOu1gO4bW8e/yeOL4Kq7dRzYL4KbnnTOEZ1dIBb/+VR1Hcu2v+l/S/W/i88YuH4vym9hT4V42oCH0Ft/4v2vvHp2Pov"
+              "bN6MUkvf6j+18mfT94dnjTo/tcOpfS/8V9v6U9P6dUyLaoIaU9NiFIGT/z0x4T+119WWPbffKajiv7Z6IM6VfmtQzZ+2sFYGRPuf"
+              "q/13luE//If9CNhfrf8kj1Ra7f+/P8x91heTqoBq/z9tvbZK27DPar+1WfG2CdVv2aMuRgqsrXLfAY2ME3tynV49voyemOFc1tzz"
+              "TtdNowLE6EP3/s/qWRAfha5f7a3n0XiF/ptH+Vmvolj/P4+psPrfmaS2sfyMZ02fsdEjkMt/Orb+63ukuU+fvhf6T3kW+0yj/9oz"
+              "7Rkaf8mui/5/YwwfX4fN3EFkc0+MtoxkRpbV+//Yf+7/Txj99eSz2n9PjyMZqv7TaAH6fn94/zyPBjD34NNvlvYq3J/HDHAGEVT/"
+              "5Zh7+A/7EdC/cfP7Cv9lddrs/3qKR8Tv9UDvzVzDY9PJ59m9bdhD9TXVfxJMmCna/1SBFncR8Hw4dDeAbFHTaHnr8eUYQHk0EotH"
+              "7vMzPOcQZRzu/afHdJSrQ7QP1Rt4hL8Y/2/2n47Cdy5I5TstV2Ed/28+ot39f5tRmeNYP0fTp2PrP92HQJ8Yi13o/8WkrN9PTfOd"
+              "Auy3ngnM8X0e6/kxgo/n7OcOWk9PGddFvw9ZPxD+0/j//GcwLcb/q49p/J8c8X9x7zcrKgNiDCCNKhCjBKzH4/sUzi8F13+RAcB/"
+              "2I+A/c05t7+5b76S/adi4fpEeARApfMAyP7/aoNHADRuHmAeARCi+//hP+xHwH7o75n/VG337+xAi45RfD5gdbxluRmAd/4/nrP2"
+              "8tfTf6r500i/MPvP5tbe/274D/0RaPmHzH+qjYtegyCoXzoXoDELbRPWuxzr7397xriOTKP8p34I/9zRVzv/eeYd+A/7EbAfa/oG"
+              "NxarjnCuBtyE/waU5X/l4V5/+A/7EbAf4U/5K8gB4D/8d60//If9CN/bD/2bWP4ycwD4D/9d6w//YT8CLX+Ev+UvKwtABgD/4T/s"
+              "R6DljwiV/a5yAPgP/13qD/9hPwL2I4Jjf8kMAP7Df5f6w3/Yj/Cl/YHTv12jtQIhvw9yAPgP/yvwP9Kc/sMsBFr+VQfNHivW9qk2"
+              "Cme+bcTx6J57mo3WG/vbtXatThmA6c9S4UzA5QatBiBX+BGrBtc6A1DX9oP/3vnf7eB/pBn9h1gItPwr0l6soTey3OPRPLvySPX3"
+              "37wSgLgeXn1WzLBfTbufZud/saE+Q++2RjlAfpU/nu+nev9pTUFe7W89Tevrwf/g+t8N/2E/AvZXGXJ1mp25krPSup7xTxyp/v5b"
+              "Vx8WK/jQyoeF6wiUrzQdy+w/vdua1QGMlXe9819UALxt/cP/cvyPeOB/t6P/ERf+vwqP/xALAf1dzaMr5p3l9emuDtEKdLTyHq9V"
+              "R65RkJ6sLK0zR2uy3R/m3gCxn7GWnNGq5hXarH0F5iOtrdJWYsZb3mczyivj0eq96qvq6npi3l/rHur7ESsFrq3yHh1LfGaxcp9c"
+              "75fW1FV7AHbm6Ki0x6Kxji+vwEeu89p61E4mj7lqwNfYmeTHHGo+wO92Ub9yfkTXpfYX8Op3j6e5fsC/CToarWzA29D1LVreq8jO"
+              "OMj/x9NT+d9Afv5++SnkaM3Dx/m1/vY+1Yx9BWA23/q/KK83w5kGb2Osn6jsczHJ74ByBvFb5/UF988/nhN/KtS/R7SOL68zGMnQ"
+              "NmIVQnqNV/q7OsRZgTyCmA2YVyh8PCdW/LuT/1TMawfC/0r9fxUe/yEWAva7aONvRklKrn/z+vSzKV6P1679L/znlemNteSNx7Qf"
+              "acmvHx3kdesLxwqqR3o8TfvcH6Zsg1YGJplJX36Vj3h/uGNJzR/oumZTpGDhHqw/XRm5Si36Fxu8zSz9W2bT/qesgLYjRfgT4BV2"
+              "2yZYfNaIHrVrlNvcH+bsgF7jcQNtE2zZYj5vmIqR9tb2P61UJPIJ2la+PhWjZ+l4s6mp2Gxq0fhMF7NTsSmj54Dyl8X8e13ce6+F"
+              "7X+63kSO3g+Jb3wKaeNTmCazKZviV+m3PZsWtf7CCgC3/mn9HVrzt123ejPq7H8kw9tFMrQO8NT0gTidRc+lDP9pDR9+rP5den9C"
+              "rANMwt8fpu/nl3i13/3zlAdc1LMyEp2PQK/yEfbP09rEvDX5v6V/KvR9v56XhcX/SJX+d8N/2I/wo/05f/bxXx0Sfd/0s1C6J1bc"
+              "f96Ht5D70Wg6+k4q2N8noB6Jt+BnemLC+aODpLv5VRGkulgdt3APPjO3kEl+2kYVv9B/8p3eCalP3lI9gI4meu9JfNFe5xyBLOZt"
+              "uZZALXv6ieR2rv93LMlxAPL49Dy16M11fhKWjnp1iB71xKjaQO9V7i0zAOn/43zNnp8xPgVDa7KYcjzxKrfNjZEQtmMArg7Npsls"
+              "/fefE/uQ7fb+dyzZrRLI21LrXTyWa/ld1DMhkl7U/x/P8U/qNpQjcHZgfvXqkGjnb0bJ/Z7Y+SXxul8qANX7H6nC/253/mv2/r8K"
+              "g/8QCwH7ywhqYXLFX1aUqQVc3H+uovMWhgmmXniuCosafPH+f35G1MpFhd5+5AHX47kKbr+HfI4ei+u095/l3oxS+55+ona4Wr+n"
+              "HhDZf68emZ6VW4pMwNl/6p+XvQLqNtRyFz0KpCllJLwP1dHbtatDlH9Y32uh/ztzqv+mT0Exu9R4gZ38qr/q67ymoL3/1H8vH62t"
+              "9sT4Ss2vqbYfiL8/Ydf/z9tcTE1Nv29UVNh/86tHB5X8IEn/l++S+wPC4X+kQv+73fmvhdZ/iIWA/hUEVfzXVl9sKNXlbDn+i/Y/"
+              "tZ+l1T0xyirc+m9ey7fYyMOdOb0967AH9zxI8c29B2b/udYvY2SZMwLRIqd6uWz/k0odSy82XmysrYr+fvrOOYNQ2sl/+/a/aPHT"
+              "/lQLeLExm+L2P519Sm/7cy8AvVebkYBF/J9VRvBX4n9h+5/vCRhZNvsvt+NKkqwVOPmv9gZYhb86dH6Jvov2v9V/0cq/P8z++2+V"
+              "YG/8j9TOfy20/kMsBOwv+/53qn9TPzt9p/5tHg3A/feyCk/iOvlPVXeSVfb/U8uVqu/Uw2++t956JCE89T1Tq342xT0L9v6Tjwmj"
+              "au60x1Ssx+gh6EzSFY4si/5/uh4aBadeC7X6RV19yqhXiJY29erT6AUyn/v4aeYj7v+nCgRpLPr/jdFvMTHej+v10n/u7Vf7/9U7"
+              "AjqTlAtQ1kGv9Bg9EDTekscG0tE5V+D3umi8VzUDEPV8q//Gp6B7bXwKjv6vrfLehf6r/f/8zGaUxwXcH1b9p3sFuf9/PU3XGMlE"
+              "Mo/nivlPdnP/P/fwq8LT0ejZO8v27X8aGWGMEljifn8a/Ufbr6e3VuF/txv/tZD6D7EQfrQ/5/97/HiMG8soRnP3xHjkPolGr1B9"
+              "gHvK7f2/mOS7AahvnLYWR6HswnxnnfVIUngeP0fCOvvPo/HFKHi7PcSI/c0oZwVizD49olF0IqMRvR3Uby/6+uk1OeKfvO7Mfx7U"
+              "Ml/cuzOAx+nR8zS2jUcqsuY8Gl36Lt7tYv7OBbmtqDDIOwpIfj6vyBB6lLGC8r2qNQDKSahv3+q/6VNw9N8YvWnrP7Xm89c7zeP/"
+              "Lyb5/NYe/wNxMWKfxv/t3QNSxP/1tPjTUSj8+aW98f02/kcyfDfA/iUx/n9//vPbvxQ2/yNl+t/dzP7DLATs90U/gvUu/MfT9jPr"
+              "BH9OX3WkQMNmBm7SWYC5/h/G+//dZgAV+a+F0H+YhfCj/U2lP/cXUAvWOo9OZzKM9vvB/yBlAN78/TwQp2o/9TD4536/Wvofce1/"
+              "d7P6D7UQsL/hwdVm6kXw/+pAXunbeP8Xm8z/80t8n0ZPjGYBgP/u9A+t/1ALAfsRgVjHr2YZAFYBDLH/ERf+dzej/1AL4Uf7oT/s"
+              "r29gHeBQ+x+B/9AfAf0RsB8VgCb0P1LU/+5m8x9qIWA/AvIHqgIA/2vhf3ez+Q+3EH60H/rD/ob5vwj/Q+1/BP7DfgTsR8B++N+E"
+              "/kds/e9uHv/hFgL2hyg6k+rM/H6xn2b5VefnC4r/i/A/5P5HCvzvbh7/IRfCf/KHTn/r3H21DGOVeN+1+2kmfuvqPMgA4D/8h/4I"
+              "2B9G+0eWe2K19p9mxreezevrr0ZQOkawewBQAQi7/+YMoLs5/IdeCNhf0yhckbcWqwwVW8+3+uuvVlAvjtFo/1EBCLv/kWbzH34h"
+              "/Gd/qPTn9WuPDtIaerRSHc2w2jbBs/jSiq5ytb3H0zTHL7/WmV/vb2TZvNaP/Ra0Sh2vqivPZqxJZ5yfVvOlLfks7Rqv8WasImc5"
+              "pvU8tIc8ouzD5/XleKU9Og9v/3harLQrVuQVPf3qMXhO3525x9O8Gl9nUu5NwY96Yr4aJZALQgYA/6v3P9I8/sMvBOyvc/uf5u9v"
+              "1+4P05q/tFourfJLK8/yOsFkMK3mx6vZc6ue1v2RKwk7bVHY/pf+b0ZpC2MtWuMxuU3r19Ie6jHlGoO0/i7vYdd2X1ulMXz0LmgF"
+              "Xzozr+TLPfubUVprlxyfitm1/4X/V4doa8okaDt+H7QXXS1lGFMx+A//Xfifhv/QHxEC+UM62l/1n1vZ/ExPTIzQJzk7k1eHhMId"
+              "S6IPn1rvso/feYti/vM+vAUdg7dr18Rju/WDST06QrHaPa1xv2hkEKKVT49HlnlratkX85/b+3RV3NLfjL7YWMxyVkDPXx3yo/+L"
+              "8N83/j8T/qe99D8Sfv9hGAL2N7D/n58RVXEKqgOsrW5GaYU/Wc8X/QZyFWCnLYr5T8cWW4hn5dXIY0r7O5aoakA9AHb+t2tUu6ee"
+              "C/ZfvMr+t2tXh2ZTdFT7/n/hP/cn0FWJvcl/+a4av/Zf0CoATex/2kv/I+H2H4oh/CZ/qO/zd/bf3LvPtff7w1Rfn3Icw2+/hXv/"
+              "Rft/NiVHI/IxxQh/Gi/wYmM25dT+p9r8iw26k9/O/8XsVKxjaSrGvQDl+0+9AP4dAejnDKCp/U/Df9iPgP1+9H8zauc/jf6jEXbU"
+              "WqZ6PP+fJCab+ZGaIRTbguvo6tns/U9krw5RvUD0/6vHFNZNGf3+sykaTchWm9vyot///rC9/zQy0Vq9l8co7j+dmzKAziQ9WluV"
+              "V+Uf/xfhv4/8303veu5/JJz+QzKE3+Rvgvn9qHXNWlvb6DTyj8bAcwWfKu6iEk/1c3pEY/XU8X/OW1BvAr0izubkv7hvYG1VjP/j"
+              "Y0rrSH7agnoB+DEfUbxO8lPfwONpe/+pL189nvkYxf2nvITG/29GaVsxAhH+IwOw+v+wpv5Hwuc/NEP4S37M7dvQrKRWPew8AiB8"
+              "awCgAgD/nfzv9rv/EA3hJ/mhf4OC+g4SRhu/VnfY0ejAMK4BBP/hfyD9h2kIP7kP+xsYXF+nin8tZtihuwppLqGw+78I/+G/Qx+A"
+              "z/yHbAj/uA/7sWIv/If/8L8e/kM3hH/ch/6QH/7Df/hfH/9hHMIv6sN+2I8MAP7D/3r5D+sQfjAf9kN++A//6+Y/Wdvk/sM8WO+v"
+              "gMeQH/7D/7r47xxN4T8UhNawH/Ijaur/IvyH//7zH6pCe9gP+xHwH/43m/9QFubDfsiPqIP/i/Af/lfs/0Pv/Ye3cB/2w34E/If/"
+              "zeY/1IX6sB/yI+A//G8u/2Ev7If9sB9RV/8X4T/8b7z/0Bfyw37Yj2hq/xPwvxn9h8CwH/rDfgT8b3L/XzWf/zAY9sN+2I9oiP/o"
+              "AQiU/1rI/IfCsB/2w34E/G8O/3PF/X9Vyn8tRP7DYdgP+2E/Av43k/8p+A+FYT/sh/0I+A//y/JfC4H/kBj2w37Yj2i4/4vwP2j+"
+              "awH3HxbDfsgP+xHwH/679D+i+q8F2H9oDPthP+xHwH/4X4b/EdV/LaD+w2PoD/uhP8I3/i/C/yD6rwXQf3gM+2E/7EfAf/hfrf9a"
+              "wPyHyNAf9sN+BPyH/174rwXIf4gM/WE/9EfAf/jfbP5DZNgP+2E/wof+L8L/oPqvBcJ/mAz9IT/0R8B/+O+t/5rv/YfJsB/2w34E"
+              "/If/3vuv+dp/qAz9YT/sR8B/+F8b/zXf+g+VoT/kh/4I+A//a+e/5kv/oTL0h/ywH+Fz/xfhP/yH/9Af9iOgP/yH/kHzX/Od/3AZ"
+              "+sN+2I+A//C/9v5rvvIfLkN/2A/9jRhZ/vhcuwaH/ao//A+F/5pv/IfL0B/yhyTeOfXOqUrtYfX/evRm22wKEsN/+F9T/zVf+A+H"
+              "YS8iNC3/yv2/2fb1KvyF//C/ifyH/bAfEaKqf+X+t7TAf/gP/+vov1Zz/1NF/Yf5UBoRqh5/s/+dyY/PtehfH5/rTHKF/73Bm20t"
+              "LZPH2rXZlHitXft6tSX/RfV/+r+67ciyOPLKcEvLzbaVYTgN/+G/B/5r8D+A8kMchE/H+6n+z6Zutr03SP9KvDe47wj17k8emzxG"
+              "ffvU0t+Zm4pRFrDvCHsu2v/Cf7HtVKylhbKHd061tOzMyceIRvm/CP/D479WO/9fFfe/SezXyln5OFgR1N8LzK7ZWH/V/78e3XdE"
+              "jOxraRlZ7ky2tBSO7FsZ5j3M/lNFQGw7eYwyBHlk9BTAf/gfcP+bQv/X+PLll5ZbhN01uc/P7L/8uaXlr0fJdHW0P8lPFX4n/83H"
+              "hP/wH/6HxP8m0F+D/r7+on/tYLjXd/kXa/+rbXre8uvVdk1kCWj/w3/43xT+N0W/P4T1eQ3g9XgGGYDXM/y8c2ry2NerFLMp6v9f"
+              "Geb+/8lj9Oq+I7L/n8YG0AjBm23C/78eNff/v3OK+/95PgD4D//hP/yH/vjy5msgG8nAcm/n96NRevxFmncmJ4+JMf48IpDH/L9z"
+              "ql3bmdt3hH4S/f80ru9mmzr+n7edPMaj/eC/X/SH/z73X6ut/93V+d8EvznU/oPwNZZ9lobmmNkfAf9D5r/mW/+bovavAddA+L8O"
+              "/2E/Av7D/wr6ACrwP4e+f3z5x/+n8B/2I+A//If/8B/+I2A//If/8L8W/ufgP7785T/uAID9iGD5r8F/+A//8QX/YT8C/sP/IPjf"
+              "RCv9wFb4D/sRYfV/Ef7Df/gP/+E/7Ec0nf7wH/6X5X8S/uML/sN+BPxvYv/LmAMH/sN/fMF/2I+A/4H2v6L1U+E//McX/If9CPgf"
+              "UP+rWEUd/ofVf+11PFeP0Hx7BfU6f7zoTIzwP6j2D2S2ArsCwHr6UtL7o3Ym19OV7Le22p8pz/+LSf1vDfz3Sn/HLAD+h9P/eG6+"
+              "brFg45/2eqFu5x/Tr6Cxn8BYkQwA/jfa/tlUa18l+11KnhkqZ/tzEyPL9b9K++hYuh3z8jNs7buRWsw+j67pGVGP6/d5L9U6uJjd"
+              "3T4zpOQNrvx/HtVzrxrJ/lHszmpo/H9dZsD/JvBfez2fm69rBtBIfe381V6PNfgTgP+1tP9Z+nasta+178zQzlzhqztztJZv5bKu"
+              "DFdyTX7y3+tg/znK9b+c+v/O3L1Urev/IfL/dUUB/0Pufzw3lm2sfgv19T8bzxX4n63vFWjwv27tfmqZb60OZGj9Xrs697mJ6vyv"
+              "TGL478L/Eu3+nhj8r6n9lgwA/sN/L/SD//C/fhX/M0Oq71wPODfR2rcyTM9TXYDCKmu7xjWDnbmBDO/zPEoVhEvJgUzH0pmh1r6O"
+              "Jd6agnIIu/3o2a3VM0Nnht6MW/3vWOKr4JxkbXVlmI5Dew1k6BXeZyCzM0c/r63yKAN+RP9XjzayTFdE1Y2H6TNDdIxLyedR0rdj"
+              "qUc5y3q6Z++d07WNLLf2radHlnsm6NWTSbqGnondbTpizwSdZWWYq/HdGX5fpLk4CikfyfQY1/piw+o/y8//70xyVV/seU/5jfTT"
+              "exo03pPhf+sgvdoT25lbGZ6apt59/aoGe2KHNVL+QJwerQwf1loHOSgP0M+R6+ffi77l0zT9i9c6eGeZtu1YokdP07zf023xL+Lh"
+              "zOfTrYNXhw4k2fmduY9irYMfxfqz9PhGirb/KNY2Wtr/UOuvZAAh8D8F/+E//G+e3v7ZVGF9fmWYxurNplhK+/b/yjD5PqCrR6q2"
+              "a6xxuzaQeZbuWBrIDGRWhtl03t5+P3pWfG/XzP5zXrK2SldBrr/S1eW9Rpbp/6+2H6apd4IyiVfbbPbO3O0YbU0Wy2O9GX8efbVN"
+              "z5K1HUt0Bbx9j+ks9Oza3juna6It2XrueY+mxCPKDMj0kWX+/J5HO5YimUiGcgM+yg39KJEMX+vutjrWz+r/elpkEbznPX1POcZv"
+              "Z25quj/Tn5maNvt/Zkg/V46uilr5+lXFOBegRzTeT7b/2f+duZ5YfyaRI/XZ/+fR/uxhbWWYhO+J0f/vpVl3igPJrQ09L9huHTyc"
+              "If+vDj3d7s9+Pr0zR7lB6+CsnkXMpvUsIuj+v/Yk4D/8h//wP2Aj/bZWz00IlbidLzMClt/Of7lNu0aPWTnrqDmubKv+W/eTdfrn"
+              "UXMVQtb/1VcuJelq11Z7Jigb4KPzTyPLtL14ZK7/90xwJjKbIrkHMmeGOAdQq+90Fnl1PRP0qLWPaxtCfPEe+R1zTaA7Q4+iShZ1"
+              "QznKjRRd6+62Xf1f+E+tcq4OqHvKCkDrIO8v6v/Cf/0d5Mh9/aqM+j639A/EC+v/7L/uuMb/1uk5Qpr8v2fUATqW7iwncp9Pn1+S"
+              "9qvRNkrbiTr/b1MfxfQcYpWyALf1/ybQ38gA4D/8h//wP0ij/GdTVAdX++pFzZ7C2X+RNQgN1V7skeVzE1Qpt/PfvJ90WuQa3Fug"
+              "+s+vkPzUw3DOEJzMXBmm9r+8Vvbfrv+/Z0Jsw2ZT253zBOm/EF++c3kM2eKXvSHCfz5nNNUzIf2X291IRfLX6tz+PzMk9lX3VP03"
+              "9/8L/8l08l/U+dl/tcff6r/4t05/XvH/zjL5f1ijan9PTOYA/VmqGFwd4u2E8/fS7L9QP+D+v/YyAuH/ljv/5+A//If/ob/Dj9rh"
+              "z9Jmk9WMoPz2P+k/mxrIiJzAXfvffBbVf6rU036Xkq+21fyBBRZtdHH9/MjqvzqukXomdub46D2Ws6jvvNB/rhmoz0n/1fa/+fMz"
+              "b23X/qe+A6c9yXvuC3Dyn+sAQvzy2//sP4v/+bT4mbKE80u0BWcLVv/PL4XA/9fwH/7Df/jfzPf209g49pHFo/o49f8PZLhqfs6k"
+              "Z2E/vhjnR34/S1NPPeUCz9JnhoT/YqSf/X5O/q8Mv9oW/evUg0/9+s+j5OjDNL1ClXXyk0cSvhmn//OjV9tUKVDfIfX/09moYkD9"
+              "EvQe6ece/Sy7e2ehZ9eMd64rWuB/NMX9/7vbJ5NW/yMZfre727vbkfxRIhmq6q+nd/eu1an/n/agbeWeB5TRkDTSrz+zS+/Jxn8a"
+              "K0DKH9YuJikboJF/9Cy7T88V9v8/j3L/v+o/9/yr/vO4gANJu/b/vfTVIXp2ayPQ/f/N5/8W/If/8B/2q0G6Us35eZTF5vH/YjaA"
+              "N+NnhmS7VKgothFt4kvG2HhqRT9L80h90f/fsUTj6Oz3K+b/7Rgfh5zmEf80Oq5nQtwL8DzKr9Ao/Na+2zESfiDTk9/Obvw/9/Hz"
+              "SD+RPfBZeia4Ps/j7/mdW/0X4/95jJ7Zf7knvaYeRVxrsfF/tAdnAOqecvx/T4xG5uvvycZ/Mf7fGLNp1ANojP/zaH+G7gUwfnN7"
+              "4//pDoLWwalprvGb/d+Zo0r/59Pq+D965vySXftfvhrg9v9r+A//vfZ/TLuc6Fo8OHPw99+Nv5w8eOvgzAeJsUw9/R/LXH7U9elJ"
+              "5Qq61sq5gur8H8te3uxa0T+BWy/1s7/8RD/7ypgG/zGXvx+jp6pZBoIz939j5/+H//7wv3sL/tfQf5Jv8eDvKXT7xr8b+W7kyciT"
+              "a0+ufX3l5SeXN+vh/+iWuIKDvzNfwZPJy49q7f+Y1vepnm+Is4/vnf3akxE9B8nCf9gP/+F/OPWH/83s/5gu78lbir2Kfg+u6DHw"
+              "8hN37eBK/Sd9rVfwnXEFT/gKKAfYqpX/Y5m+tZO3Tt4qcvaRDxLwH/bDf/gP/+vvfzf8r5X/2cuJrlvF9XswcFePDx7Vyv/Rza6Z"
+              "LuUKzK1/eQVda7XwX889FvfOXlB7kGd/ecdVLtUU/kNfRP30h/+11t/3/m+V9v9b+F++/9nLK4q9Vv2uSf1memd6D63Uwn89/1Cu"
+              "4OSt0bWxxPxmXJvfvLxycMbIQQYe5K/g5YLX/ptyj2L5j372L8dd1BJC7z/8QjSL/xr894H/3fC/Rv5fXmP9zK3/g7+nMXBW/a73"
+              "Xj97aM1r/0cfySvo+zRug+do4skIX4F+DWdf/slL/8e29LMr/nPtgd7/oZknI1+b3j+d/UnJDCDc/sMuBPwPn/4F/qd95f8W/K+F"
+              "/4a9ptbvyVu6wHvHi2sHb6n66dFbfCxguf6b/TXOuUXj8L4bf3Lt5fjBmb6VeIae7fp07wrOdiW88n8s0zdT2Pq/nIgbn248q797"
+              "pfZw3Th/6QpEWP2HW9XEQIZX+UH4z//vt2+k4H+o/M/C/1L+F+j3+9E1u9b3gytSv+unZwaKtqfL8z/bt5i/glvziS79Z5I/X30f"
+              "ERWIgzNx7fKavILrZ53vCCzP/8uf0tnNIw+6PtXlz409mtcoA3gyYsl/zl44XXwcRDj9D5c/NMtfvc9JKxUXX1fXupKh1+v2RlNh"
+              "9//Ock+sEv/PL/952lv/jw6up+E//K+L/9nK/Oeef6nf/KbDMTRq/wr9ek8XGwVQnv+y/hDfokyDBO6aiWfiW0+udX1Ke89vdi0+"
+              "uGL2t/f0N3e88H9sy671P7+l5boWaezD2Kb+06di7AOf/bp+9rtXmsv/8Lj/ZpxHzFfiv3lOHjV25lS55YrENJ+fWE2ocIWhJvbf"
+              "YvuBuJgNqN7+/yJZav4f+A//w+n/mGbWr+9T56P0rUj9eqn9nfXC/7GsuIL5R1T3p6vgHGR0jdr/l1d4NEA882REtv57jXC6G9G9"
+              "//rZP7Ub+xDP6q1+Y+TfoUUtdzkhxz7Q2Sn76O0u3gMRLv/D1e6vhf/m2f925nh2QJqpX8yr/zyqzkIM/81h/FY8qf6X679cCSgw"
+              "/r+G/yX9T8L/0v5bRv79XjMdRbMc88trou3d293b7TwKsBz/eeRf162+RTqffg236Kw05kDeeffltcsr+kFyB2dk65+uwKkXvgz/"
+              "ta4ZuzsfjKq/cfbvxrtWXn6itv4vcPbRffda5f4vwn7P4nZsa1Vdb+d5lFYD4vlyucVNq+LQrLf0/LkJsToe+U8z+4q1A3j+33MT"
+              "7RrPnEur5T1LO/svtqdZe+WqenI+Yt7mdozn6R/I0CoCYkZeOjrtLeYe5qulqyH/eXVAmtOX9uT9RW5AM/wvZmleXHpdrhy0u307"
+              "Ru+F5913Pr70P5I/C29DswHzpyHWFepY4pmIO5O0Lc/qy6v8is+C9ueZhOVnvZh9sWHMRxzjuZjF2n/GDL7iSgZ5xV/jXdCKfcb8"
+              "wBRi7b+paZ4LeDF3Zuiw1s9Xqm/5NM3z/or1fWjeX1pdYGX482mr//fSbaOtg1eHxHoA55dovl+a+/dwhlYKvDpEqwN8lD/zV+k7"
+              "qzwv8Hq6bcLYb5Wzg49i++dbBzeHv9+W/+Z+kPmzcYRfJOkRrSCwOdw6eH6ZX/1i9erQUf0R/If/fvZ/LNvl2Pqf33oyQvZeVkYD"
+              "dK3stb27T3R/Oe6F/335Ow9p1AHN/Ecj/fSW/8jL8dFEXNOy25nLazTy/+Uk5QUvJ9Ur+M8r1fpvvutQ3vdHn6vdnQ+y9X9Czz+K"
+              "VUDC4X8w6vm3Y+wir6xLPpK/7Rqt0UPq0Nz9i9mtVW6Jy/Z/ax+tD8Qr57RrXLPnqgA5ra6VV+i/eXtr+5+1pzrA2ir9JzIC6T+t"
+              "BvRqe2WYruDNuFgpiI3fmWPZ+cp4fxo5QNdNGQXtT2vyqPWEA3Get59foeN3Z3b145PYJPJu/vjS//V0x1IkE8nwNvQaHeFG6swQ"
+              "z+3P39dWzwxFMrw64u62eQ2AnolIho7+PEprBk1N8/pBvF9nsnWw0P8Dcdq2n7fV3dSvKscr/Jjb/xeTNOs/fe+Jqev+rAzb+U85"
+              "grX9fzjTOngxRd95FSCa5/+wfoyn2zTz/9YG/dQ6SM+I9j/7/4G+H40D/EDf7xdJerZ1kJQn4eW/ub9I5ja03Pf6ET7IkP9tE+PZ"
+              "DzKbw7TlL5Kbw/TsF6vwH/772n/NrN9oQuyxnZH6yREB85tCP92/Eycc/XPv/1jGXH2nc80/+m5Eb+/neNQB1yDGHt3tfXDltf5u"
+              "Z3r3rkC/BvseAPf+05w/6n1/B39/eW3s0egj+lxHH40mLstY+25SrT3Q2YtVQILvf1Dq+SQxWUhtRPpOUp2b4JX/1NV2yWS7+j8/"
+              "L9f/Fav6qqvyFvpv3r5w9Z/nUboCcp3zE16vV/rPW/MKQz35qxXPt/ZRNiDW9OX9aUtar6djiVr4op1fGM+j0ZSs84vji3a7Xf2f"
+              "t5GrAYl9xLyCz6M3UrTW0O629bPoTHKlgI9+I2VeY5jFN/tvrO5rrARMrhvvwqH+T6ZTHYC2oHV/F03r/pr971gqrP/f0X8/YhUg"
+              "cp2tN0fbKB3N7P+d1f3zYlwAP/4oRv8ajOvvpPDf3rYJEr417/z55S9WtdxHMa4K1Kz+/xr+w38v/Bd33Qv9aPwdf11ek3e9H7y1"
+              "d6Ccqt+JE5e1qv03ZSBdMyT+dyNdRl8AjfnjWYfntygrmOmlKxl7JFr/dAVdj6ryP2tt/Y8min3SX47I2gOd/cmd8PofpB59qvjT"
+              "+LvbsdlUxxJZKqr8VJ+nFftux/gZ+/5/9l/sIfwv3v9v3r7Qf2r3P0zzmry0xcowVfGt/vO19OztK/yXs/vOpriiQUei79R+Fj0a"
+              "aoWCVhGkNjsLL5wXx4+m1HX75Hug1YOpr0D1X+wj/O+ZuJHivoKV4cI1AOl18TnweoR7+9n6z9V2quXTGr+0IrD+Lmz871jaWu2n"
+              "d54j/0X/P6/kZ/Vfrvir+i+e5fX+xD4U/Xo29lGMegPs/BejAdbTqv+kvPyXYDy7f56PoPr/xSr7L9SH//Dfz/7znL9SPznvzuUV"
+              "tpf8f/mJPJKqX8cJp3vg3Ps/uqleAbX+u2YO/l5v++e+G39whcb/0yj8uwM0NnA0cf0sbfHgWr7+oH/Z34Xg1v+xjPm+Px737xwv"
+              "PzHnP8V6QILsf9BG9JEVVF2nkf1UVyeNZW2c/HwzTj35xf1XNXXjv7l/wOr/wzTV63mb51GqoqvHtfovrtau/c8jB7mGcCkp1zGm"
+              "6r48J/XXz6aE9Vb/TyYL/SfxSXbeRvrPlQrp+Mqw2EduY/a/M6n+LsTnYtf/3xO7mDSP/qN3Qb3+Vv+fpp9HD8R5nECp9r+9/87t"
+              "/49i55d4RWD37X+z//oRlsl2tt7q/40U/K+n/8rs//C/HP/XzHe9k7Libj/Z8y1HAMQ1Vb+OnzvVv8vw/5Hi/y3qd/huhLKQQzNP"
+              "rsl+h67Fmd7RxNij62efjNAsQDIDeXmnKv8168i/Uv6b8x/nEYDB9T+II/ppJB5V49u1cxPsI+UBPI7vWbpda+2jn3fmhP9ixJvq"
+              "/2yK+/PbNbJY+r+1qvYDSP/F9q+22W414xBuipGFHUt8fU7+09W+2qYWvLX/n98N7c/jBEh5fsd8b4H0f2WYKusvNuza/3Sc3e1u"
+              "4/jS/505uqb1NI8roHoGvXYjxSMIqDLAYwao8rCepp+pF6DQfz467UnVATF+YG2V+/9Xhrnfnx+Jbe/RtkbPf39G+M91ABnPo8+j"
+              "+t+VnNr//zzKWQCJfyDZOujsv9r//9sUWf/5dH+2P0v9/zwigPZn/88v2/f/03d7/0VPv137/4vVtokPMuPZ/Us18f81/If/Xvlv"
+              "mfNuxTzjD931fmhRPnd5TdXvjZ87zQHg3v/Lj+QV0OjDyyvf6cJvbH19jcYizG8evHVoZjtDbf78rD+ntVw8I66g4+ffVOf/lvW+"
+              "vxL+T5rzn+tXwuZ/UO/p45F8pI15xPvzKAnJ49rfjLO9z9JU8x7ImP0X4/lXhuluAum/MFxsKXsVxPY8o9+b8TNDsm3Oaotj0NHE"
+              "eAQ7/9Ur5DH+JHVr3+0Y5x60F1UEdrdb++hqxFh/tQLBdwTQmP1C/8XxKTu4oYz/M8bpT4j+/+dROd6f/J+K8euk+toq/fw8alf/"
+              "l5+1yAdorL5+JUaL/15K33NwZ46rAeLV59F7qd3tqenWQeNdGO192q4/I/03xmsaP/XT5zHYOjilC84VfXFMZ/8TuYvGmdl6rvnT"
+              "MagqcCBJlXsaEUj+f79N241lxfj/G/n9fpEUWUGh/7/gIyzbtf9pHMBR494A+F8P/1X94X959X/Len/jpt1y8a3tjOn+vxFVvzd+"
+              "7nQHfDn1f3kF+TsAblGe8eCKltWyRgbSS1dFcw88GXky3nua8oLrveIK7NcBcF//t973Z/Z/fiueUR9/N2nOf+6OhMt/zEnbvGGu"
+              "7XuxrrC446/Suf925sQ9gJj9H/7D/xr4/8i63t9Ywvko81tm/d74uRfj/+QVUO/Dwd9TDaJrhur8Y48eDNA8ADO9dBfg9bNj+uvc"
+              "A/DliLgC+wzEtf9Z631/qv+jj+4OPLgSV/4MPZmU75+yjyefhMd/CAj/6+a/C/2fps8MqdUA+A//4b/H4/+3rKvdWioAr21a/3v6"
+              "vXHCi/v/lLF3m69fPzHq/t+Ns/93B4x7DnvpuQfXaBziwZne7utnRev/jZ/3V3n/n9H+/x2v90f5j+r/5Ud3e+8OOPhvnP3l/bD4"
+              "D//gv5/8p7sN5L2B8B/+w/9azP9z8JZY7Zb0oxn3uhbtj9G1otT+jbZ3sdFv7uf/oTl/8mPvNkl+GgVAK+5RvUHXV3udu3725ST1"
+              "DFw/S/cFPLgmr+BCb7Xz/3StyPyH3r+5/j+2uaCpj59Mqu//jZ8XW4EoOP7DPoTfV/6B//Af/ns//2/Xp6p+tN7NgyujNn0A85sX"
+              "Tptr30597+X6fzkhroDO+2Tk0AyN8H9wZTujZfnegy+vXe99ndvOXj/94BrNC9DbLa7Aqf5exvx/W2r1w+q/Nfb8N85+fSAM8/9C"
+              "IwT8h//wvxn9H91U9RNz/sl5gPL7Z673mkf+Fav+l7n+T0bUH2j8IfdAzG8+MO74f3CFWv6XV66fpbsQRh/1dj8ZuZzQ/ecrKDL+"
+              "wP36PwdvqdWPkv7L1v//cK7+B8V/SISA//Af/jfv+r+HZqR+X1/Lz/pzJa6p+s/0Wkf+vfE/nFffLXf9364Vc/2BZvv78hrdB9D1"
+              "6UwvXcmDa9dP0+i/rhW1/lBs9h336/9efqTmPyX8H5f5T+/Zatb/XYT+COgP/+E//G+o/2Nb1tY/zfrzYEDUAOIa629u/Z847XzE"
+              "cv2nCoB6BdTW7/r07oCWo1H/X47QNdC8e5dXDi2a6g8ZL/wfyx28tZd9XLm8VuyTvntF5j+HEsH2Hw65iYfp0mv2NnOsrUYyjfb/"
+              "aZrm+YH/8B/+l++/3v5eE/qpq93dHaAW9/zm9bPmOe+48t5VQr9y/Kc2uKn+cGU08d34jNH3/2Tk+lm6I/DugLX+4Dz6oDz/6R5E"
+              "6nfgsz+51rUiV/zh+ECPrrWuFWr9i9qD853/wfA/vCLxDDtO8/eWP7MwzbvrxXHk+rj+nD/pRqr8vWitv/V0RfcFeOh/x9LUdBP5"
+              "j/l/4b+n/o9lD86YW/97q932mte7KT3yrzL/qQ+g8AoeXItrX16jOf/UGf+Lj/yrxH8j/yjIf2Z4td+z5hn/xci/Ykdz5/8i7PeV"
+              "/2afxUx8Xl3TyjDN5Pcwbc4mrI+D4z+vpFzFfYEW29fTU9PO8h+I0x6o/8N/+O+9/6TVy0/c61fc3sr813OQxSJXYKk/3B0p9X7K"
+              "89+ogVyTKx7Js1+3OfuF3n6t9Cfg7P96Gvr70f8zQ6+25Wo+PLu/V9fE99aL79bng+d/NdUVO/95PWCn4LWB4D/8d+//HPx37T/7"
+              "60a/EyeKjXqv3H82WPg/I+oPZ+3qD8VGHlbq/3zu8uaX19zkP6VyD3+3/8PaC02z058z1swx+9+u0Uz51Lan184MPUvL2fd5XV21"
+              "/S/mq6HVdXk9P7FGwJtxnuv/1TYdmdbKeZgeMNbEpRnyH6ZFjV+syctXtDJMowfESsFinVxxFvE8Peb1fHklnkJleS4enq+f1+Bd"
+              "T/Nc/dGU/AxELeF27MXGYjZqOqJYB+CG8bncyL8HWbtn/3e3p/KfFvfqr6f5GJ3JSP690rujvcVqv7xfZO+T4BWAWgdpvUNab0B9"
+              "NxdpvYTBnpixEkBOzP5Ps/zo12KsCTyy3M9HGlTXAhJrBt9L92f51Z7Y07R1vv97aZrR/+rQ1aEDyTvL/J1ebR3c2qDzfhSjlX9o"
+              "qzurrYNPt/uztDU9/73+/OfTWxu09ViWVgIYy+6fbx28OsTPaU2UAcD/5vSf4oPEg2vF9bs+cHlzPlcr/8ngJ+PFr+BCb/GRB5X7"
+              "T+MAnkzeLZr/9J4u1fPhb//DqT+tlkMt99sxquCb/ef1gAYy/NrOHK3VcynJKvKaulLAV9tnhni9nduxN+Oq/7TSDz0i5+nIbLxc"
+              "pY+q4ST4QGYgQ9tRtiC2pSsr1f5/lV/X59U2r/Nn73/PBK3wN5uic/KqQ9HUmaHu/Pi77kxrH/3cnaHnaKWgk0leI5gULvTfvHox"
+              "O86fViQzZXxa1LtP++5uRzLr6Y6lSCaS4aPJK+P96JOI7H0S5D/tT993t+VYAV3wFK0HZKwEmDsQ199Bbj1tbLPX/n+qn6c/Q2sC"
+              "qrP/ifa/sQ5glsRfGbbzn9YBIvtpjZ+LqatD7H/b6OEMrf7z0V6WkDCO9REfa5WO9Ytk2wSv+fv5dCK3f37//FiWVgBcT8N/+N8c"
+              "/pNahz59cMVev+u9Tqv9euc/7UlVAPsruHDWvb6V+J/PQEZk7WEv+9C/ek8/uePuGO7q/4uw3/NVgMlq1X/qd+fXSFhymcSn9e5o"
+              "y44lq7XkPitMPQDS/3MTcks6MmcJbDtnGbOph2m5Gm/P3vZcUyjl/8iyGHtAK/w6+X871rEk1gMU74tX+1Pb/WurdCx5xBcbdMRC"
+              "/83j9snxG3tH3TU+LXkMdRwjH8fsP68YzJ8EHad1kB+JFQFN7zFnrv/TSoCF9X/jPAX+tw4e1vhfu5Xhe+lC/3mdv9ZBXiWQWvn0"
+              "f96SnuetxKuHM+JYX6Wp3f9BhuoAtFYw/0y5wZ3VhD//1Yf/8F/1P+uF/yzX5c2Xdx6M3B1gfa/33r32cuHyltv9q/NfzMr3csG4"
+              "grPiCr65467yUK3/XAc4tPJk/O6V68Z9j/rZrzz5pCvhfn8/+h9++alSXej/uQnVUq74k3L0/XlU9vfz6+wqVwnM/suxAHJkgewD"
+              "7zFep5o/reErHsu6e2n/Zc+Ds/+86i/VHGZTYh1isc4vxUmjnsFr9Moj3kjZ+1/Y/39DOTf7r/ZG0PoA1P9g77/8JFT/e2Kq//mj"
+              "5f2nNX17YlTNN/uvn4fWHR6091+Y3xNz8l9uxfIL//n5wq0SuY9iX6Wpzb+1MZYVNQMR8D+I/j+E/xX770VU63/156/Gf2+uoGj9"
+              "P1PfDCDsI/6on5165ku1/0lHrvrvzF1KPo8W9rVTS597AYq1/2WPgWz/q6/Wpv3PfR23dT2pr8Huk6C78fgdl27/2/nv3P4n/W+k"
+              "IhlxHHftf7P/+R6HvP89sY4lkl+XXPGf9L+X6ufzVNT+d/L/cMbqv9r+T+R+m/oo9ovk+WV+bSzr4/F/8B/+w//A+r+eXtirvUL/"
+              "6uPNOPe805g95/5/1qdjiXvYqX/f2gPOxzozxM+r/lO/Nvfjq/7L/n/SmHv+H6a5n0H0//M9BdJ/s9visdr/r843tDJM2h6IizGC"
+              "dDbyn+oYVKPozphH2HUsPY/S8yx4Z77/n76/2FgZpn58qpI4+a/2/4txfvTsejqit9UpF1hPi/GEov/A2v9P78fe/3v6Z3HPqJJw"
+              "2557+PX3lm//63vq0hvnMdb+NftP4wHV/v/nUbv+f3v/P5/uz/ZnP5+mUQFyK9n/zz3/idzVIR4LSBUB6v+n0QDj2YRf/92H//Af"
+              "/gfV/7pVAMLf7z+QOWeMhV9bLfT/YZpeE6bLEXlC3MK2Nktv9p++0/h2yjOk/zTukCrwt2N83wHZKsbvie35zgDh/0CGRu3L88rH"
+              "NMJQ7q1WNmg0vjFiXleWjsln4/H/Z4bMPfTradkS78wfUWQIdK3kezH/xVHFpyWOcSPF9x70TIj+fzoObSXG//MnMTVNWYC9/5TH"
+              "8Mh+bv/LR+R/f4ZG+V9MPk3zPQLm/n9+lhTXzzPYOjg13Z917//OHI3z35mjfeRW4lifT4u2/v55kQnw+H96jcYBwP8A+Z+C//Df"
+              "7/6Pk/91yQAwQ20zxYsNv8wn5P3sv5Xe/y/7/0Nz/38NMwD4D//hf439T41r9ckAIGIzRXdGnQ8gbPrD/3pkAD7239D/reL+p+A/"
+              "/Pe7/1+lBnT/F5QMYNFkNvRHlB8nk9Z7+uF/6P3PNaP/b8F/+B9g/++R/6ICYFMDWIT9CKz9i/V/G5AB+Nv/t+B/IPxfyMH/Yu3/"
+              "/i0lA9jzX36H/gj4D//rnwH41v8t4f9bzv6n4D/8N/TN+bv9L/w39wEs5u1fhP4I+O8b/5spA4D/YfS/vvoV6lvvDKRQX03PQMbq"
+              "+AkUZkCK/8nIllMGUH0FAMaUs27QQKZWMxI+TOPzhf9BywH87P9bxf1Pwf9iFQDdv2x/HWIsu5DTbDKQeJ3O36/nGfGcXQ7U2E9A"
+              "+v+//vTl5JPJb4x4+Yk5Dt6ikN8LYpLi0MwHa+Nbi9B/7+71StbqpfV+aqW0mIcHAf+DlAHA/3D6zwLWJxp9fs2n59/zf+HuNYoH"
+              "+fjy2pMS8fUVigeWOPTpeGYR+lfgv5jnFgH/Q+R/ron9T1n8T8J/fPnxayz7i4XrV6z+P7j2teq9C/0fXLl75ctPxjPQv3z/rbPf"
+              "IfyvP/yvRw4A/+E/vmrvvzkDUKsAX5v8d7Kf/b8+8PQL6C/8H8h0LNEMuecmuKr/ME0z8p4Zovl1aW0+ekWunUfz+pr368nvR7Pt"
+              "09bmu+lpxlvxHM/uy3Pv9kzszK0M347djnHFfyBD6wOLFXtoJQCaQZfmFFb3onUGeC0/+A///ZMDwH/4j6+6+G/KAIT4X+o/u7Ff"
+              "+P+fI9BfOL4zdy6/Hg/V96l3n2bTf7VNawPtzJHAt2Osr1y9bjalruPD/QI8zz+txaOu+sdrDNH2tN4QHZVW4iH/eY0fepZlpzl4"
+              "2X+a1Z9XBbLuxasQmFcggP/wv9F5APyH//iqrf//YPj/n5QBXBH+cw8AVQE4E3hQwn7h/z8MLGLMf95x83q86uq1clQ+r+Zj9t+6"
+              "jq/oTRBr3XAtQa7xK1b35VV9evLrCFK7n3MMUp3971HWDTbvxbkJ6v/w319ZAPyH//iqtf8XruQrAJQBUA7AecAV9v+BIX8p/XX/"
+              "By4MnBhY0NCvLBwXj2ntPrFSvZSfegPs/ZdGq/6bj0A9CKw2rZHHwf6LrXbm6H7CM0N8JPZfjksw78WrBQZgvl74H4YMwHUeYPE/"
+              "Bf/hP7689/+C2X+y/8qXV76+9rVL++F/Oe1/Wkf3UvLV9myqnPa/2X8+Du3ZM6HW7aX/l5LUxmfT7dr/1mo/9TDMpuA//PdNNpCD"
+              "//AfX3X2fy++dik//C/e/0898WQ1970PZKjvnXrvn0d78v7zuDtr/z/34Nv5zz3/D9PkP21HGcNsivr1pf9U1RdjCPlZGlHAW1r3"
+              "olxgIEP+D2SaaKYA+O97S+A//MdXo/x/AP+rGP+/M0f19dsx1p1G39HYezKWqu8rw2ur7D+N5ad2uv1+dv5zvV6MCOSR/M+jtJ3q"
+              "/84cZxDyWbEl5xdir1fbt2N0ZwJdw3r6zNDuNvyH//Af/sP/ZvP/blnmKzEA/xHwH/43t//m2f/gP76C4v/1yv0foDD874X/CPiP"
+              "DAD+w398BcP/fxiowv8BEfAf0Tz6w3/4X+i/ee0/+I+vAPh/58QAVwBmys8AFP3hPwL+w3/4D//hf5Da/yfy7f8y/R9QA/4j4D/8"
+              "b2b/9/SH//A/QO3/Xl1uOQegqwxgwBrwHwH/kQHAf/gP/wNX/zcqAC79H7AL9v+nvePwHwH/4T/8b3L//2ZrO95+Z/z+D0ktB2eD"
+              "4L+rewAHnPyfGbjQC/8R8B/+w//m85/Uj8cvX+36+3uHbvzk0l6c1OPST2785Ju/fXY58qcEcoHg+j/grD/8R8B/ZADwv/n8J/kX"
+              "7vd9oKpvjpNKfPWzuf9CFuA7/00jAMqxn/WH/4jm8h8VAPgP/7Xc7zKH//f6ISF9n2Po9h/SQ/9+UP/e9ct4UvONgtrreE7zoc50"
+              "Xdt+8L+E/fAfAf+RAdTO/4e+9v+tJvU/kZsfu1dSfo6uQ12HTubjoBEnfznui1GC8dy8EZrv9Ofriufq4j/Fnv/5LGDAnf3wHwH/"
+              "4X+t/X+Wfgb/ffO7ice//5mQP1pc/0N9h7r2QuYAJw9dHtN8oux8bsFnvRIL+esaq2Fmwv7/Q97/mQHd/QEjBxi4e8W9/fDfPraT"
+              "Y1ejR7sOlx/Ro2NXt+P4BOE//Pe7/281of+L2Ye/Fu3+cuwXGcDBvbj3txtJP7T+/VYBkHlJLSsABf4roWpfSv+7A9d74b/Z/tm/"
+              "/+ZH1UXf/xv/Ap8k/G/WDKC0/045QEP9T4Xb/0Tu1X/PVtDut4bIAF4ejP5rPNd4/8ey/vJ/rC7+/z+K/9dt/L9r8f+uQ8B/Nb79"
+              "r6c/+saDePqjjd/g0/Q2FjhyHPAf/sN/97+Rv9k8dNRNf39x+7sO0ZfMAE7+7Nl/w3+L/9n6+19YAVD9v1skrvf2wv89/b/5kXeB"
+              "DMAj8c2Rs0YQ/U/Af/s+AK3dJ/5/Gxr/yf6Hv45WWPMvngO8PPjy7a/+rv1P8N+v/hez/27vTC/8F/FD6vsfeen/0x/9kMKn6qn9"
+              "tv6XnwXAf/hf4H/K7P9GKPxP5Ab+xO3+S1W2+1X79a+fURzU4+XbFJd+dlhv7dTO1PL91+pivVa2/1pd/S9mPwX8l1FNv3/06ML9"
+              "32m/0+L31aPM/j0+VU/tL+J/OTkAKgDwP9z+05+v32ljv+E7/N3U/PvKtF+EyAAoun499oX3xi4YY/zjZfgfr8t9AXFb44v5L96L"
+              "Vhf/S9kv/D/R+9Oz8D+yULn+u7+Wc2VrucPn5Svjf7KeZ9+Rnbl8vpFqaZlFhaAc+0v4vxAo/xOh938d/td3/n4jFu7P/yb6wVc/"
+              "ueTyDv/K7ef4/u2XShz82Vddz/498ievqgELDnf5OfsvR+DXcnSiOIv1Lr9i/i94dsei1X/rCEB3+sN/GR+cr1T/Zx9YfzuHzziP"
+              "AdiZ23eEf3pv8L1BeF+G/C78d5cDwP+m9H8rPP7Tn563NuP616s/vPrDxtgH/3v2l11///Rn935y469U96Oe9Pg72y9zADUL+MaI"
+              "l29f+tv1rq5fP/y3y2Pfzn87vxDfTv6QqvRuOquzzv7LV2pZAVhwGOXv7L+8M6D6mQGK++/OfvivRtfhSv2PF9S84l/sVQZ+WXgm"
+              "rgCg9V+R/i78L50DJJAB1FinaKD9/9bn/vP8fTf+SsQlEZY2f/3sF2HKAN41x1d6fPnuk7df/mo8U/7ddGMWTZ39X6iz/wsu/Y/n"
+              "xjwbsSj9v+De/95C/eG/iO//qlL/C9fMTmTFa4f2F56JKwCi9b8yfLOtpeXjc+36b6AzOXmspeVmm+ghgP2V+l88B4D/NfYpS/7P"
+              "OvhfdA4gP/mf9Kv/kQVpv4joT6zhmf2u9c/HuxRP9bDPAP747m+7bPvTi46m88r/eNkj8Gg2/9r7r5+lbP9PuPff1v68/2fhfz39"
+              "pwpA2yi3/leGJ4/Nptq1j89RNvDjU1wZ6ExC/+r9RwbQUP/VEYB+8H/Lrf/f+t7/g0fz5ovwmf0iniohMgDy/4/vFo4OWLAV21v/"
+              "RW9COXWBBYc5Br31f6HM6yr03zoG0J3+8L/+9X+qALS0rAzTTzfb2PqvV2+2LWY/Pnd0sLn6BBbKj5wXGUACGUCd/X8G/z2Lrw4p"
+              "+tfA/i4P7Dfrz/GVEeT/dsppNJ9WQ/8Xyp4x2HmVAS/9l70cmvf+F7Gf9If/HIcrH//3S+tv59kvS80B1NLy9Sp/l1+L2Xbt6ODN"
+              "tsljzdL+X6i5/wsB8D/RJP4/84H/b5X0/9tg+e8X+98uZX9x/0uPpvPW/8KKvv1awvFcPfyXZ4l7639R++G/6f6/O5Xf//ftmPq7"
+              "efVfxe7/s/pf2N5vG508Bvu98n8B/sP/EPpfvv19DbXf7H88Wa6mXvg/5vjK9mt7f+WxrGP2vfR/oewVAwz/e08M9Fr8nzHZP1PU"
+              "fvhvjujRyjOAZ7+Mf5HIJrLxL2Tbn2YFcjqX8P+9wY/PUQbQmaTHX6/Sz1Ox8Pu/UEf/kQH403/bDKCm/r8VGv8vBc7+p++uK/7P"
+              "N8B/rYj/CyVb+b70v9fs/4z037B/poT+wv834L+x8t9Tj+f/dV4JWPjfrr03SOP/J4+NLC9mj+Z/Dnf9f6G6yFUW/vY/0ZT+22QB"
+              "vvN/NAD+1/suv/LtN/w/rut//B77H/eT/8535gfM/94ZZWZf6f+MY8B/NTZ+46X/Y1fxiXquf8X+L/jc/0TT+m+tA8B/N/73+cr+"
+              "kvoff3pc91+Pe8d96X+21LF873+v4f+e+jN7/80U9/8s/FczAK/W/4X+NdHfswwggQwA/gfc/yDZvy79Pw7/PfS/l/UX/s+Y/J+B"
+              "/+WuApisZh0g0e/vXPmH/o3zHxkA/HfwPxU8//1wh797+1X/f3sc/nvkf+8FPa4bIVW/69p+CvhvjfE/bfxm95eH9pfr/qH9u7/c"
+              "+I3TmH/o33j/F3zufwL+lzEGoNb+zwXRf5/aL/3/Lfyvuf8u7M/rD/8RAbK/av8XfO5/Av5rIurmfyok/jf8Dn9n+9n/e/DfM/9/"
+              "WuC/OQtwYz/7/5d/gv+IgOhftf/IAGodi7r/UdV/xzWAivtfKgeA/8GxH/7X2v/rBf5fL1L1h/+IQOrvgf8LPvc/ERL/Z1X/9ajE"
+              "/2JZQLP6f8/q/yHf3OV33Fn/dUN/9n8M/tfY/+s2/hfaf/3sBfiPCJL+nvi/4HP/g50DmP1/6IH/9lmAR/6nguf/SV/e4V/M/vXj"
+              "s/C/gf5ft9Uf/iMCpr9H/iMDCJ7/1hwA/jf6Lr++//lq4tVE9Fel7Jf+34D/Hvp/osB/kQOY/be3P+//afiPCIz+TeR/ImT+P/PA"
+              "fzULaGb/u3xwh//ofyQMrxK5w/+2fnwd/vvSf2f74T8icPo3WQaQCJX/YhRgtf5zDtDE/pcz1q9Gd/nN/Ye6gE4p+/U4Cf+997+3"
+              "qP/XS+hP/v8U/iOCY7+H/i8Ewv8E/HeIalf/C6z/PzvZ8Dv8R//DrF4J+3X94X/t/L9g439p++E/IoD6e+j/QiD8D1oOECT/zaP/"
+              "g+H/jZL+13p2n91BzbKAbvGWP8e9k+z/Rfjvqf8X7P0/6yZ64T8iWPp76j8ygEb4v1vM/y34X43/tR/pvzuYsJhn3/+v2s/+39AD"
+              "/tfaf7f2w39EAPX32P94YDKARIj83y3mv8scoDz97fw3z/0bfP/rcYe/Vf/Xr0f/o7T9Jv9PjiXhfw39Pwv/EaHV32P/g5UBJILj"
+              "f9Kt/445wBb8d+9/fWb3caO/nf3S/4t6zMP/Wvl/trzoPQ3/EYHSvwYVAGQAPvW/aA5Qnv5h8v+g5Q6Aeq3jO/cvpfR3sp/ixp7/"
+              "cV/5T0frz1JY/Q2Y/2fLD/iPCJz+NagABCsDSDST/445gPf+f1vof9zv/tfL/nVd/99li+lfzP7Zk1FD/0uG/9up164E9NL/14r/"
+              "hc7GjX8DCp+V/r+umf/yLPHXlfp/4Wwl+l84Df8RgdO/Jv4HLQNIBM9/9/cAuMoCmtX/r/724KGDdV/Ht1D/byfc2m/1/x+3rM6O"
+              "5WWspf8Le3u4bWfr15Xlsy/U1H+xj1ap/2cr8P/09dPwHxFA/T33P6gZQCJ4/qeq8N+SA5Snf2n/v1X9T/rX/2/+jvyvp/12+rf/"
+              "ofAO/9L+XzRiMWM+FqlJ9XergN76L86y4NpZTT8a7TFWpGegev/lWV6X7f+JvP4XKtAf/iMCqX/NKgBBzAASzeW/kgPA//rYb6f/"
+              "q1h59kcV/3973E5a+tunvX5dQ/+dzlI8A7Dfw0v/y78u9v+nlfp/WgT5/wb8RwRN/5pVAIKZAST86X+yRv7nc4Bm9b/v14b/NR7p"
+              "L2v7Xf+zqP6u7Gf/ufr/x+Pu9fXWf+++vPW/3K+8/2d1/89eOFuW/6fV6GX/I/AfESj9a+h/UDOAhA/9n6ud/3qUp3+l/i/6zv/o"
+              "vxbz31v7Sf9/1Oz0L89+2fvfefJJRf47jZkLiv/y/gMP/dej173/p60B/xGB1B8ZgI+zgIXsDZP/D134X0kG4IX/PwTQ/w9+8/Lg"
+              "wZrZ70b/cu0XrX/2/82u8p11HjNvM5quzFF+lXztjQx0HLFody/DmJHJzOc88f9smf5b7L9gVP/z/m/BMnN8fG5nDlfiY/1r4H9Y"
+              "MoCE7/x/6ML/8jOA8vQPj//991++fdB7+wta/vb6V2D/KT1O3jhF/nfqce9X5fS/j9mOv3P2n0bTjZU1yq+SLzFmb8FxxGLhXYbx"
+              "nP17qYP/p+30h/9q/PhUS/6rbbRdu9m2Mlxs67bRH5+q/pylj7K7fbPt1jDsr7f/Qc8AEr7wf7Ys/8vNAJrV//HMy7dfvl3+Hf7P"
+              "/mUgvpDs/8P3ruy30z8yX5H9Ruj+n2L/D/5bedLajYxz9p/24Kjtl/1Zivnv9F6q9b/XyAF4NT/39u/53w3/2f/JY1+vUsymvJDb"
+              "G//R8kcGELQcoIT/Kf/4/0P6h1Tw/E9kT/6MMoDv3y5ndp+HvxLyxFPfHy9lv53+80ul7J91sD9K9utx0fD/0B+8qL/Pe9ab7m1W"
+              "UMx/r77s/LetAhSxn/Un//8v/Df8L8fiZvZ/IcT+hy0DaEQWUNL/VF383wqt/7l7fyf8d3+X3w/L0o+B+F4GYGu/rf7Lldov/e80"
+              "/L8ch//18P9CiZY/xQn4b+s/9QKQzy0tO3M321paPj7XboyRnIrRox+fWhlWt5bbrQx3JvcdoS1mU9SLQEeh2HdkKia3F0e5lT9K"
+              "Z3LyWEvLviPU0//jUx+fE1fUOiiuZDHbu0zb3Gyj4+xuf3yOfm5Ez4C9xeNKhMf/sGQAiYb5P+cwB4BP/E8F0X8tt36Z/S/nDv9x"
+              "05z7A/HCsX7V6F/M/uipPuG/Hr896X6eG/hfqf8XDO2Lt/zhv3393+z/0UHyuaWF3B1Zbmmh179evdlm9Z+2n4q1tEweI/n3HaH9"
+              "jg7uO0Kv037te/dYWI8ym+I84evVlpat1Z25lpbdbXqWHokr6V3mK6BVVRezk8c+Pre7PZvad0TkF43Rf7xoIANozizAjf/P4H8V"
+              "MR8n/1+WNdqv3VJ1pwzAXv/vT/5NWfoXt1/6f5L9/5UX9+Upd9Pn/On/WJ38P1Hof97+CyXsh//24//M/otX6fGPT5HqFEcHrf6r"
+              "dYPFLNcHyPDOJG0t9pPteopW4yhto5wl8FloxB/VAaZi/Cwf8eNzrXtH2NLzBB6jUO/+A7fy1y0LyCED8F8OYOd/4RjAGvu/VZX/"
+              "SX/7n8ge/JnF/5Ij/b8/bl1159tle/3jaff6u7G/L+9/pxGH/qB53M5+7auvhb37D2uXlzj7fyGvvvTf2X7D/274X7z+b/ZftLfN"
+              "8hb6L16nngLqB+CqgnosuRXtLe89oKyAegAmj/FW/Jzch/0XX/X0v3z7a54D5JAB+C8LgP+1HwHwtOsb6b/Lu/wOdVkzgI2l0vp3"
+              "x9fLHOlvtV9t/Xeeate8ctZ+zd5Gf/FdfrW9/5D8f8PG/16T/70l9Yf/5fov2vEfn3PnP40K2JkT7Xtr+5+P0jY6eUx9nXynHgdu"
+              "4wv/ze1/6iFoROV/vMIIdgUgjBlAoob+X4L/tZ4DaCzvf1l3+B/qsvbr9/93Zfq7t9/s/5envJuVr/b3+Pn1ysj/v5wx+58fB2Dy"
+              "v7j98L9c/9tGuSVPqrvzfzF7s43H7Klbm49CvQQ8qm9njl3fd4R6+NUj0qgA2f+/70jrIG3Zu0y9C/XSf7zKCHIFIJwZQKKG/kfh"
+              "fw2jW/vmbT0DKHte38KRfXIdP7f6R11X/a36v3nq5aDf2utB/Cps/xuRF1/O7lfc/t7u3m74X47/1K9PVfeVYbf1f96j3TK/8i3j"
+              "KLf2jsJj++kuA9Gv39LSu2w+Io0HoDH/NDagM0nj/2ms4dZqffQf9ySQATRDDuDO/+rnAC5P/3L83/C9/4nsyb/95l2Kcuf0L8wA"
+              "vp1wr3+59rP/J/f8f7ikge/a+H+619TiZ/+L2Q//65NXqGP/ghjjnkZw/G+eDMDbLED1X80AzP5XnwE0s/9abv3fvnmb/S9/Vl/r"
+              "en6jo09Pla2/K/tV/9889duTC2j912T8n73/xe2H/7WOziTdEfj1KvRHBtA8OYAL//MZwLOq+gCa2/8B7aXhf3n2c8z9izUDsN7x"
+              "F08/PeWF/ar+b5668R+o/teo/X/a6r8b/eF/bWPyGNfrgxq/q4H+NcgAcsgA/JQDkP99pfzPZwDf6uG5/1vu/KfZ/4LrfyJ76Nfc"
+              "A1Ce/Ryj/5IoIrFV/0rtF33/Jw39O09FMrDbI/8/MY3/U3x3bz/7/5cI/EfUU39kAOHOAoT/UYv/Dxvq/1sh81/LxZPfvPuVvf9F"
+              "7efYHXTKAMz6V25/34d9p05+KFv/3/Sh+u9t+38vAzjtIrrtgvz//+A/osD+WurveQaQQwbgnxxA9z9u778pB4D/VVcA7nV9VVgB"
+              "OO5G//Xjs8ef2WYAqv7l3eVnsV+Prg/Z/zeNmE9h7J937f+9+v/pE1Xob/jfAf8R9dU/6BkAcgDf+u+++h9w/7Xc4T999S5F+fbz"
+              "Or7PBjVH/au1P6//h0L/zl+h9e+1/yIDqMR++I9onP2eZwA5ZAB+yQH86P9bofR/MXvy7zgDWHdZ9Zf2c1wetdM/WnnV/0MZJ02t"
+              "/91ltP5r4n/x9n93sTD874D/iEbojwwgnDmA4r8e/vTf0L+0/3F/+5/Izf03+//Vu+Xbb80AWP9odT3+H1pa/x+++SHp/92HaP17"
+              "7v9p1v9ERfbDf0Sj9fc0A8ghA/BHDuDSfyMHKPTffQ5Qtf+poPtPFQAaA6BHRfZz7A4NJF9vjy0V6F+F/Wb93zw1l0Tr37vZhcl/"
+              "o/V/uoj/3fAfUZ799dcfGUD4coAy/E/Z++8uA/Ci9z/o/idy2yn2/6tS9h8vtoZv1SP9TfYL/Q+y/x8e/Hfc9++l//3Z9NhPqf1/"
+              "2jEDcKk//Ec0Vn8PM4BcYzIA5ACF/l9y9N+cAzj57yYHqNx/Wf0Puv90F8D6v987/tVxpwyg/vYL/w399fjjqf4s1PbuK577IPN/"
+              "+t847eA/2X7anf16nID/iMbqH7QMAFWAhGf+248BcJcBVOl/Khz+Ux/Awb+75+B/I+w36485/71u/S/kDm1N/5Nj6991yx/+Nyoi"
+              "mbVV/5y/8frXNgNYT19M1jMD6M9ubTRzDmDxX88A5ir0v3gO4J3/PwTa/0Qucv+P7947fs+SAdTPfjv9hf+X/gUj/7xu/f/D+F90"
+              "/39q9b+8lr8RHfC/IesCnBkq9npr341UNcfvmRhZdnf+33mgP11tIzOA1sEbqWL+dyxNTVdi/L1U62AlGcDF1JmhZq4DmP2frdJ/"
+              "5wzAvf6V+D8XGP+pD+Dgv5L/FLOV2X/SG/u78vaz/t/9c+epdg2tf+/a/nG9dfHlF//X1Pq3ZACu7afWP/n/f+C/LmZrn4jidlYa"
+              "N1Li+KVtr7X/5pZ/tW1/X/lfQR/Aeto+Pyjuf2EG8FQ/TiKXaPq+AK/9d8oA4L+6GtB3x2UG4IX90QrsV9v+3/3zd//85odd/72Q"
+              "g/9eyE/2j2U/yPzx/l/OFPb9nzhdaH0p++nrDfhvcrd2x76R6plwfx318N+rur9X/o9743/ZGcDa6oF4Jf5bc4B76Z5YPIcMwPA/"
+              "7qX/9hmAV/7z/78NtP+J7EbyS5kBNMR+2fp/M+//y8HDmf7sGKLq6Dfi0OaFkb/8E+lvbv/bt/WL6L/3Bf/t/J/ds7q1bzZFnu7M"
+              "rQzfjs3qbfi11TNDZ4YOxNX9oqnn0da+M0Os7sgybd/atzK8nrb3n2oBfPSR5ZXh1r6Opf+/vfeJjatM8/3TDYsW14tcDWHInw6i"
+              "pVwJ6TKSb18n7UBlkR6QmhkjOVxCYyf5LSz1xswsunoCuIyRkJsFcnthEmiScnlVjHQlm8W0E4Lj8q42IxVXcrrSSZzysmaBZKsx"
+              "bRMc+NVTT71+3/P/PafOqTqn6puviF1V51+VTT7f5895H37+4vzAKD1S+U/b9uXpnDvL9Dp9nduYmRIV/IHR3YrM69PRBic3M+JK"
+              "6Hi3snMb1xdnpnibzUx/kY5J7F8q83X3Fydq31MOZDqtsnys/r6ma++DOX9xfrp+tfyqerVyj8FJ1RXQq2KP/uJ0/ep2K2Jrehf8"
+              "Hb2LidpVLtS2WEj3F+tcH2aek5vJ0ac6NTg1MCo5Xz//SO0Mdf6nql9ne0YGRq8vEtFFRE/vlvbkOL/2bmpbUDfA68XamUYGp3Yr"
+              "ue2L8+er9Co9s1B7r2b+H1mfudQz0jOylT1f9xZPFnnLI+vnN+gnQ9dQ2P5onrbpGflo/kq5Z4SoqO63sk3P3l6u/+4UO9sDRMF/"
+              "Ow8A/hsdwM3Lb2vwP/xuPyv9if216P+fzldXbPsVtLXBKtD/71XW8ysPcmbd9dZHzroTqW54aVpPf5w4fpbJb879H7ew3sh/J/aD"
+              "//r8Z8oS/2meL32V1N2t9Az3F+nrZ2li88X5nmH++lnai/+bmVRV7Lez/Fmajkr7G/lPNCfaEcm5dt9f3Mww8eVR6TpoP7HHzvJm"
+              "ZreSqs5MXZyn11JV2ob2Zv7T9zvLExu0zcTGdJpYPFYaGKVHrL48Mfz64nSaic5XO52mvXaWp9PEbL5ae/6Tf0hVU1V6nc5GX8kd"
+              "ia3pXfBXeo6OWKNv/epqXLbwnz5lSf+d5YU0bVV7vs7/r7NfZ+nqFmoOpvZuR1I1ptM5ie/Ef/qe4vzdyvkqfX+lJF5hDU7Rq1dK"
+              "5AWM/F9I9+Vz2+erM5e2sjXnUFpIX6l5hHv1//ry5MsX0k8WRfxf2Bb8/6y2H3UD0n7Mf/H1SLWT8wC5jZMW/mc91gAK4gD06d8N"
+              "/CcHcPWNhgM4eaXl7DfH/m+ffljOVQXBpXz9i1wn/kR1Yp10/jbpbu7N37z5m9dIF1hn63+fuHC8/p9PnQ1PT0i97EcHLPpmgP+r"
+              "6cX6fy8K8tvQ/8XjLpH/cVf6g/+6/OcI/WpJbLGZyewR+uI8eQLSzjLtR4TjLnu1niDr/yr/mfN9eeL14CS5AHP+X2xLRyOC06uU"
+              "V2BHMjMl9qHz3sqq+X9xPHYemxl6dH2xL/9ug/+0veQ2M36itpc5m09nVvP8dLUT9aNb8/9G/i+VZT7h4vxqVrwij81x/8wlOpY4"
+              "Ym5jNUvEN/N/M6Nm+Qdr71zN//eMkBug7WhrereUByByM+Uvzn+dFWSX38sM/8ylGsur1vz/lRrv+fGRdXpc8wlFa4fhR/NG/tPf"
+              "n6WZirTfyp4rWNnezFwpd3ItgPk/bOJ/1nUNgCAOIBz+s+53AP/rqwH+09v/a8yW/9Gy/7lG15+I/vtPnyvY0d+PhAdouIC6B7hw"
+              "+7vcx795U9FrF9688JqGzloUpReo6WWznvCt+hr/Lz7hxn6Huv9xDfbv8f9Z8N+L/5xPl/wfnFT5L6rtTFrBf2M/gX38z5znIxB5"
+              "nfkvj8av9uWvL6aq6n0E8joE/4XjoDPvLFMFYDOzVGb+T9S3l9yW/Y+S5kvlmSk+isp53k/6BLf8P+UOOMtA8buQ5L94F6rzEAy3"
+              "5P8njfwXVX/BfyHauvZuL1H2n7L5gv+15/f4L7cWz+1WKFs/OGWO/6+UZI6A+X+lLMlPx6ZqAB3bzP/BKcFEI//pCJ3cDSD5n/HF"
+              "f78OAPy3ZgAmqg9q/B87OXaSPECmRew/vEd/zvx/+6vhyxNN0t/JAXyX++Nv/mhwAG9eEHqt8XcAnVUl/zTLfL8S5D9eZ72kvh35"
+              "jZn/4yb+e7Mf/PfL/4wD/+3jf//8pyqCLv+pmr2zLCJ+PoroIxD8F8cT+YPdymaG6v6C/2r8z5l4Y9xP5Kbavz3/qWvAi//CW0zU"
+              "r87a8cfvgjMDMqNgH/+b+S+qAYL/qap8tfZuR+jdCkab43/KC1hFOX7pEhzj/4JK/yvl8+xXLPxfSBds4/9u4n8mdP5LBwD+2zmA"
+              "SunG/3r75FhdmdCm+fij/8k3wqC/4gGq7AGoEnD434n/QnsOQHEB3vJ2ALoy/HmZ1bQLeFFTpjjfkf4uf8B/O/5TtZy4T1183vxX"
+              "6//0NSj/KcNNtXg6qzf/KZan+FY9A1XYKccvOgboePQ8b0Wx/PXFd/eITH8To5fKVKOnzjlivmDwRP19UXb+VtaO/+JqV7Mq/7kH"
+              "gQhOX7nyv1Tms3H9f7cifAOL3wV9x/V/3pJy+QtpjuTp3Vj5r5y/zv/BKar/0/bsA2YuDU5RL6Dgf+3d0nbb9G6vlLj+v1uRKwNx"
+              "5d/Kf7X+z9UE6vwj2ue2t7LUEXCvTJ2f9Az5DcH/Qn2/Qr3+T30A4H9Y/BceAPx3vhNAOICxCO7wN7LfSv8HIxdCo7/ZAeSqxP/P"
+              "FQfwcU1vXvjYpwMw6axZPjzAy6yzPhSI9raR//FTxw2x/3HtyJ/+9IH/Dvf/cZc/5ayd+K/eocd999zFF5z/c/VueYq59fh/fVHt"
+              "L+T8A3fki+vlDv3NDG3/bp2k3NvH/Bcd+Vyj5/5/6jFUs/Pieqz8nzBcrdxHfnLc/0fHZ08hziZ6/sX2ovNgYu96yQVQHyDdDbCa"
+              "pbsZrPzP0flH6udX+v97RmYucR8APZ+qSv7ntvsbffvkAl5vfM8OgfR1ljr5Zy5Z+//u1eJ6OpPIGfB9B5uZ8xv3ynwXAXVE1BzC"
+              "Bm33eknwX+5HVOw+/g9HyH9yAPr075r8f6NrfrbmAF438j8C9tvH/mHTnx3Ayp4HMPO/oZoD+GNNzPOP6wpOfz1J9pvlwwvYzu7z"
+              "Zv/xvcj/rI9uP/C/k3Qrq7+K8LsxWeXXqtWs0Q+EvCLwdrvUvfMBLPy3XQNYOoD7pSD8f1gG/x3vqzM4gDFb/ofJfkn/Q2+ET39j"
+              "J8Bz/25Hf6s+NikKB1DTy0IBvMCLTvQ/q6ztc9zsByzdfTr3+bnw/1nwP4laKtOdekmnP7+LSGcCbMMDtJP/mT3+OzmA+3sOICb8"
+              "LyZw/R/LnfOzxU9Ovn5yqEb/2n+hdvs1dKbG/TNG+i+NT0RJ/7oO1/n/eV3uDkBVJOw/G4j9L7rJbpbvXp//i2dPGfP+xq/+2C/4"
+              "/2fwP4GidWfknX9JpT+/i8inAm3HxQN0B/8nmP8FK//tqwB73AX/w6K/wQHUdHqszvfw2H/Ywv7o6M/5f+ECjvz753v0/1yL/R/b"
+              "qCn2v6zqNU15s9/REdhE+Wfdqv7afw4cP/APt8B/zPaNsZLvALrNAxD/T/rgf1AHEDn/C0ngv9vqeXsO4DRpOCz279H/wa9aQX9j"
+              "F8Dze/yve4Aa3z+/8EdtNegfQr7fXg70f1GVL/7b3Nl/3OQCgrGfo3/wv/PZn2T6d4oDyHWRA/DP/z0H4KsGAP57rqW7cfT2t+QA"
+              "Tgs1yX4R+Zvof/Clw3+Imv5Ckv818jccALuAz/3kAc66KRj7HRxBcPa/aL+yz/EA9/lZ2U868A/gP+jfFfyPgQPoFg/QFv7fDo3/"
+              "xeTwX2cF/QvVL17pP9lv7wD8sr8u5r+k/+svHVloFf1XTPH/5xc+1yC/SWfN0mD/2ebZb5Ye9Y1Z/+MhZP0F/fv+Afzv1N7A/mKc"
+              "6J+qOvX4m7sBjWsDtNYBvF5cKrfOA3QB/wvgf5vpX3cAcxtXf/d6zQGcNHqAl3xn/SX7ByX9b7x0v5RrGf0V/l+Q8sd+33F/0Mjf"
+              "kPsPHvc7uYHm2E8C/62Sd++HNffXbapws5N+zaIVAGjuzMyUM/3F3f/hSZ3pYyeaWaTXDzgzxT6AVgqQcwL9OoDBKVoxwK8D2MzI"
+              "1QBa4wK6iP+KBwD/W8b+PQdwc5YdwMm6CzDyX5f9DfqfeTAoq/5XhlPrcxsrGy3n/wUnBY/8HRxBIPa/+aJZGpH/KT2Fw37w3w//"
+              "zSvtGJkr1t1vP/95NpB75N96/vsVrVPYTA7Akf9aVQCx3q/UkwXx3PlqfW3C0DyA/Ff6XnnmUmfy/6qJ/1nwv5X03+beudniDcUB"
+              "nKyT3T/7a/RXev4y4xPV1tK/zn8b1mvQ35P1ttmAVrHf0QMcd9Nx3/T/ByP9wX89/rsxXM7diQP/vfP+SeC/eQahPwfgwn8NByBn"
+              "AqmegFf978vLKQLhegB1XlCn8f+q7j2A4H/49N8W5Dy1fvKf+k8LD3DypZPa7JeRv6D/nV8dfCk7O1Fd2VhpI/+1I/8gcX8r2R8k"
+              "7m8q8hf0B/9lzZzWv/0s/eEU8T9VpXvTaS1dObl3cFJ9VkhM2eOV93kdYHXuDu3N6/KyS+D1/Wm1fcl/mi/MZ5d70so4Yi1imvLD"
+              "a+nSyrqq51DdhbhOeo14TI95NV6+xz5VvZXlFX4l/+ksYh1eWvlXnkVd6VfOC6B1fXm1ft6brno6TZMF5Aq/g5O7FXncvnxfXjiO"
+              "VHVmiq9Q7quSnq9bfNrWK1zN5pQrlNN+6dkatS38v77Iq/zypKD6T2FkcIpWBea1gAen1Fie9qLjkOTMPzUDsFuh6P88/xbUtuF+"
+              "AeEX6mdVXMRWls7Rl+e1hnn1YDE9kNck5hWDB0afLH7UmEj40Xwn8P9QgVcA0OP/TQP/9T1Ad/I/KP05C5D53Z4DeMnVAVjYLyP/"
+              "O6SXZou5NtCf+e8v7vfL/miy/nFkP/ivZviJqDTDh/i/VO7L01QcsaY/U9b8rDH+31n+LE3Zd6Idzd2RVN7KymdpZkyqSuch8gv+"
+              "i8k96pp+mxl2A7R+vzpjiM5tx3/K+3P8L/nPTBdzfGam6OqJwer8He65k2ehGT28Zr+V/8YZftNpep22pvMRHYnmfPbpNB+XZvoI"
+              "/m9m+POjq+E5ADTrR67/J/IIxvjfeoW52rkWalfozv+d5YXaufk1mgnAf/PedKVyMoCR33bxP2cAvqa5hNtfZ3lKME0CcuM/zRKg"
+              "GQK09ZH1gdF7ZTP/aXIkzRWkVzop/jfy36sHkHQ/gAOIhP9Fwf/ZWPJ/pSn+kwM4f+3G6YM1Mf9PerBfifwHBfu//dXw7y60PO/v"
+              "HP8nuOL/Yqsr/kb2g/9CmZKo8Bvz/zTZxZr/F88a+U/za/mZrax8XRKa5/AIb8B7Cf6L7XkbNe5fKtOV0axe44xhK//frfNfclTm"
+              "+emoExuio86Y/+e4nzruaL/VxvQfOosd/9W1esdKYnIPn0/uTVv35VezPN9X7i8n/cjvVdbb85/ifvUKmfF0he78H5wih0Cqc3uD"
+              "8iBidqDI4qusd+c/ZQAGRon7dR/R8AQ0RdCJ//QadRXyjMHBqduLdf6XJP9vLw5O0SzB+rShGv/nOoj/Jw38H3fsADTx34cD6D7+"
+              "N0t/1oXqdyM1B/DSoZdsPMCZ5+zZv0f/T156/tpEdWVjJSb877Ks//Fm+/2M+uZZ8J/5L6gv+E9fKZtv5L/xWTP/BbvVjoAx08xA"
+              "zm5zFtzKf3WuIM3kJa9BlQJ5RJ4jaOX/uy78Z56KR0b+01km6meRvJ+on8WO/8Y+ApGjF/yX742zAeK4Yn/ZJSBqFVw5cee/+QqZ"
+              "4XQ0L/7TXEBZJahXDigPT1c6IqTLfyI55/Dl60xzd/4L4vOrRv6fr6+AvJAW8X9ue257roP4P6zwf1zpArzpXAHwMQ2w2/i/EhL/"
+              "KQuwln+75gAOKhN8DttG/sR+NfJ/MNLqfn+9/j9U/P1H/nv8Pwb+Z2psUPlPf9P8esFZpqz5WX/xv+C/OrXHzH+uCgjNTNFkYcoX"
+              "eMX/oufPnf/G6b9CdJbpNOUGvON/I/8ptlf5b6wOUNZhOk3ntIv/xb52fYTm/r+ZS8YrtI3/h53j/9WscA1UNxgr0ZVaewG9+C9f"
+              "9xP/u/FfzBOm75n/pLmEuwCV/8NW/jvOAjTz/z74Hwn92QGcWh96xegAah7Ahf13Bl9/6WZ+otpe+kv++8n6f9zl9/nZs1/w/z/A"
+              "/41TVe7Io3o08ZWq9NyDJ/hP1DY/K/jP/YCy/k9dYk78H5y8laVj7SzT34L/gvLG+wz7i5uZmSn6Tq3/01c6124lVaVeOLXf343/"
+              "fObdCu1jvDufzkLfqfV/+rqzPL13Fiv/U/XPbKLxmfFXOs9uhev11xcHJ/m4vCdtz/0CdEzeN1VV5/848b9+hZeMV8hdfVTjF1fo"
+              "XP+v37NXr/ynqsR/vtJc/Urt+E4dgrQWkT3/Zf1/M8MugJ5/stAz4s3/rSx1Bdyr/QYR7e+VKftPVQDiPx9NOoCkugBP/hdd5wCU"
+              "dR2APv2Tz/+VkPlPym0c+UO/MQtwRkpk/e80Iv+h4dR6rrqysRIL/qPi3zz7G/w/Bv5zb99n9d516sRXHzHp+/LU+2Z+Vt2TaH5x"
+              "nvr8NzPkApz4z134PcMzU0R8wf+ZKT6yuidJTvmjTADdISAe01FopR/m/4QG/1NV7ri/vmi+/09O4eMOfu7+I61m6RGdxe6+QV6n"
+              "hz8zdW++e1+wWu7JPf9MfvG9yDi48d/+CkVs3zO8UL9Ca/9//ecxQj8PYv3MJeq158if+/8XalcqswCC77VjjVC1QfLY+Pr56tdZ"
+              "qhwQyeuV+xId6+vsZsab/0fWqeN/cGrmEtf/ac/NDOX/z1fplddLyfcAgv/P+eD/TQf+3wf/I6I/ZwGO3r4yfPClb39l5P9e5D9I"
+              "cf+dwbdfWptvf+TPOr+Cin9Y9Gf+f3hsYh38b6dk/t8oqqFHP92PK/Vxlv0V5sLUdvw0Z1Cy+W9YB9CrB0DTAXQL/1ci4z9nAXbn"
+              "PzlNWf4Hv2LuK+yv3+f/XBu7/a2auN129r+c5Iq/UVvP/unYn/pA4Hjyf2bKbWWhuZDW96ezxJv/M5fsr7DTHUAyPYCR/8Pa/L9p"
+              "0wPo5gC6g/8rEfO/ztRq5neUBdgT5f0HSYdeWS5NxIj+JDnzT291vzfbP89Pi/XBIv8+nuPL+gd/+ubYrWOXjj3xGxA4fvxPVXnF"
+              "oWjpL84SX/a7X2Guy7IASXABxP9DNvwfN00C0LkL0M0BNMX/UjL43wr6cyXgfunkK3u9fnW9/tLwbNzYLyoATlN839SRn+k9hik+"
+              "ZwPO7z3uX5rsD0J9zvt/c2yrRv8/Hbv07G4RBE7mbN8JqAscQNI8gOC/sQOQewDc1wG478sBdD7/V1rG/3oWYGN89u2X6hV/qgaM"
+              "ptYnYsd+9ioPPnrtrJ7OvmzWcR29qKMnzDql6oAPfdPH8Xvtj0/6f9NXI7mirZpuuemY1J9q+vDYJx9NVMHT5NEf5I/IASQkCxBf"
+              "F2Dgf8GW/w4O4L4vB9Dp/G8t/bkX4Kfrhy9/MXLojXOF89V40p8dwJGV135z/OwTRr3sRwfq+magrhcCKeWtP9voFqnPqhrL+w74"
+              "qPbX6F9fvUdLx6Qu1fVhTd8M3CtcAP1BfzgAeIDW8r+owX8PBxA9/8e7jP/J0dzGRDV1+7tr9xY89am37mroi2iUk3riwi0fDoDy"
+              "/ree/fMLn+Su1ET7X/Glews/vX2h+i54anMnYH8xim3DOWa47KdztYPY/UU5RSimDmAjKQ4gbi4gRP67OoDO5j/or+MCOkkXqvoO"
+              "QET/f3sV8XvY6svzmjthb9v8MeVsn7BE5zJO3m3NvQCbGV4joNneQFpDgFcGyHV1FiBOHiBU/rs4gE7m/wr434VOYaL6xMveDoDv"
+              "8+O1+/72Kqr3cZ4p6PwarY4nVwji9QKp112uHGgf+YfLf6HVLK+4Ez7/vxpSV/jZWf5qyLy2T3BdnOdVAZfK9DUXlRpr/ZrnAcbR"
+              "A8zFg//XFP4XjPwfd+H/si8HAP6D/52WJ7iw7u4A5D3+4H/8ZZwaaF7bR0wC6MuLVf1onVuvvH80/Bcr7kXB/4HRtYp41DvJawSH"
+              "xX8xn4A/k1yEHsA8FcBpSkD7HcBc2/n/YNGN/+Mu/PfjADqX/6B/91YJLqx/M8AO4Ika6Z3X9wH/w86606q8tJK/mADIK+4OTtK6"
+              "rvzsVn3NXXWNXt6WIvjriwOjcrXeub0Jd/T6bmVmir7nlf9ldoDr/JuZW1nO+Pfl5fmNx3y3sV7udHpmillXn2Y3zCvq00QCdZ3d"
+              "/iJl9cU7kuv8cM5dMJ7WxWU3Iaf29U4eyPdOfjU0nZbMFvvRKrz07PXF6TRtwZ0DvQ3ncHG+d5L/JsYb4385VXAzw9v3Nq6BJgzQ"
+              "u9qt0JUM1vdMVWkqHq+GLHL8Yv1fOjdtT+em53mOovgqHAB/Nrz6P635P3Op9jqtzs/fj/D3vCJwz8hq7adSnyc4xXv3jNBsgMEp"
+              "Wuef1upNVWm6IElM6FEfi6N8TUfZNk4G3JvzV1/bd2D0yQJ9X/stGqE1kDvVAzD/D+3xf9ie/0Uf/Ld1AJ3K/xXwv6u7BFJffpNi"
+              "B3BAcQDWWb7gf3giYqSq9C+94C+tOUuPiKnMf6o0m2f0SFbTZCCZyTfG/7ROP2X3Z6bEFD9JezqPWOeXHYE85q29Y05sTKd5ds50"
+              "moitTuohMk6niZXETaIrrV4v35HMvZMroMk7dASeqmtecZ/YvVSmK5VZe8pK8FciPBGbzjVW+mqI3ICZ/18NGTsKaauBUV6/Z2Zq"
+              "Z1nlP63lT4/oePT58p6rWV7v5+I8zQvkiX+7FdpGnps/E3P8L3IAfXki+PXFhTQ9orm99EnQDCD1e5oawI5gNWvH/8YncenrLD9r"
+              "7AgQ8X/9KNuN7Rz4f3GeXqP3QNODtrLnqzS/6EopWgcwFxv+D9tXACwOwIX/JfAf/O+WHsHUl39O3XqWHYDzyr7gf7jTf8TkXTEB"
+              "eCurrs4nsgJUo7fjPz+mmbdm/o+VhGMgaqvT/ej5nWWiPGUVxKvGY75bP6acnStm7d4yTOq9laUYnTIVRMTNDLGG2WpeRb+/SC6B"
+              "vhJXrfxnojLr5fQdIj3Rm7aQs4FoWzP/zXN9vxoSe65V6D2o/JfHUvdktpPoHVCfhHg8aDq3Hf9lFYB+UsR1dgGcF7D7vva5j9jx"
+              "n2cI9Rf5+Qb/9zwA879+lPrj+lEc+F97D1NiZrCYHlyfXLwdtQOYaxf/rzVWAHReA8jBAdzXdgCdyf8V8B93CGwc+fLPfTUH8Czn"
+              "AOxX9Qf/w9T1xc/SnGsX/Bdr8hr5b6zqm/nPM/7M/Bd7mjsCKPInNlIu4OI8xefmYwo2S8IJ/sucOj2mjP9uhTLmFDuzV6BcuZyb"
+              "JzL+1Ok3MzVW6svTK4L/vSb+j5VU/h/IX1/kfIHcUlyDNf9v5T+7l9W6RzHyXzoU2dcgpwzSO+dqAMf9g6Zz2/Of+wG5OlDn+qRk"
+              "vuH7KfG9G//F8wr/lX6A+qs2HQGDtU9Yzf/Te6jXI7a5ctCoQbSgF6D1HkDl/3Mm/ttNAsx63wNg6wDAf9C/c+8PPLLScAA10ttP"
+              "9AH/w68CEHMF/yk7Hw7/7eP/uXplnbsAKcdOMbzxmBMK/0V0bB//E513lomvVBuXNX/jzF6eakv7ULTNOXYd/i+VNzM7y1wR8Ir/"
+              "7fjPe3EVwDn+l/xX43/1Vb34nz8Lqv2HEf878J8fu8T/Kv9Z/H3PyPlqa7sBW+0BBP8PafM/GygD0In8R/QP+ksHcMvkAMxr+P/p"
+              "2TL4H07FpV75XypL/o+VuP5PhA7Of+73k/V/4SlYxETu+Kdc9Wdp7h2w4z8xjehOV2Wu/3PVfDNDXXRUCRicpGe48k/vSF11ZzrN"
+              "1XTqapTUJhKLbj47/tPRKXcgOva4Bs9VgdXszFSqSh2Ibvynd3ogL50Gn4cq/HQMekbyX9b/NzL0DnbrPYeDk8ZzG+v/atWBPpvd"
+              "+pUR/+mT426/3Yr6vVr/p6/Eb+J+bS8H/lOXoMp/fizr//RV6OvszCX+VIj59B64CkDO4OssOYAnC+H6gPh4AG/+j7vyX9cBdB7/"
+              "V8B/0F/Rdwt/elY4ALsZPuB/mP1/RGCZ/yfyUxd6Xz54/E8d+ER87t0fGDXSn6kvqwwiS8AkNPKfODhdvxuBrkewnDrhRUTM3XLE"
+              "SHId4v4A+bqIrfnxdJpzBILX7ESc+U+1BBmpD4x+NST8wFqF7hfonZyZcuM/nZHvKDD2//OxNjKpqtwzVSVy9wyTrxAd/xuNs9H2"
+              "6iM+Ct8jIPsO6XOnHADxP7f36V9ftHxf78on+pP4bouL8/b8rx1zRGypPlaOotC45rDq9w7MXOL6/0K6Z4Q+MaoFfJ2l7P/MJdER"
+              "0EoHMNcm/ps7AMZd+a/nAMB/0L/TVwa896mzAyD+/xn8j1ybmf6WTkjMxXCFfa7dYzJAvNcLnIuFByD+8x0Az9k4AD3+6ziATuM/"
+              "on/Q348DAP+jFVOfosJUtbvpT3lsvoMPHiDuLqD9HsCG/4oDGPeoACxrO4Am+F8C/0H/pOjKR/YOoMb/Y3/G+v8RiWrkvH6Put5P"
+              "97Gfuv+NdxHAAcTbB8y12QNI/p808X/Yjv8mB7Cs7QA6i/+gP+jvpE9sHQD431nKbUxAneUA2uQC2usA3Pg/bF0FcI//WQv/l8F/"
+              "8L/r6V93ANNWB/DNMfC/c9gP+newB9joJg8wsfGtC//t1wH2zf9SZ9X/V8B/8N9Vv57407Fbz249K6N/8B/0hxLjAFruAtrlALz4"
+              "bz8JyL4C4OYAwH/wv1vov+cAjm01sgDfHNsC/1uyLmC03X9gf1c5gJa6gLm2eIAL1eb4r+sAOof/oD/or6MTvyEH8M2xmgP4H+B/"
+              "NJL3+XMXIE2Bsd+S7jJX5/mA/nAAcXMB7XAAF6p3rPwvuPC/6M7/ZfAf/Af967NgTvzmEuUAyAOA/6GK1sS18t9txaDP0l6ZgVtZ"
+              "dTUgO/aD/l3tAVriA1rtARr8v2bif8GlA6DotAqAmwMA/8H/bqI/O4C/v/Bh3QFs1f4m/k+A3SHF/X75772dcTVAK/tBfziAVriA"
+              "1joA5j85gJO2GQDbewBsZwG7O4BO4f8K+A/6a2ui+sTLHx77U53+Hx77+4vgfxjie/17hsdKxH9eP5bX/6HnONfPa/kKtyC2T1Vv"
+              "ZXlFWXUdYaoZ8Ba0MrDwAXK1YNqfpsuLfUFkeIAofcBcCz2Alf/P6fDfwwGA/6A/6E+6UH3i7IfHSJeevVcAu8OO/2mNfPrK6/ET"
+              "44nqqSrPCDLH/7eyt7Kp6m7lszT7BJ4ZxPsK7qv8z9X5z6vvi33lnDuo6x1ARC5grmUeQPL/UIj8X+5Q/iP6B/395wDe/uhvr/79"
+              "v94rovofVf6fZvMI/i+Vme52+X+aNafur+7rzH9eTVdMuhVzbCB4gCh9QGscgMp/wxrABSv/m3EACv/XwX/QH4LCrP9L/nNET6vg"
+              "2vFfiPZfKs9McS3Byv+cwn8xjU/uCxLDAUTvAVrhAAT/LTMA9hzAuJMDMPHf3QGA/93Of1ALag3/mfjq5F/Jf3kXAM2X31nm2r+Z"
+              "/7kG/ycM/E/uVB04gGS6gOgdAPH/Wyf+F8D/SOgP/kNQU/zn7j47/nPlf6lsx//BSarh0/2DVMnnagB19fFr3EN4K0uz7GmKnpH/"
+              "vO9Efd+J+kpDYDE8QNQuIOpOAG/+n9Pmv5sDCJf/lWTzH/SHoCZENX6Kx+34L7r67fL/3MPfMzwzReTnOwd2lnnfneWB0c1MrjFL"
+              "cHCSagMq/9V9JzbojgNwGA4gehcQrQMw8v+wTQXgnMEBuPPf2QEkn/+I/kF/qNNX9sed/vAAcfMAUToAe/4bewCd+Z8F/8F/0B/q"
+              "IPaD/nAAcXMB0TkA4v8dD/473ANQ8uMAwP9u5T/YAoH+EDxAMx5gLiIP4J//4x4ZAHsHkHT+r4D/oD/U4ewH/eEB4uoConEARv4f"
+              "0uL/eIAaAPgP+kMQIn8IHiCYB4jCATjx37kDIFgNAPzvPv6DLhAifwgeICwXEL4DqPF/3roCoNkBnHNyACVdB5Bs/iP7D/pDnct+"
+              "0B8OIBkeIGwHoMH/AvPf1gG0hf8V8B/0hyBE/lAnOICN9jkA5v9dW/5LB+DNfy8HAP53E/9BGAiRPwQPEIUHCNMBmPl/2NYB6PA/"
+              "27H8XwH/QX8I9IfgATrMAdT5P6/y384BnNPoAHDPABj4vw7+g/8Q1F72g/5wAEn1AGE5AMl/sQKAbQbAmf9FvQwA+A/6QxAifwge"
+              "oHkPMBeSA1D5Tw6gOf47O4Dk8h/RP+gPIfKH4AE6zwGY+H/Nif8uawAUwX/wH/SHWq+JjVTu+VefO/Ldf7v7iD9999+eO3Lk1dRH"
+              "oCM8QFI9QBgO4EL1hg7/Cy6rAGs5APC/8/kPHkGt1PfFq//bL/fNyvzPCub4wgMk1AM07wC0+V8IlgG4mXD+r4D/oD8Uw8j//u+/"
+              "e+RuCLr3SPbfwEa4gGR6gGYdgA/+F5qpAYD/nc1/EAlqpe7//u4j4QkOAA6gexyAM/8fLB4uuGUAhrX4b+cAwP9O5j94BLU28//d"
+              "I2Hy/94j36MKAA+QSAfQXAZA8P+ugf+H/fO/GCH/y+3i/wr4D/pDscv9N1P3X3u+cI1+awvX1v5RPnv1f1sZ8ejTW1n+bqy0b99Y"
+              "CdSEB+g0B0D8v+HBf80eQEcHAP6D/hAUllK54PSf/bcflD/335GvvPOpmQ9b2Uef5u96RnpGwEt4gLh6gOAOoBX8vwn+dyz/QSOo"
+              "1Xr+1eCx/w+mPzIHYNcDwBkARP/wAJ3qAELlv0sGIIn8R/Yf9Ifip+eOBOV/4ZqZ/4Vre97gH61k4AyAiP6n0+/t37fvgzO7lYmN"
+              "g8X3e/fte2+/qBBA8ADt9ABh8f+QB//PBcwAgP+dx3+QCGqH/K/2I7SyYeb/yoZ47fDjdlx49On94xz9T6ff7x0r7VY+OENu4Cen"
+              "OTNwEH2D8AAJdgAW/l9riv+ODgD87yz+g0JQN/B/K7tv33SavntvP7P++uJ7+yc2yAWgJgAPkHQHYOW/ewbgXMAMAPjfSfwHg6Bu"
+              "yP+T9u27vshf5Z+Jjd1Kz8h7+9/vRfwPF5BkB9Dgv7ICkMgAHHbk/7kAGYDk8X8F/Af9oRjqSOD+v91/NPP/yIDXGkCS/9Z4f//4"
+              "+72gJTxAXBxASPx3qQGcC5gBiJL/s+A/6A91z/1/HwW//+/+Oyr9HyqrCJ7/1J3/PSMfnCEHcLBIj68v0ve/nQL/4QGS7AD2+D//"
+              "QHYA2DoAlf/+MwDgf2fwH/SB2r/+T+Z/NrH+zz9O5Fgy9qc5QE4MEPznjP++fe/3vponN8DfI/8PD5BkB+DOf6sDsOP/eAfyfwX8"
+              "B/2hmKpSvBfy+r+FAkgHJdADhMZ/ZQaABv/9ZgDAf9AfgsLS8r+Fyf/xfwHjoIR6gKYcgBf/D2vxfxz873j+gzlQnGoAN//tXkix"
+              "P+gPdasDOBUN/y0OIFn8R/Yf9IfiKvHv3vfFZuYAibo/Mv9Q4j1Ak/y/o81/pw6AcfC/g/kP5kBxoz9pYiOVe/58cKU+AtGgjnAB"
+              "AR3Aqeon0fC/CP53Cv/BHCiO9Dc6AQjqag8QGv+d7gAYdlkDwCsDkCT+r4D/YD8E+kNQkjxAAAeg8v+ukf/XmuR/MRr+V8B/0B8C"
+              "/UF/CB6gSQfA/L/R4P9ddQ1AZ/4X7PnvlgEA/5PHfxAHij/9wX8IDsDOAQTlvzEDYLMGYEfzH/QH/SHQH4IS6AF8ZgAE/7/wzX9/"
+              "FQDwH/SHINAfggOITwaA+P+Jhf+NewAcpgCcC5ABSAr/V8B/0B8C/SEoqR7AhwNIBP9L4D/oD4H+oD8EB9Bq/h+2479PBxAV/5fB"
+              "f7AfAv0hCB7AtwMQ/L+REP5XIuX/SpfzH7yBQH8I6hwHAP6D/6A/BPpDUBd5AC0HoPB/Phz+2zsA8B/0hyCs9wPBAYD/ceQ/6A9B"
+              "iP4hqCM8gIYDcOL/d4uh8b/oj/9HwX/QHwL9QX8IDiB6/udd+B/gDkD7DEA0/F8Okf8rXcp/sAYC/SGoGx1AW/h/Oyj/K+A/6A+B"
+              "/hAEB+DDAfjnv2cFAPxPPP/BGig59Af/IfA/3AyAJ/+dMwBFPw4g7vxf6UL+gzUQon8I6t4MgJn/d9vM/6NW/pec+L+cHP6D/hAE"
+              "+kNwALHKADjxX6MCAP4nlv/gDAT6Q1A3OYCw+B/AAcSc/92V/QdnoM7j/wdntrJR/csd5bEhOICY8N/iAELjfxH8B/0hKBz6/+T0"
+              "vvqf9/b3jBws0jO7lff2T6fD/vd6t6J/7OuL+/Y5HwOC2ugBHB2APv8Ph8X/283f/R8u/1e6iP+gDJT82P8np9/vvb54ffG3U48+"
+              "vW/fq/PR/Ev926mfnNbf2p7/TxbtXQEEBxBD/s/r8f855R7AcyHy/2hn8h/sh6BQ+S/IvFt5v/fRp6P5d3r/ePP8d8oKQOB/HHoA"
+              "3fj/oCn+j4P/seI/CAN1SuVf8n9i49X5ffuoBrBv3/7xiY2x0gdnqDLwwRnOu29lKUPwk9PTadqDaMw5g/d7Rd2gZ+S9/fT41Tw9"
+              "nk7zo7GSqDHQUfnv2rny7/dS1eG3Uyrh6XiPPv3bKSY9H//Rp6ljYP84H4PPzfuGX6WA4ACCZgBOVd/ucv53R/YfhIE6k//E9OuL"
+              "gtFb2d9O7VbGSo8+TZwlb0CvXV98b7/g//u9u5XdyqNPf3CG9n6/l1hP1CYXQa/TI/YCMv7nY7+aJ/dAHoO2YY2V3tvPvoPozn7i"
+              "ySKTnxyIjP+n03RUesxHh8D/5PL/uaD890t/8B/0h0B/Tf4Lcbz/wZmeEX7cMyL4T9sKtgvesxOYTtPjrazo2DPzXx5NrRGI6sNW"
+              "Vs3071aE8zDn/9/vVa8TggNopwOQ/P/Cif/XvPh/LsH8X+kC/oMvUGet+Kvyn7hLDGdG71aI/JTDpy1+clqwVvLezH/jMYnntC95"
+              "ADP/5dHsegTEsV7Nf3CGcgFm/j9ZJA8iKgoQ+A/+dwX/QX8ICvWuf7X/79Gn+XvB6J+cvr64W2EuU91f3MGvE/8LknOF38p/t/if"
+              "6/+cQXiy3o+g8p/vIaRn7FwEBAfQefwfb5L/dfpHyv9Oj/7BFqgT1/xR7/+jer5kNK0IMLFxsMj1/v3j7+0n5m5lZf1f5T9R/yen"
+              "uf7/3n6q61PXHnkK5v97+9VjU6bBXP/njkKK7ilvwC6AXu0Zkfynr3QfIB2bjgH+Q3HJAGjx/1or+H8U/Af9IfBfi//cV//o0/vH"
+              "RbVeMFrt96c+ANpuOm2f/yfW8/0CfD8A9+jT9tzbR4+I7oLZ3Nv/3n51NUDyFnRG6g4Ux6MtxJnoMfUa8p0FdF3gPxSXDECL+X87"
+              "RP4XwX/QH8KK/zqyy91DUDdmAKz8/6RJ/p9LJP9BfwjqZP6PlTgGp6w8fwdByADo8t95BrAe/8e1+X+0Of4XwH+wHwL9zavvcT7/"
+              "/d6o1giGoMTzP+/J/2udx/+VDuU/qAKB/xAE/seM/7dD5H8R/Af9oe667x+C4ADCdACC/58o/L/bcv4fDcD/ioH/4z75D/pDEKJ/"
+              "CAL/m+f/uaj4X3LifwH8B/0h8B+CwP8m+P92a/h/Oz78X+lA/oMnEOgPQeC//iRgL/6rdwBExf+jAfi/nAT+g/4QBP5DUCL5/yC2"
+              "/C+A/2A/BP5DUACqYhVgn/y3OIBzvjoA/Wf/6/wvRcH/zsr+gyQQ6A+B+MHVvR0A9vy/20L+Hw2N/+e6kP8gCQT++9VSub/Y+UxM"
+              "VTt9zcPw6dhtFYBT1bcSw/9KKPwH/SEorvyP6l/ZsdJXQ/LRgfzMlB0veye/GtpZ1jneV0NyBmBw9U5ebHpdwovzvZP2r/QXByKe"
+              "eTAYwvU3Q0w6v3zUMzxWSp4PiDf/H0TM/6Nu/C/p8H+2a/kPikDdGf0vlTczPcM9w3YU1+G/E0n1j+eP/6tZ49bicbT8F9pZjorS"
+              "reW/9bclOv63ygfkYs9/pw7AYV8dgHHh/0rH8B8UgbqT/6nqwCjxM1XVz+Lr8V+fZv743ztp3Fo8bg3//byvePLf6bclev5H7QLA"
+              "f13+V8B/0B8C/2ss7xk2ZgMGJ3uGp9PEVOL89cWB0YFRzuOnqqvZr4YGRuhvMzMb244MjNC2lPsn0T6P5wdGvhrqnVwqy33WKjNT"
+              "dCQ+Lu05nZbbjJU2MvQq81AQl10HH1eeXz7unXw8T+edTq9VOGPPx+RHpOuLnJMQlH88TzX9i/N0fatZ8cqBvDz3zjJfe6rKZxfv"
+              "iz4ddT+5nfFMExszU/Qex0qUY7G+I/WzH5zsy/Nnz06sZ7gvPzBKV9jYe5T2ku9hsP4e+mrvIVWl/finRD8j+l7tVkhV6Uh0PPqt"
+              "oD1v1bZZSC+V6XF/cSHdMzw4uZkx8v/6Ij/Pj/nRQu3acvVrEEeir3QNYit+JVd/38a9yGGwpxDX3kn8z7Wd/0Gj/0oxGP9BfwhK"
+              "fvV/MzMzJdk8nWbiDIwy84hv9JUoupqdmUpVU1Vitx3/1W0F41azTMWL89NpNYtOZ1kq87ZfDW1k1ipELjrSWuWrISLgWmU6TUQz"
+              "8t8t/h8YWSrT1dF1rFUGRpjSMqKn5+jrRkZ8XSrvLPO5Z6boLBfnyYvU3399b74+uhpxdnE1O8ubyn5yO0HcnmF616nqwEiqulvp"
+              "GabXdi3vyMh/Pic5LtqX2EtfjXvvVgZG+acmvi6VL87TO96t0E9xNbuapTOygxOeri9PP7eFNDH54nzPMH9dSOfqRycq07UY+b+Z"
+              "oePwPjvL7BZoq90KXQNtQ9fAX9lJ5BrvO1fPKqWqxr2M/A8/F5AD/8F/0B8C/33925qq1iLZURHxC0rTv9Uyz7+ZkTQ05/8l//nx"
+              "Roa5y4wT+5CzsGb5NxrH5VdSVToG04wZS0fW5z9v11/kvcRR1GudTpND2Kg5nrFSqkrvtXeScxBjJd5LuIUDeTqayFBY+W/cT24n"
+              "xHH/9UW6CvUdDU4681/k//nTZupb9+b3sKm8h+uLg5O7jU+ZSKtep/ob0Zcnwgv6Eqvp0a2sW/6f9xmcJBdAupWlxwuGayAfISTi"
+              "/tWsutdqlo9i5n+YLqC7+e+H/mHwf6UD+A92QLj3T2SsiRxEJCGV/8xY8cid/7yt5L9d3Z5jfcqZq/znrWWFXTDZH//FXqIyoF4r"
+              "Zfypg+/64sX5/iJxVWT0KXuv8p/PSpn3r4YO5O34r+7HGfq+vHq/AOXpKTI2viMd/g9OMv/5fZn37rO8B87vky+gvYRUmhNxKROv"
+              "8p8Yn6sf3Y3//Logt3hsvAbhILiaQBUAzgiY93LifxgeIBcz/n/hyf/DBv4Pt4v/xdjzH/SHoMjv/eeIfzNj1+cn+M/1bX/8t4v/"
+              "qVZPj8Rx+RXK/Dcf/wv+P563u4uPqgNL5bUKXQHF172Tat+j5D9FrKJqQFdu5b+5X9KYc6ecwFKZsyl+438+juS/cW/xHnYr1DEg"
+              "r4Kr6lx3MP4m0CsUpzOFzfznrgAv/hvjf7qGW8o1qGcbGF0qc0ZAN/4PwwXkYuAA2sf/oy3mf/Kjf5ADQvafasM7y0QMqvjvVqhu"
+              "S/Vvqt1amd47SbXltQrFxLr8l/X/jYyah6fj7yyL+F/0FXDlXtb/6evOMnX0UdZe8N9IXvHYyH9RwV+rqFtTPZ6vYzotr4scyliJ"
+              "I3W+ItHFQPtSjl3l/4E8f91U9pPbyXP15Tcz3IWnVvDFO6LPmnIGKv/pWdkpIfhv3pt+RpuN98AdAsRhrgLQUW5lqQJPP1Xxu3Ar"
+              "SxH6Upk6CM38p587UZnyP878l5V8+i3JNa6BXl+oX4OxykDvm74z78X9I3QdTvwP6gFy4D/4D/pD4L9v/s9MUbZYdJ1z///AqOjl"
+              "U5nOa/pQh6A+//meASa82v9HuX/q12f+r2a5l5634c599gjsIejR43k+A+2regnx2Mh/eRTjun3kYfiY4hjcx7/Z6FrYzPB7ZAfC"
+              "dymo+X+K6TkPIvfbrdBnODDSlzd+sqIWz9dCn7F8R/SoL2/k/8zUdL3jnrsxBf+tew823sOtLPsAunuC+vWItakq9fbTag5EXBbF"
+              "43RcY/2f+U+U5nsD3OJ/+kpbyU4/8hnsLdgHSPH7FpkHdS/KFtB1zEy58T+IC+hu/h8Nzv9iEP6D/hDUnWv/QbraWdZfAWkiqfVv"
+              "G9H7bu1qATnwH/wH/SHwH/yPzbwAu/sdOp39lH9YSEexclBs33WS+V8Mwv+VRPMfxIDQ/QdFq/6i8W6AbiA/d/+LVYa6Rm3n/9Fw"
+              "+V+IFf9BfwgC/6HYs79LFWv+P6XB/4IN/8858j/J0T94ASH7D4H9UKfw/2gA/luj/27gP2gBgf8Q6A9FQf9k8r/gi/+gPwSB/1DQ"
+              "vgB1ChLduafeFemX/amqmLsTd9H7BP/D578X/Z9ym/3XRfwHKSDwPykyTvLlVQfM6+tHL+9ZwO57G2fc8d38YkUgsWIgrZXnj/3q"
+              "XN7+Is/fMYvWFVDX5M1pzvwNKuf1/Fj8PsH/ZPD/HUf+g/4QBP63lv8X573vo1dnC8aZ/8Gv17wuj7PGSgtp3WjbH/9pxf8g/Ef+"
+              "Pxr+e9O/Cf5f6xT+gxIQ+J9k/quP7KWuR5gE/qvr/vnL+uvwX5/G/vgvZwWB/wni/5fOK//64f8K+A9BHcd/wSKeP8Pr2/IsuaUy"
+              "r4WrkmusROvw8+vEXVp7lmbg0WNaI5dX9uWVfNVjiVk6vKIuZ/NpLV46A6/EL1bs7Z3cyEjiizl7xqtJVR/P8wrCfFYxh0+uQUxH"
+              "IILTlEHzvvS9dWKv+erFusbCBTDBKbduvLefZ/+Jd8nrJ0+naY1bsbowbc9702csZizytB6+Iprfp678SzMAxFn4+LySvpH/dCR+"
+              "7uL8QprvvL84L6Y3UtWdnl1Iq/N5xLn4Ln1aE5iuV2zDKxlT9YAyCNJJ0PFoO3FksdIv7yvW8+0v8jrDtPqvyPj3F2l9YDlNmN+n"
+              "WKeYpk10Iv9vtID/Rzub/6A/BLWc/4OTPPmHCMhr59MkHdmldqA+t4+oz/yn6Tk8zZcJyhOCmOC9yrHEmrh0xKUyT9chNtMceTn3"
+              "R8zesYv/1atZKj+ep4lBYk18wX0z/3mSkHFfnqe3VjFX3uXVb2aEezDzn1hM5zXO+VE/kek07UuzeojvPOlnok5lwX/1M+dnV7OD"
+              "jVlEYvIPnYWOQfPz6PjMcmf+8/YL9e0FteX0HbkePzG7r/7J8baDk2L6z8AoEX8hTb6AfiLUP2DkvzX+X0jTYzovbUdVft6KHt3K"
+              "ssO4lSXC8/7kNehK6KpoJhFfcxSrBbaf/3c9+f9cpPx/SvD/S5X/FS/+FzqL/yAEBP774f/MFPGBeSiq1OaJuxSxMmnF5F5+LGcA"
+              "9ReJmjNTj+ft+9s3MjxPkGnIW8s5t3b5f/ureTwvpgzb859n/Bj3vb7YOylmEpv5r1694P+gwn/KaNiv6puq0ucoz8T5f3ZTkvT2"
+              "/JdzgtTJv8RLyVs6vjP/RXRN2wtqm2f2mnsEeSKveIXmGFHngOjY49mAbvyXWzPxL86LnkPal3IBPA2YfAXvr/oQ8b1TTaEL+V+M"
+              "M/9BfwjqfP7v1jP0lJEXeXWSZB7NC+ScvMp/Jq8kKEfNa3vHkpSkTAHl2FX+89ayzm/Pf+PVEJ2pWuDOf47djfumqgfyAyNqVcLM"
+              "f3E9Vv5znG+sHdAnwrlxdWvBf/H5uPNfzgAU/JdslMf34j9vL/kvtjQylq6M8vRG/tPWaueADv/Fq4L/XB8QV0rZh/4izwIS/Ff7"
+              "GIS6kP+F5vmvR/+w+J/E2j/oAIH/fvnPlJ6Zojr1ZsYa5RL7iJxG/lPuXiXozrLImvOxZDX/8TyT347/j+fd+K/O/CU2E8mFZ/Di"
+              "v/WdWLv7zFdvz3/eUhJbfiLM/82Mkf9cf/Af/wtu144/SscX9PTDf7v4n65LfHIq/ykP7zf+F5N/Bf+NK/9ThuFWlvsK7OL/DlgR"
+              "YDsq/o+HyH+H6r8N/2fjwn/QH4JaxH+uWO8sUyQmqvXEbCIPVc1TVRntEucpd76aFfyfmaJqMlfwReV+rcJ1eXkseS56fmfZLv6n"
+              "6jxH2Hb1f+KsvJrVLJ1vqTwwIvjPOQbxXvgIgvHGfZfK9A6oCmDlv3r1THAiIdfo6StX/mnCvbyHn+lNr8sz0XsZrHuIzcxuvT/C"
+              "zH++Xn721l79n9yDked8fGK4X/7L+v/AqOQu1d0ppzAwyvxfSNNr1D/ILkDU/+krv3c+N/NfJTz/fvDx6Yz0lbbarTDzl8qbGeEn"
+              "eP/BSf5toasanOQew53lBPsA3/y37/7zz39d+oP/ENRt/Pd3bxnVrHuGV7Pc9baaHRhlqouu+YERUZfnijv3zgv+17bf65gngvLr"
+              "TDl+jY8lImvu2reL/9VX7fr/1KvhOwsom8Cv0Vn5XgB6fjW7kVH5b9yX71jYzFDMvpqV3oau/oBy9eIOvuuLAyP0nOj/o+5+Nf9P"
+              "vf30ibAnoCujDnfqddt7dZReVflPz1J3v+j/J8L2DNMnZeW5PII//tNj6randyp/N5bKnzWu7+L8XJ3I/HipTL9P3NE/MNqX598v"
+              "6gskp8BnWCpT3UDymh/ze5X9/wtp0dPPbkJeoXif5EDke5beBPwPn/8O9/6b6F/Ym/1rx//kZf9BBgj8j15qZ4CaQU+KqG8+Plcf"
+              "DaWizTRh9f/W8/9oZ/Mf9Icg8D9ypapqX0B7rz6u3IcPiA//s1r8f0qH/yb6F5j+tvxPWvQPKkDgP/ivw3/1PsB2Xn3cqQ8fEJz/"
+              "D8B/0B+COpD/UHzYH5/u0+6kvzb/LfQPk/9G+j/1pTP/C1r8T1b0DyJA4D8cQHfRP56/g13K/3nwH/yHIGQAoKjZH3cfCv6r/D90"
+              "TY//44H5/1TI/Af9IQj8h+JG/+TkorqL/580+H8nDvz/spv4DxZA4H/S+N9fNK/DG96RUlVai6fz6B+H37vri6lqV3uAbWf+31D4"
+              "/8DM/0Ii+H+N+A/6Q1Cn8984mV6/29+6gq73PnaTgMJitPVI/UWa/RuW1FV/m9vSH2l4dd14xf00649XDOpaD9By/mc9+W+lfzD+"
+              "nwP/IQj8t2X5zrJYHy8M/jev1azXGby3aCX/cwH5H4/ft8/SqAUknv/FTuM/OACB/63hv1iPNy78t04n9r9F6/ifC8T/+Py+9Qyj"
+              "G8Ce/l78P3QtWv7b0f+pL/Xu/i/s0b+N/Af9IagN/KcV8Wkdd5HXpwkAvOY/rXf/1ZCYlUss59m/9B3xn1f7FzPujPP1eC1/5j+v"
+              "v8/T7WamOE+fqtLUHrHW/84yrco/naYVeXhfdeqAWLVfzBKWW4u5vjxN4PrizJRY2be/yCv6iC3kazNT6vr94uj0CfAUA/pEaM1/"
+              "3oqn99DsACPVeXV9vsrBydUsrZwvj7CzTK/ye5NHz4mjj9KK/mJOHm1JMT6vic9TdXKNtfgX0jT9V/685Tb0iKbofFbbgo5Kq/Qv"
+              "lVNVcTzOz9OcAbG1usfcRn+RV/7frczVPQbPGaCpAHQWu6NsZXliL10PuUY+mnjftJ04Js2SmAP/rfwvePN/PET+/1Cj/g+20b+R"
+              "/zkL/59PDP/BAAgOoBn+0yr4uxUxm48n1vHUvgN5MfPeLv7/aojn5PGrqojPTHLeZzotpuLRDD6e5LuzTDxm/vcX2RuQz6DX1yrG"
+              "ucHEYDoezxlUt5bRPR2J/AAReK1ClX+xoh9vwX6DZ/TJVf/F0Xf3jk4sFV95sp+Ycajy3/g5DU5SPZwe3WrseWvvCERsPjrNveHX"
+              "co3XiP5EYKI9z+ajnwTN4qXpOcTQ3cpnaZX/YpvP0sxfmu03Vz8az+zhWYJEdM7USzYL/vMeVMGnI3B2gbwDeQSe4Te3seV4FBH/"
+              "C/7L9y2PyW6ko7MALvy/EQf+f2nlf8WL/w36t4n/iP4hqC38Z3725ZlkHPWKmXwiUnfO/4tXjRl3EWHTPjSVT2biaXtmOeUNmP9y"
+              "e/m9egWyo4+eU7c28p/ifnrt+uKBvJn/Iu6/vmjMLKhHH5xUs/ebGdqPXYA5qy8/J9pHzPWzPwLn/ek1ObMvV38tt8EuQEzJ4+/p"
+              "Ex4riUq7Mf9P2/CzPL+PqU9HFXzm16lSTyzuGe4vqr8tYo+L81tZmdGX5+C5gM5HMfOfOU/vjY5yKyvOws/PdRH9m+S/dvY/W9KP"
+              "/lle/M8lmP/49x8C/8PgP3OdsrkkyrVThD0zxRl/t/q/Hf8F95j/IgfPR1jN0t1j3Jsv+C8r9KLCwFegkn8jw88Z6/lG/nNWgaf7"
+              "mvnfX5SvWclPk32N9B6cZP7bVfXF58T7DO5NMrY7gjy6yn96jZgvf2riiBQ905Hs+S+3kZylo5rr83R8wWmV/7wHRfxC6jnYVzgf"
+              "xZ7/fLW8r5H/HekB9Pi/GCf+V7z4X2gr/0F/CGpLB4CZ/7KaT4zeWSZa+ue/OArzfyNjjuJ3lh/Pq/xX439rPwFlEPqLaxXOCbjF"
+              "/5xd4Ll+Zv5PbAyMLJWt1Qo++m7Fnt4UWdvxX71KN/6PlRb2jm7HfzX+pw4B/qlS54U9/43ZfCv/zZG7E/85D2A+x1bWPv7X4784"
+              "ppH/c11B/3D4Px6I/270D8z/KvgPQZ2fAYDiss5Pt7nUzuX/XX/8L2rzv9SB/Af9IQj8B/3hABJLf5X/IvrX4/+wJ/+zfvj/ZbP8"
+              "P58I/uPffQgC/zuD/t1bqeok/v+xLfx3j/7t+V+ID/8R/UMQ+N+19O/2XhXwX/B/HPwH/SEI/EfkDweQKPoH5f+wH/6XPPlvoX9Q"
+              "/r9bRfQPQXAAECJ/OIAQ+F+Igv9PBeB/IeH8x7/4EAT+g/5wAHGhvx/+P+eL/1l9/tvQ3w//30kE//HvPQSB/0mmP35fu4H/D3zx"
+              "Xy/6b5L/RWf+5wT/r7WM/4j+ISiSf1HBYtAfDqB19K/zf96F/4VDTtn/Jvj/VNfxH//vQBAyAEmlP35XE+oAmuI/Rf+HnKJ/V/5n"
+              "9flvS39d/ucU/j8P/kMQ+A+B/nAAWvRX+W+e/ePE/2GF/7rRfxD+u83+q/O/kGsH/0F/CEIFAOzHb2zX8P+5EPn/FPgPQRD4D/rD"
+              "AbSV/gb+29z778L/ojP/s/r8d6B/bPkP+kMQKgCgP35ru5L/w374XwrO/4or/yX9wX8IQgYACpf++M1MuAPYbo7/dfpHwH9r9t+O"
+              "/n75fz62/Mf/KxAE/oP+4H/86B+Y/0Vn/mf1+f9lMP7nrPy/1hL+I/qHIPAf9MfvLfjvxf8S+I//TyAIDiA59MfvYwc4gO2I+V8M"
+              "j//29P/Bc/YP+A9B4D8E+oP/Qenvwf+Cf/7b01/wXzf6jyX/QX8IggMA/aE4O4Co+b9H/wz4D/5DEPgP+uP3NoH0d+V/QfD/OW3+"
+              "O9G/Cf47rP0bf/7j/w8ICvYvKXgN+sMBRE//OWf+Fxz4r9C/ef470T+G/Ef0D0HIAHQg/fH71zEOIBD/b1j4L6P/Qy7Rvz7/b5b8"
+              "Rf/gPwQhAwCB/uB/VPRX+X8nBP47R/+h87/QYv6D/hCEDADoD8XVAWyHxX/Z+2fk/3Dg6r89/53p/4Pm2v/gPwQhAwCB/uC/f/oL"
+              "/t9p8P9BE/x3o3+38R//V0AQMgCgPxxAnKP/tvH/S/AfgiBkAEB/P3pYOv7Pj//dzI+7S4//3fF/flgOl/5W/j8Ig/+29Lfjvxv9"
+              "PfhfaDH/kf2HIGQAQP+203/1sT//+MQjv+gynXjkmx+vPna/FDb9if+f2PG/4MD/otPaf1lP/j/ln/9F8B+CkAGAQH/S8X/+849/"
+              "8Uh36psf/+2X4dFf8p+7/+7Y3vt/yHHtv2Ff0X938R//jusLnyME/oP+enr870480q38P/HI6mNhR/9z2xeY/4ta/C868T/bQv7n"
+              "wP+Opj4+TTgAOADQ304zXRv9k2Z+HHb0b8v/Zfvsv5H/Ga3ovyP4j+x/29iPzxQ9ACA66A/+O/B/Ozz+e9Hfmf/e9Dfx35P+SeY/"
+              "/g0Pm/34bJEBgJqnf/J/N8D/cOnvh//Oa/+B/2BU9OzHJ4wMANTd9/uD/2HQ343/Kv1PavFfh/6B+F8E/8F+fMpwACA7Yn/w38T/"
+              "UOivz3/13v9MAP4/FRL/c63mP7gUO/bjk4YDgLqP/uB/K/l/Uov/evQ389+L/uA/6I/PGvwH/5H5B/9t+B8S/XX5P6zwPxMr/k+A"
+              "/13Lf3zacABQN63zD/43S38j/1cc+X/Syv+ilf+69PfL/3XwH/TH5w0HAAcA+oP/Rv6HSH8f/DfRX+F/CfwHj9rFf3zi4D/o3y0z"
+              "/sD/5uifM9E/Kv7fBP+hltAfnzkcAOjfLRN+u57/2+FG/9r8LzryX4v+YfE/F3P+49/sdvAfnzscAOjf+fQH/8OO/vX4Pwz+g0Mx"
+              "pj8+d/Af9H/zjb6fdzb9W8H/H35Y375zWDwa/pcfftDb7/Xn489/K/2Z/3ck/5dV+mvwX5P+Bv5/GQX/U+B/F/MfnzwcQLfH/kb+"
+              "z4H/gfl/6rZf/uv7hPbx347+kv/f1ulvx/9h2+p/xlf0b+S/991/uvyfAP9Bf3z2cADI/Bv4Pwf+B+b/+U9/+OHm77uT/w7Rvy3/"
+              "3ef9NsP/deJ/EfwH//HpQ+C/Xt1f8p8/t8MLl3/51x/99UeXf/mwTI8P/n7rZ3/90SuPnTjHr/f9/K03Tpz7648+/90Xs3/90eGF"
+              "vp/Tqwd/b/z0eatXHvvrj06ce1guv0JHFEd4WH7rjQ8P0V7lV/gc8pj0avkV2m/rZ4cXksT/4X+ZvbaywTUAyfW7/+fU7R9qf07d"
+              "pleWCysb/Py71eXChfUfGn/iy397+jf4v+jBfxv6R85/xP/gP/gPwQFodv0J/gs2v/KYoHDfz+c2xgt9P/9ilr5+eIieJ1Z/eOjy"
+              "L7+YfVgm/vf9fLwwt/HWG3/9EX1V+c+egLbhPb+YFS6h7+dbP6OtxwtbP6NzqMek79kVfP67Vx5jd5AU/t85vLKxXFD5f+fw+vb5"
+              "T+nr98UL6/x49/IvHjn/KTuFuMf/TvR3479b778T/2+C/xD4D8EBtLznn/kvPrET55jIRGcj08UrxGp+htg+9Af+nmN3lf/iOER7"
+              "8V35FcovyOPS9xTly2MO/UFS/8ND5qxCvPnPPBdf6VmK8UWf3w8/UK/fzd+vb7/+/Po2bRV3/jvTn/h/JxD/x33R39j/D/6D/+A/"
+              "BAcQ5h1/Rv5TNl+KI38iP+XrBf+J4oL/ar7fnP+3OgH67q03hB9g30DnkMekTIKU8Zjx5z9n+O8cFlyXGX76w1ucur2+zVmCTuT/"
+              "3uSfIvgPAqH/D4oX/3Ogvw3/VW6LKr2I0F957K03vpgdL7z1huC/oHKY/BdbG19NVv2fM/5UA5D8F6SXWi6sb89eiz//3ehv4P+y"
+              "zeSfoj3/7e79u9mZ/N8Gg8B/CBmAZPH/xDmRiRc8Fq9e/mU4/B/6gzH/T9/LrdVXk8h/ZjrdCyCyAcbtKP9PW9z9P/Hmvzv96/xf"
+              "ZP7brvyn0L8Z/q91Bf/xbzT4D8EBtGe1P4q4v5hlPSyPF0RX/tAfqPpOXXhUoaev4fB/bmPrZ7L/j7MN6t7i1cMLYWX/W8t/jvCZ"
+              "61Tp/75InX43f099f9T/R/cILhferfLdAeQE5LpBceG/F/29+D9sy/9xG/7fBP/xLzT4D8EBtGmtX7XiTrl4cf/f1s+4+47uy6O7"
+              "/8LK/8s7/D48JLeRe6uvJqv/X3xPNQDz/X/vVon/p25zPyBtwTWA5QKtHBRX/q9o8/+kI//dVv71oj/4D/6D/xAcAFb6jzf/O2n9"
+              "f2/6C/5/a8v/YUf+Z33z/yj4D/6D/xD6AEF/8L8F/Nehvxv/hx3W/bfy35v+4D/4D/5DcADh0x/8B/+D0l/y/4GJ/870b6z8U/RD"
+              "f/AfDgD0h+AAQH/wP3r+69I/CP+v+qB/R/B/GwwC/yE4ANAf/E8C//Xp78r/ogv/S/6i/0D8LyWN/6BQuxwAPms4ANAf/Af//dHf"
+              "hf8Od/5fJf77pv9a2cD/MvgPBwD6Q3AAoD/4Hyb//dGf+f9t1PwvJ5z/qADEmP/4lMH/znMAOfAf/PfNf7/0d+K/W/b/qvaaf5L+"
+              "xP+jofN/FvzvegeATxgOoPMcAOgP/vvnv3/6m/nP9B9y6f2/qrnq31oT/P9Bm//vNBQ5/7dBozg6AHy6cACd5wBAfyetPnaia+l/"
+              "4pHVx5pZ6deD/8s60X8A/peb4H/Ji/+z4H8XOwB8slCu4zwA6O+sv/3ym67NAHzz4/JzYdNf8P/BsoH/RZfe/0D0D5n/RSv/nwf/"
+              "u8wB4FOFOs0B5EB/V90v/cdj3/z4RBfG/t/8ePWxm8Ww6e+P/1c1+W+lv5H/Oh0Afvl/DvzvKgeATxTqNAeQA/81HMDfnlt9bObH"
+              "3aXVx8rPRUF/yX9D919Tvf9rjvw/mmT+b4NKcfEA+CShznMAoH/3/GbWtB2G5pqkf43/G3dM1X9X/geM/gPzv2Tkf6Gd/IcDaLsH"
+              "wOcHdaYDAP27iv8xob/K/5Oy+9+J/yVv/tvT/37Y/C+C/93kAfCZQZ3sAED/rvqtjA39vfmf8cV/e/pL/h+V/C+D/xA+Tyj6XGun"
+              "0B/874jfypDZP9cU05j/6r3/Qy73/rnz35n+TfC/FCP+b4NXEAQHAPpDAX8nY0V/O/4PR8r/o1r8/0Gb/7PgPwRBXv1WoD/U7t/I"
+              "7bjRn/j/rYH/bvf+u/Pfjf62/C8nkP9wABAEB9Bi9oP/HfAbGTr750LgmS7/r5r4r0t/e/57ZwCc+F8A/yEICuQAcqA/1J7fx9DZ"
+              "PxcKzya0+H/VxH+/9Ff5fzQK/hdaxv9t8B+C4ABAf0j79zGW7PfivzX6v+pe+XekP/gPQVA8HEAuUewH/bub/3MR0t+N/9bav0f0"
+              "X9bl/1GNDoAY838b/IegZDuAXGLoD/4nXHVix5P+zvy3dv471f516P8wfP4X28h/OAAIggMA/SEt+gdzAHOR07/Bf8vsn4w2/9c0"
+              "+P/Qwv+jnhUAZ/4XwH8Igprmf+s9AOjfrfSfC4H84dOf+X9wb/YP3/1vob/jnX9rmtG/lf9HXTIA3+vxv9hG/m+D/xDUCQ4gF1v2"
+              "g/+dQ399BzDXQvrr8P+qy9wfZ/obo3+//P9e5X8plvzfBv8hCA4A9Id06K/jAOZaTH8L/4u2/C+58l+D/nb8/77s5AAC8b8QH/7D"
+              "AUBQshxAlC4gB/qD/p4OYK4N9K/zf/mgXP3X56q/uvS35//3uvwvxZL/yABAUEc5gFxs2A/+dyL9VQ8w50srLeD/kCf/LXf+lYPz"
+              "fy8DkFz+b4P/ENRZDiA8F5AD/UH/ULQSC/7f1OS/lf5O/Ld3AMnnPxwABCXZAeTayn7QH/SPnv1G/hP9hxzu/XNc90eT/h3Lf2QA"
+              "IKhDHUAQH5ALSfh5gf7R09/A/6I//rvf9/fQlf9PKbLvAqy4dAC68H+j5fyHB4CgLvABrRB+OmB/69jP/D9YONjo/Rvy6P33yv3b"
+              "k/+hw/o/Jv6X3flvNwN4thgT/m+D/xAEBwD+g/7JYb8G/916/7Xy/kH4/z34D0FQlzkA/FxA/9bS34P/Jf3ef3f629X/3fj/vSv/"
+              "C5L/xZjwHw4AguAAwH/QP0H0d+V/KVPS7/13p799/5+TA7Dhf8mR/8V36g6g7fzfBv8hCA4A9Af9k0J/F/436H/Vif4lP/S35//R"
+              "zuI/HAAEwQGA/qB/QujP/D9ky/+rLvw39v5709+J/0eN/C9L/lsdgPUeQBP/C23n/zb4D0FwAOA/6J8E+jvz/6pP/j8MyP+j4D8E"
+              "QV3tAPBzAP3n2kKsIPw3Tv273yT/rQ4gwfyHA4AgOADQH/xPAP2Z/yf3+J/R578v+rvz/6gt/79PJv+3wX8IggMA/0H/uNPfyH+7"
+              "6v9Vj3V/9ejvxf/vy6oDCMb/c3Hh/zb4D0HgP+gP+seb/g78L6n8d7vzT5f+XvxXZgHUlHj+wwFAEBwA+A/6x5r+kv9D+vw33Pf3"
+              "MET+f+/Of4MDmAX/IQgC/yHQv3n+q9X/UsY5+29Y9edhyPxnD6DH/z3t8f/ctf+vGhP+b4P/EAQHAPqD/vGl/8r2hT3+j2lV/9ci"
+              "4r/qABz5X/Lgf+Ho7djwHw4AguAAwH/QP7b0X9n+6bqV/869/2sR8d+4EvD3DncAqj0Asv7PFYDzdf6/U4gR/+EBIAheAMwH+2PJ"
+              "ftJY8ZAh+39Vob+Z/2uWNf/12P/T2z+97R3/K/wv++e/6AD4vhxXB4D/eyAIDgCfLegfF/rvVszVf5X+5uy/eeLvw1D5Lx1AM/x/"
+              "/tq7VTgACILi6ADwuYL+caG/cfaPHf/DqP0T/fX4L1YCEj0AFRcHoNT/Vf7XHUBccwD4fwiCwH+ou/kfn9jfnf9h9P4x/fX5/73C"
+              "f7cMwLIj/49cO3ztXOHoevzuBcD/QxDUzQ4Anyno324a5bbPV3+6PlT8dtHK/6sh81/QX5//e/cB+OF/Ud4BQPH/4Zq+W/xu/rv5"
+              "uw19wcqTrjT0SU1vC81Kve6oftZlL/3i8pPu+oOTdqZC0CTUjfpL23XbU9eb1jUf+qiDdC00NfPp346VykJTIeqSqr8F0hOXn5jV"
+              "13En5VlnPfRaTW8KzZM+VvTH+c+FFkl/qWln8dtFA/1t+Z9tmv+S/tHyf9ae/3YOoOEBzD7gE4MDcHcBJl0meXuCg4p0vEAoTgCe"
+              "oAl9mxDF3RdE7Qj8+4K4eYRrMaF7HBlvqyk9NUv/cmTcP+4mF+a/ZpHKfTP7P1fVYD/JSH/m/5jNnX/N3vvXPP9tpgCWBP/NFYBx"
+              "pQPAzgHcdeV/IxsQxAVo8d/qAkz6g1RLHEGonuDJ38dfB9us+DqFTuB/GF4gmQr/80s29QM5gYCxfo34qprhfl7KnfjEfBP982by"
+              "m/n/l8W/GOl/zRz9j3nf+e+T/yr9/fC/4QB883+vA8DiAO41ZK4EqC7AUBGYdZJuPuD1ZrzAH3QUuhvwlHPVoh062Kx+H1fFN5MQ"
+              "Zg2iGRJ0jzvo2Ahem/bbUeqSqkDUbyLWP9HQa3kdvWkvr6jfEPcz+43059q/Hf9vNsV/I/2D8992FcCalg0OgPmvZgDYAdRdwLzZ"
+              "AzSyAbYeQMjZB7weem3AxRkEYtuTCdZBqAl9OxWmgmeKougdaF7xcghdQXEHbauaaqku+dPfXzZp1kkn9JU/kX9NW87cd4v4zVG/"
+              "YL/I/R9i+hdPFu17/2+63vm/Vt7VI/+60NGQKgD2/FcrAGoN4LAhD2B1AdauQBvNjjlK0xlc1s8KhO0FWuUZwN7O9wVRZpf+QmqL"
+              "K/DrFprhe4KoXFMotUHNn3+cqG9hviv59bn/2mygGN812uceP5a5z09qx9Dztxf7N+g/5pv/u7pxfzP8L7vxnx3ArG0GwCYH0OC/"
+              "1QO41QOsGsuPzeprqCZ3PxDEERjUUor0Qw46GYH6E+McWlF9+otBgarAic2BNyEL16NkeCvUPO0d6K7B+xO+9JoH79/U5r1TtP+x"
+              "kft7/P/LokPkv2ygf4Hpv5f71+b/riP/negfPf8tNQCXLID0AIaugLyd3PICV3z4AAeF5wQug8JxpHirdEhRXNxBbHjQ0O2EKYzI"
+              "d6dj5UR9bb5rUP9EADUd5eedaO/C/HlrzH+nJsF9kon9rvS/6tr578R/Z/oH5H/Zi//LDusAyj5AYx7A6AJUH/CFiwfwygoIN3DF"
+              "V2ZAdQHOOtm8L7gMpkN2+QWpdjiGODmD1rmFcPPa7aNvm/uELntLl/gnhIKxPpQ43y6bb6/P7WTJ+H+rSmG/E/091v0Nwv/1UPhf"
+              "tr0DwCEDYK4CqC7gSENmB2DMBXzh4QO8ncBYszmBy146GcQTxJbPr4eioRgrmY6gla6gVbmCllacEx21x7xL+HJz+sWeglD/NVW+"
+              "uvfeMmpeKgDzbfL9SsRv6PWz0L9opn/GR/TvxH83+ofN/2UH/js7gCOKA9jLA9jWA8xaml/Km6XhB2ZVhZsTCCKn+sLrZv2hHRqC"
+              "Yu4v+lvkDlqy8kUsnAGoHiXnf+GlWW/9uq7X7GRg/K/39JabPDnvyXubzj5b9i8L2cT9jfv9ZNe/lf5XXe/7s+e/O/1/un6qrmAe"
+              "oOKQA1i2dwAWD2CXByDtLjpVA/SdgNRVW/nPDLh4g8tQfDUcqlzOFEOX4D/vE4e7WuNX047/nbeRZAEbq6ZHplk9/dpJeave0lXI"
+              "Mb49+e+Y8v325Jdxv0p/Z/bb3fe35kb+dWdFwX/7DEDdASgrAhtcwF5HgDEbYLxDwNsJNPxA3r8fqGn2io0COIIuZOxYW5QJTcOt"
+              "cwkh6aSzQncF3bfaRfzW02hJ1a+JXqZmqP9rv/JN/D+SmonxF+1j/Du2cma+ifuGqN+N/f7v+9ej/x7/AzkA2znALhmAhgOoeYDz"
+              "dXnlAUiNeoCpN0DbEeRJS/lAjmDWqGZcwdhlqNVMj4fa5RVOaqg/cjlO1+gSEe/6u1Rm2v+6GfmK7f+oqomM/ud+aW9WQPpb+b/k"
+              "ed//rq+sv5n/p0Lk/7KQM/8blQCjB1DvDrT6gN3FPc2TvpsP4AdCcgKqMi7qVieQgSLKOLQip9BWWsSe5qrizd/X2yvPVVjDpv5b"
+              "WsR3o/6N+RuLNxwor8V7hxr/obrMHf523A9Gf1f+r2vyfz18/ns7AJtKgKMDsDiBeaPCywcE8QF6jsDGG4DvAXXVt5A78J8xaK8b"
+              "aE5a/WbaSmYUHifi67mBt0jBYn0P+tvwXmhRh/yu9LeJ9YPRP1j0vxuI/pL/+lkAw10AjjUADQ+wlwM479MBOHuA3Zh4AF0XkCwf"
+              "ED+ih60kOoGoawcxyCG3VWB91OwXeqtF7L8RAfnt2X/QxH4r/c38v1p0r/xr8n9dVyb+r/vl//duPQCaVQD/OQAnB6DZJdiMA5iN"
+              "JAuQoExAvGP8TiO/dx4g6s6B7qb/LxDzt4T//iP/tvOfqK9P/6IO/b07/5yy/wb+r7eQ/7YZgGW9LoAmqgCKB5h30tqenF2AnhPw"
+              "6wUyTardbiC+LOwm7vvzBFF3BsS6y6wryP563BRCzN+Y0Zb3kiv9DaT/ZE83PHRnPnDcv+zOfZvMf1j094z+m+T/um/+l13530YH"
+              "4Ep/xQEshV4NaIr8McsGxJuD3UV9t4wA+I/YPnk5f2/+a0T/8/YOIHr6O/P/kO/Mvx39r3rSv/X8t3QARJAB0HcAihOYD5wJmI8q"
+              "D9CUH+jIvveriVWy/EG0dwpYadAPdUJEHyH/37ZX3q8+EZp3UvNxf5BKvxf9z0z+V/8Lz/zn0F8WHegfKPoPl/96LsCcAbDrAjBm"
+              "APzfCRClB1iLwgNE5QJmwfZolPVQ8v0AZW9a6QHgBTqe+b7J/7azgpM/MPvvRM7+Q3sy1v1vXfq098zk1qX/HPrgjE3Xn03k733X"
+              "n3XdH92uf3f+nwqB/941gFlfOQBdD6BbEzBLb+1ADzcwG6Z0vEFtu8uQLtGjV9ycQitWDfDHDvA9DLX2ZxZKhj8g/z8xK1DEr9fn"
+              "53Zfvx71T5pV4/5n6Yv5oeJn6X8dJe7/ZfGFZ4j+Zyb/+/i3i270X/KM/K2r/obI//Vw+a9TBTgfigMIwn/dWQKt4H+z2QF4gPiQ"
+              "H/TvxrxAK2PxiIgfaqW/mehfh/83NPnfxLo+y8Ho/+HUp70fvPTCM8+c/uAMx/1bl1545tmRT3v/q/9Xp3912on+VzXpvxsR/71c"
+              "gJ0DILk7AO8qgE4WwE8uwE9NwM4R+M8GRJcPiFigfFvcQTs8wljbKgNQVBF9iGpMNWs6vx9WxB885p9vgvnLXvl9R+rvZf1PFv91"
+              "9LM0xfxnJp85TbX/L9Of9n7a++xIX57I/8IzBwv2kf+S5j1/wev+pFRNLeO/Zg7A8V6AQmD+L/rn/70Y1gNA/mQ6gKugP5QkDxBm"
+              "jj+iiD8c/n8bAv9PuvB/qB7//+vom/MU+ffNTo/+59CZyZ161v+3kx+c+dVpJ/oveVb+Y8f/spX/Vgfgyv+GBzjvxP9C+PzfdWV/"
+              "0/WAPMjf7R4A9G+tkt5/1172N5Prby3/2xP9H9SO/sU9fluXnh2h/P+ZSdH19/E85/97x8ON/sPnv28XYHEA97VyANrrATjUAp7X"
+              "6wgI1BfYUJ4U0AMksRoQE9eQ7XC1+y5EnfUfkA1ICuObXOnDcXrp283Ib66/WfY3U+e36fE/pBvxu9zn/5fFL9MvPCN6/b9M/1f/"
+              "8bxO1d+u8r9rUBD+pwzS5P+6fhXAqwbgmQWwmQzo5QB88D+YA6jR/1738h9RfizonwH94QCi8wLhs382QK2/2cz/YjM5f+sdfr7o"
+              "X7Cjv+j6k/z/4IwT/Zc01/pPDv99dwE4OgAbF+CzJuDlADScQJ6dwL18U1WBTsoGRKKslm5GpmwbFNHqEZr3jfhjBfxAaykf4nqe"
+              "s80qvEr/277If6Ope/t1J/YeclQQ7u/xP+vNf9vMv5/o/3Y0/Fc8wLpWH0DZwwH48ADnQvYA3lmAKD3AEjxAYPbfbLPi4AAicgL2"
+              "06g016GGB4iC/CGv4T0btiKo8rvSP8bsL3qxn5i/lf20V/C/d9yO/0vaK/1Z+a9z11/KQVHw/3sv/ut0Ahats4HPhV8TmA/YD6A4"
+              "gbX8zboC3SvY5axfajvX4+0PrrbBE4xFoiEb+eovSyTvI53MMdt+hZrvD9Tl572in1euPxrqG9f4nx59diRT/I9L06MHCx/PW+/7"
+              "W9Ja7a8Z/v+0lfzXyADMevUB1nXe1QPEh/9L+YArBSDeb0T8YH/n0n8oGP07JObvVAcQcr0/OP3ng0/wceN/8/SX6/t+2ruVpb+p"
+              "6/9q6f+e6Z10z/z7if5bwX/nOwF0HcB9TQ/gzwEk3wN0rwtYqutmh6ldDiBMHxAtNwJnAGIqs68Z6xolNPZvMfsp7v+v/qsl+vu3"
+              "U3TPP//tJ/J3q/0H437U/NfIAZRm9bIAhfOuironYM2XD/B7p6BJs+5qFZWj1s0uV/ROICx/0IpMQFN1gTZR3l1j3aS8lNY9fY7k"
+              "17qnXyvmtyX/8oOGDkWY8x+uyTzZ79mR6dGrJfr7YOGFZ67P1/9edIj8tei/66PrLzz+1z3A7aAZANscQEmvDuDlAc53kgfIL812"
+              "sm5CAZ1Aa2dLtSIbEHcXANrrs38sf6Wm7mX/sC37aX3/F575mJk/f7U0UPcCAyObmatNR/7u0X9KS77530QGwLYTMKQswPlCyk7X"
+              "Aq4VNN/MOkFqV6BR3eYHwPfoXEHYmZ921AL8qhWkH4M8mX9FQ3r0v+FL/rj/QCoY94tSXvQfsyF/TfUc/wvP/Mel/5fmnP/qpZ+c"
+              "PDD71dBmRjfyTy7/9RyALv/f8c1/u5UCn29yjYDg/O/efAB4Hn5GoLvoP9TyaB+c94r5myB/QP67R/52tf6w6B+Q/yXm/2+nqPPv"
+              "bGPNv+n0C8/83zMHCyb+l3X5r1v7j4z/Nn0ALcoBGGYF+3QD14Se9zM5oLn+QI9sgE9fANLDCbTIDdjpiiJQsP260nrlm9Y8yWfO"
+              "3zXmv6tG+Wa5ct+B/c1G/Cb2663zFyTyd6r9p3zpVFAHEGoOQLsPQDMX4MR/P9ODmp4ZoMH/zswCgNygP9SBXqBJ+pv7/MPg/x1j"
+              "nt9A/yj5P+bOf0f6L4XQ8+fe+dci/oefAwjZA6RcPcCRZHqA2PsAcLsTegG8HAB8QNfE/GFF/hHE/nfaFPu3m/1ud/unYsh/Oweg"
+              "nwV4x12BugKFflqXlhOY95b+vQE6dYGbsXYDrSTgWhO6H6nWYukPWuMFQOMu8AL58Mj/haMc+/znjZl+oQdNcf9Q4Dr/cOCMv1/6"
+              "B43928l/vzkAewfgsxIQkgfQzAVE5AFCcAH5TqP/WtO63zKJM8bHB7Q2HwAWd2DMn28N+626W+P+XdKivZpjf1D6N8P+JUX+I/9d"
+              "HzN+Uq3lf5P3AvitBLhXA3T6Ap1dgLcT0J0c5OID8nq6qaHWVQzizPj28F7fEbTbF7SjKgBfENMcfquI39AXLB/cV+Sb/F5397v1"
+              "+Ouu42dlvnvE7xL5l2+Wg/DfywG0gv9u8wA8cgCheICQHUDB7AAi9gDaLkDPCUTZPRB/5seT/nYeoF1OIPp1I3X5AtZ3B/dbzv7F"
+              "wCv7BM/3N8V+ffIb2F/xO9s3Ov47rwcczAMs+84DROIELJ0BqoJNEva3ZmAbNJsU3e8o6bzj6PxA1GtMX4F8qw3OrBm22ysI711y"
+              "/S7sD76in2PMP+y4hp9f6jvN9fHH/j36V0hhk79Z/h8NxH+nOkDBnv+trAW48t/lzoDFBPN/NmkC+6OkP9ifZDfQusg/Gfw/2Xb+"
+              "3zTRP2DsX/GO/YPy/0Jdrc0BOHuAgr0DCOwBAjiAgq4DCDEH0P4sQCIcQbfF/1E4Ad3aDzxAcjMAbeB+M+z3T/9ExP5m8t/0H/lX"
+              "hMLnvoj9Q6B/AP7bO4CCjQPwygK843l/oG8ncM0sH04gsjsEEqlwqZ/vTDXbCaotbRfQ+t4AMD5S5a+GX9sPQH4bB7AYoMt/sYXc"
+              "LxmlX+9vjv8PDfyPJvJX4/925ADcPEAhTA+gVQ9I+fIAR+ABWqSwKPvQVXH2AKH7AO++UVQDOoH7eaNCp35k7L/bIvYPtYL95UBZ"
+              "/4oO+1MhVP2bZf+pQHcC7PUClvU6AZvqB9BeM1jPBYSxUlCC+gNj7AIetk2tI38rPIG/O0iuNqUrHaqridUXQTTfBPdd+P8gcNyv"
+              "W+sftpEb+QP092t2/OnwP6qqv138f6F9HsCHC2jOA5xv2gNoOYBFfx5gFx5Am/4PY6f2OYDwfECwuZRwAMlgv9fPMVr239Wu+Eef"
+              "8/fH/mbpv+aT/fqRfxiVf9b/D3tpf+E="
+          )
+          def require(ok,msg):
+              if not ok: raise ValueError(msg)
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def pixels(raw):
+              if len(raw)==SIZE+4 and int.from_bytes(raw[:4],"big")==len(raw):
+                  return raw[4:]
+              raise ValueError("frame length/prefix inconsistent with inspected reference")
+          refraw=zlib.decompress(base64.b64decode(REFERENCE,validate=True))
+          require(sha(refraw)==REF_SHA,"reference integrity")
+          ref=pixels(refraw)
+          def compare(raw):
+              p=pixels(raw)
+              count=0
+              for y in range(H):
+                  start=y*W*2
+                  end=start+W*2
+                  if not 52<=y<700:
+                      require(p[start:end]==ref[start:end],"exact pixels outside decoration differ")
+                      continue
+                  a,b=start+80*2,start+480*2
+                  require(p[start:a]==ref[start:a] and p[b:end]==ref[b:end],"exact pixels outside decoration differ")
+                  if p[a:b]==ref[a:b]: continue
+                  for pos in range(a,b,2):
+                      if p[pos:pos+2]==ref[pos:pos+2]: continue
+                      count+=1
+                      require(count<=512,"decoration pixel budget exceeded")
+                      v,r=struct.unpack_from("<H",p,pos)[0],struct.unpack_from("<H",ref,pos)[0]
+                      require(all(abs(((v>>s)&m)-((r>>s)&m))<=1 for s,m in ((11,31),(5,63),(0,31))),"decoration channel delta exceeded")
+              return {"sha256":sha(raw),"delta_pixels":count,"accepted":True}
+          def mutate(points,delta=1):
+              out=bytearray(refraw)
+              for x,y in points:
+                  at=4+(y*W+x)*2
+                  v=struct.unpack_from("<H",out,at)[0]
+                  blue=v&31
+                  new=blue+delta if blue+delta<=31 else blue-delta
+                  struct.pack_into("<H",out,at,(v&~31)|new)
+              return bytes(out)
+          def selftest(network):
+              require(compare(refraw)["delta_pixels"]==0,"reference positive")
+              require(compare(mutate([(100,100)]))["delta_pixels"]==1,"decoration positive")
+              cases=[mutate([(600,75)]),mutate([(600,250)]),mutate([(600,450)]),mutate([(867,656)]),mutate([(79,100)]),mutate([(100,100)],2),mutate([(80+i%400,52+i//400) for i in range(513)]),refraw[:-1],b"\0\0\0\0"+refraw[4:],network]
+              for i,bad in enumerate(cases):
+                  try: compare(bad)
+                  except ValueError: continue
+                  raise ValueError("negative control accepted: "+str(i))
+              return {"positive":2,"negative":len(cases)}
+          def run(root,vmid=None):
+              receipt={"reference_sha256":REF_SHA,"status":"REJECTED","frames":[]}
+              try:
+                  receipt["selftest"]=selftest((root/"console.raw").read_bytes())
+                  ids=set()
+                  raws=[]
+                  for tag in ("after-05","after-15","after-30"):
+                      raw=(root/(tag+".raw")).read_bytes()
+                      record=json.loads((root/(tag+"-capture.json")).read_text(encoding="utf-8-sig"))
+                      require(record["tag"]==tag and record["status"]=="CAPTURED_FRAMED_RGB565" and record["returnValue"]==0,"capture status")
+                      require((record["width"],record["height"],record["headerBytes"])==(W,H,4),"capture dimensions/header")
+                      require(record["byteCount"]==len(raw) and record["sha256"].lower()==sha(raw),"capture hash/length")
+                      require(bool(record["vmId"]),"missing VM identity")
+                      ids.add(record["vmId"].lower())
+                      result=compare(raw)
+                      receipt["frames"].append(dict(tag=tag,**result))
+                      raws.append(raw)
+                  require(len(ids)==1 and (vmid is None or ids=={vmid.lower()}),"VM identity mismatch")
+                  require(raws[0]==raws[1]==raws[2],"three frames not stable")
+                  receipt["status"]="ACCEPTED_STABLE"
+              except Exception as exc:
+                  receipt["error"]=str(exc)
+                  raise
+              finally:
+                  (root/"privacy-guard.json").write_text(json.dumps(receipt,indent=2),encoding="utf-8")
+              return receipt
+          if __name__=="__main__":
+              run(pathlib.Path(sys.argv[1]),sys.argv[2] if len(sys.argv)>2 else None)
+          '@ | Set-Content -LiteralPath $guardScript -Encoding utf8
+                  & python $guardScript $receipt ([string]$owned)
+                  if($LASTEXITCODE -ne 0){throw 'Privacy bounded decoration guard rejected; no privacy input'}
+                  $privacy.boundedFrameAccepted=$true
+                  $baseline=[IO.File]::ReadAllBytes((Join-Path $receipt 'after-30.raw'))
+                  $nextRegion=@{x=803;y=636;w=128;h=40}
+                  $privacy.normalNextSha256=Hash-Crop $baseline 4 $nextRegion
+                  if($privacy.normalNextSha256 -cne '23911c31749f959240dcc1ffd8534deab293c09d028bafa879be294450e89bf8'){throw 'Exact normal Next state rejected; no privacy input'}
+                  $privacy.phase='position-only'
+                  $target=Get-OwnTarget
+                  $display=@($target.PSBase.GetRelated('Msvm_SyntheticDisplayController','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($display.Count -ne 1){throw 'Privacy native display not uniquely identified'}
+                  $video=@($display[0].PSBase.GetRelated('Msvm_VideoHead','Msvm_VideoHeadOnController',$null,$null,'Dependent','Antecedent',$false,$null))
+                  if($video.Count -ne 1 -or $video[0].CurrentHorizontalResolution -ne 1024 -or $video[0].CurrentVerticalResolution -ne 768){throw 'Privacy native display mismatch'}
+                  $mouse=@($target.PSBase.GetRelated('Msvm_SyntheticMouse','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($mouse.Count -ne 1 -or !$mouse[0].AbsoluteCoordinates -or $mouse[0].NumberOfButtons -lt 1){throw 'Privacy mouse identity or capabilities mismatch'}
+                  $move=$mouse[0].PSBase.GetMethodParameters('SetAbsolutePosition')
+                  $move['horizontalPosition']=[int32]867;$move['verticalPosition']=[int32]656
+                  $out=$mouse[0].PSBase.InvokeMethod('SetAbsolutePosition',$move,$null)
+                  $privacy.moveReturn=[uint32]$out.ReturnValue
+                  if($out.ReturnValue -ne 0){throw 'Privacy pointer movement failed'}
+                  Start-Sleep -Milliseconds 300
+                  $null=Read-Frame 'privacy-hover'
+                  # Exact normal to hover transition; every pixel outside the button must match the fresh baseline.
+                  $hoverGuardScript=Join-Path $root 'privacy-hover-guard.py'
+                  @'
+          # Independent exact-state guard, artifact 18156025062, 1024x768 RGB565.
+          import hashlib, json, pathlib, sys
+          W,H=1024,768
+          SIZE=W*H*2
+          X,Y,BW,BH=803,636,128,40
+          NORMAL="23911c31749f959240dcc1ffd8534deab293c09d028bafa879be294450e89bf8"
+          HOVER="fe5a13576a54f215399bd14c652baec4ade650c79442fcb80002c3be27041bdd"
+          def require(ok,msg):
+              if not ok: raise ValueError(msg)
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def pixels(raw):
+              require(len(raw)==SIZE+4 and int.from_bytes(raw[:4],"big")==len(raw),"invalid frame length or prefix")
+              return raw[4:]
+          def crop(p):
+              return b"".join(p[(y*W+X)*2:(y*W+X+BW)*2] for y in range(Y,Y+BH))
+          def compare(b,h):
+              bp,hp=pixels(b),pixels(h)
+              require(sha(crop(bp))==NORMAL,"Next normal state mismatch")
+              require(sha(crop(hp))==HOVER,"Next hover state mismatch")
+              count=0
+              for y in range(H):
+                  start,end=y*W*2,(y+1)*W*2
+                  if Y<=y<Y+BH:
+                      left,right=start+X*2,start+(X+BW)*2
+                      require(bp[start:left]==hp[start:left] and bp[right:end]==hp[right:end],"pixels outside Next changed")
+                      count+=sum(bp[i:i+2]!=hp[i:i+2] for i in range(left,right,2))
+                  else:
+                      require(bp[start:end]==hp[start:end],"pixels outside Next changed")
+              require(count==5063,"unexpected transition pixel count")
+              return {"normalCropSha256":NORMAL,"hoverCropSha256":HOVER,"changedPixels":count,"outsideChangedPixels":0,"buttonBounds":[X,Y,BW,BH]}
+          def mutate(raw,x,y):
+              out=bytearray(raw)
+              out[4+(y*W+x)*2]^=1
+              return bytes(out)
+          def selftest(b,h):
+              compare(b,h)
+              # Alter label, button fill/edge, title, both switches, decoration, outside/footer;
+              # normal instead of hover, swapped states, bad framing, and shifted button.
+              hp=pixels(h)
+              shifted=bytearray(h)
+              for y in range(Y,Y+BH):
+                  start=4+(y*W+X)*2
+                  shifted[start:start+BW*2]=h[start-2:start+BW*2-2]
+              negatives=[(b,mutate(h,x,y)) for x,y in [(867,657),(805,640),(803,656),(600,120),(560,374),(560,512),(150,400),(950,720)]]
+              negatives.extend([(b,b),(h,b),(b,h[:-1]),(b,b"\0\0\0\0"+h[4:]),(b,bytes(shifted)),(mutate(b,867,657),h)])
+              for i,(badb,badh) in enumerate(negatives):
+                  try: compare(badb,badh)
+                  except ValueError: continue
+                  raise ValueError("negative control accepted: "+str(i))
+              return {"positive":1,"negative":len(negatives)}
+          def load_frame(root,tag,vmid):
+              raw=(root/(tag+".raw")).read_bytes()
+              rec=json.loads((root/(tag+"-capture.json")).read_text(encoding="utf-8-sig"))
+              require(rec["tag"]==tag and rec["status"]=="CAPTURED_FRAMED_RGB565" and rec["returnValue"]==0,"capture receipt status")
+              require((rec["width"],rec["height"],rec["headerBytes"])==(W,H,4),"capture receipt dimensions")
+              require(rec["byteCount"]==len(raw) and rec["sha256"].lower()==sha(raw),"capture receipt hash")
+              require(rec["vmId"].lower()==vmid.lower(),"capture VM mismatch")
+              return raw
+          def run(root,vmid):
+              receipt={"status":"REJECTED","referenceArtifact":18156025062,"vmId":vmid}
+              try:
+                  b=load_frame(root,"after-30",vmid)
+                  h=load_frame(root,"privacy-hover",vmid)
+                  receipt["baselineSha256"]=sha(b)
+                  receipt["hoverSha256"]=sha(h)
+                  receipt.update(compare(b,h))
+                  receipt["selftest"]=selftest(b,h)
+                  receipt["status"]="ACCEPTED_EXACT_TRANSITION"
+              except Exception as exc:
+                  receipt["error"]=str(exc)
+                  raise
+              finally:
+                  (root/"privacy-hover-guard.json").write_text(json.dumps(receipt,indent=2),encoding="utf-8")
+              return receipt
+          if __name__=="__main__":
+              run(pathlib.Path(sys.argv[1]),sys.argv[2])
+          '@ | Set-Content -LiteralPath $hoverGuardScript -Encoding utf8
+                  & python $hoverGuardScript $receipt ([string]$owned)
+                  if($LASTEXITCODE -ne 0){throw 'Exact Next hover transition rejected; no click'}
+                  $privacy.exactHoverAccepted=$true
+                  $target=Get-OwnTarget
+                  $fresh=@($target.PSBase.GetRelated('Msvm_SyntheticMouse','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($fresh.Count -ne 1 -or $fresh[0].DeviceID -cne $mouse[0].DeviceID -or !$fresh[0].AbsoluteCoordinates -or $fresh[0].HorizontalPosition -ne 867 -or $fresh[0].VerticalPosition -ne 656){throw 'Privacy pointer identity/position mismatch; no click'}
+                  $privacy.phase='navigate-next-not-accept'
+                  $click=$fresh[0].PSBase.GetMethodParameters('ClickButton')
+                  $click['buttonIndex']=[uint32]1
+                  $privacy.clicks=1
+                  $res=$fresh[0].PSBase.InvokeMethod('ClickButton',$click,$null)
+                  $privacy.clickReturn=[uint32]$res.ReturnValue
+                  if($res.ReturnValue -ne 0){throw 'Privacy navigation failed; no retry'}
+                  Start-Sleep -Seconds 5
+                  $p1=Read-Frame 'privacy-after-05'
+                  Start-Sleep -Seconds 10
+                  $p2=Read-Frame 'privacy-after-15'
+                  $privacy.phase='verify-second-next'
+                  $privacy.secondReference=18158015362
+                  $secondHash='8888658d5f9329cfadab8bb96f6c80ffd34e33ba8ada1623d6305ce0ebb02d16'
+                  if($p1.sha256 -ne $secondHash -or $p2.sha256 -ne $secondHash -or $privacy.clicks -ne 1){throw 'Second Next full frames differ or unexpected click count; stop'}
+                  $privacy.secondExact=$true
+                  $target=Get-OwnTarget
+                  $fresh=@($target.PSBase.GetRelated('Msvm_SyntheticMouse','Msvm_SystemDevice',$null,$null,'PartComponent','GroupComponent',$false,$null))
+                  if($fresh.Count -ne 1 -or $fresh[0].DeviceID -cne $mouse[0].DeviceID -or !$fresh[0].AbsoluteCoordinates -or $fresh[0].HorizontalPosition -ne 867 -or $fresh[0].VerticalPosition -ne 656){throw 'Privacy pointer identity/position mismatch; no click'}
+                  $privacy.phase='navigate-second-next-not-accept'
+                  $click=$fresh[0].PSBase.GetMethodParameters('ClickButton')
+                  $click['buttonIndex']=[uint32]1
+                  $privacy.clicks=2
+                  $res=$fresh[0].PSBase.InvokeMethod('ClickButton',$click,$null)
+                  $privacy.secondClickReturn=[uint32]$res.ReturnValue
+                  if($res.ReturnValue -ne 0){throw 'Privacy navigation failed; no retry'}
+                  Start-Sleep -Seconds 5
+                  $null=Read-Frame 'second-after-05'
+                  Start-Sleep -Seconds 10
+                  $null=Read-Frame 'second-after-15'
+                  $privacy.status='NAVIGATION_RETURNED_ZERO_VISUAL_INSPECTION_REQUIRED'
+                  # Stop before any new input: remaining options must be visually identified.
+              }catch{
+                  $privacy.status='STOPPED_NO_ALTERNATE_PATH'
+                  $privacy.error=$_.Exception.Message
+                  throw
+              }finally{
+                  $privacy|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $receipt 'privacy-navigation.json')
+              }
+              }catch{
+                  $action.error=$_.Exception.Message
+                  $action.hresult=$_.Exception.HResult
+                  $action.status='STOPPED_NO_ALTERNATE_PATH'
+                  throw
+              }finally{
+                  $action|ConvertTo-Json -Depth 5|Set-Content -LiteralPath (Join-Path $receipt 'offline-action.json')
+              }
+          } finally {
+              if ($owned) {
+                $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
+                if ($own) {
+                  if ($own.Name -cne $n) { throw 'VM identity mismatch; no cleanup' }
+                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
+                  Remove-VM -VM $own -Force
+                }
+                if (Get-VM -Id $owned -ErrorAction SilentlyContinue) { throw 'Own guest cleanup not confirmed' }
+                Write-Host 'SETUP_OWN_GUEST_REMOVAL_CONFIRMED'
+              }
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
+              Write-Host 'SETUP_OWN_TEMP_FILES_REMOVED'
+          }
+          exit 0
+      - name: Independently validate framing and decode RGB565 with negative controls
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-oobe-privacy-second-next-receipts'
+          $script=Join-Path $env:RUNNER_TEMP 'lab327-decode-console.py'
+          @'
+          import hashlib, json, pathlib, struct, sys, zlib
+
+          def frame(raw, w, h):
+              if not (0 < w <= 4096 and 0 < h <= 4096):
+                  raise ValueError("dimensions")
+              size = w*h*2
+              if len(raw) == size:
+                  return raw, 0
+              if len(raw) == size+4 and int.from_bytes(raw[:4], "big") == len(raw):
+                  return raw[4:], 4
+              raise ValueError("frame length or prefix")
+
+          def rgb(pixels):
+              result = bytearray()
+              for (value,) in struct.iter_unpack("<H", pixels):
+                  result.extend((((value >> 11)*255+15)//31,
+                                 (((value >> 5)&63)*255+31)//63,
+                                 ((value&31)*255+15)//31))
+              return bytes(result)
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def chunk(kind, data):
+              return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+
+          test = struct.pack("<4H",0xf800,0x07e0,0x001f,0xffff)
+          expected = bytes((255,0,0,0,255,0,0,0,255,255,255,255))
+          require(frame(test,2,2)==(test,0), "exact positive")
+          prefixed = (len(test)+4).to_bytes(4,"big")+test
+          require(frame(prefixed,2,2)==(test,4), "prefixed positive")
+          require(rgb(test)==expected, "RGB565 primary colors")
+          negatives = [b"\x00\x00\x00\x0b"+test, (12).to_bytes(4,"little")+test, test[:-1], prefixed+b"x"]
+          for bad in negatives:
+              try:
+                  frame(bad,2,2)
+              except ValueError:
+                  continue
+              raise ValueError("malformed frame accepted")
+          root=pathlib.Path(sys.argv[1])
+          for record in sorted(root.glob("*-capture.json")):
+              tag=record.name.removesuffix("-capture.json")
+              rec=json.loads(record.read_text(encoding="utf-8-sig"))
+              require(rec["status"]=="CAPTURED_FRAMED_RGB565" and rec["returnValue"]==0, "capture failed")
+              raw=(root/(tag+".raw")).read_bytes()
+              digest=lambda data: hashlib.sha256(data).hexdigest()
+              require(digest(raw).lower()==rec["sha256"].lower() and len(raw)==rec["byteCount"], "raw hash/length")
+              w,h=rec["width"],rec["height"]
+              require((w,h)==(1024,768), "unexpected dimensions")
+              pixels,offset=frame(raw,w,h)
+              require(offset==rec["headerBytes"], "header offset disagreement")
+              image=rgb(pixels)
+              stride=w*3
+              rows=b"".join(b"\x00"+image[i:i+stride] for i in range(0,len(image),stride))
+              png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows,9))+chunk(b"IEND",b"")
+              (root/(tag+".png")).write_bytes(png)
+              (root/(tag+"-decode.json")).write_text(json.dumps({"vmId":rec["vmId"],"rawSha256":digest(raw),"pixelSha256":digest(pixels),"pngSha256":digest(png),"width":w,"height":h,"headerBytes":offset,"positiveControls":3,"negativeControls":4,"status":"DECODED_VISUAL_INSPECTION_REQUIRED"},indent=2),encoding="utf-8")
+          '@ | Set-Content -LiteralPath $script -Encoding utf8
+          try {
+              & python $script $r
+              if($LASTEXITCODE -ne 0){throw 'Independent RGB565 decoding failed'}
+          } finally { Remove-Item -LiteralPath $script -Force }
+      - name: Verify unchanged host protection observation
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-oobe-privacy-second-next-receipts'
+          if(!(Test-Path -LiteralPath (Join-Path $r 'host-protections-before.json'))){throw 'Host initial observation missing'}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-after.json')
+          if((Get-FileHash -LiteralPath (Join-Path $r 'host-protections-before.json')).Hash -cne (Get-FileHash -LiteralPath (Join-Path $r 'host-protections-after.json')).Hash){throw 'Observed host protections differ'}
+      - name: Preserve proof receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-oobe-privacy-second-next-receipts
+          path: ${{ runner.temp }}/lab327-oobe-privacy-second-next-receipts/
+          if-no-files-found: ignore
+          retention-days: 7

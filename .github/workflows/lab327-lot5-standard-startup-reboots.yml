@@ -20,7 +20,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $r=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
           New-Item -ItemType Directory -Path $r -Force | Out-Null
-          if((git rev-parse HEAD^) -cne 'dbf2ee81c6457ec9a70238582245d7bc6d35a0b2'){throw 'Unexpected parent; no VM provisioning'}
+          if((git rev-parse HEAD^) -cne '98785d1b2c46f495848375bd03794cd374ac3672'){throw 'Unexpected parent; no VM provisioning'}
           $changed=@(git diff --name-only HEAD^ HEAD)
           if($changed.Count -ne 1 -or $changed[0] -cne '.github/workflows/lab327-lot5-standard-startup-reboots.yml'){throw 'Unexpected source diff'}
           $expected=@{'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76';'lab/signature-c/brasao.webp'='fb84be4057d5191728359bbcabfd37342fbe92ac';'lab/shortcut12_capture.ps1'='26596309628a96ce2f1ae46c194fe2c2a8e061f0';'music19_windows_test.go'='9bfa571f281fd5cba735e39389ba28912259f9c5';'music19_windows.go'='45ac754f81bfbeb2df84c3d6e495bd549a835dff';'lab/signature-c/signature.css'='ca05aa323ad9c51a1a90f6d2bbabd1ba7b2e1629';'lab/signature-c/signature.js'='b39ece68074037f8cf2d934818bacc7d2ac68925';'desktop_windows.go'='57382f1d30e5ad4ea0317e28405f34f454aff04c';'lab/integracao327/zeus_c.py'='b60ef8ade527079e82b0db88f6d6d74321356cfa';'.github/workflows/lab327-signature-c.yml'='5be1a1b68e9bd72951e6efbbfa20e26477d12fb2';'signature_c_windows.go'='532a21db8c031dc6cda85ad67fe245b73009dbc2';'.github/workflows/lab327-zeus-c.yml'='8507751553d7d9887b0fb37a54f7c3610da25ea9';'signature_c_windows_test.go'='7ddf3f727ab6e0f5476ef31b6dfbed156ea56d6c';'desktop.html'='9f782062a691c08f2d4ba829cedba6fd4d9c10ec';'lab/native-entry/screen.webp'='bafc708522bfbc9b12bf8da88d9ba8fba240f6f3';'lab/native-entry/screen.rgb.zlib'='559250d772623d2664c36ceaf76678e08f9b5a7b'}
@@ -258,7 +258,7 @@ jobs:
           [IO.File]::WriteAllText($helper,$source,(New-Object Text.UTF8Encoding($false)))
           $csc=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
           $ref=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
-          $refs=@('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll','System.Drawing.dll','System.Windows.Forms.dll')|ForEach-Object{Join-Path $ref $_}
+          $refs=@('UIAutomationClient.dll','UIAutomationTypes.dll','WindowsBase.dll')|ForEach-Object{Join-Path $ref $_}
           if(!(Test-Path -LiteralPath $csc -PathType Leaf) -or @($refs|Where-Object{!(Test-Path -LiteralPath $_ -PathType Leaf)}).Count){throw 'Documented .NET Framework compiler/reference prerequisites unavailable; no VM'}
           $out=Join-Path $b 'LabE.exe'
           $args=@('/nologo','/target:winexe','/platform:x64',"/out:$out")+@($refs|ForEach-Object{"/reference:$_"})+@($helper)

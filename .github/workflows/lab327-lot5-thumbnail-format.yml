@@ -1,0 +1,134 @@
+name: LAB327 E isolated thumbnail byte format diagnosis
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-thumbnail-format.yml']
+permissions:
+  contents: read
+jobs:
+  native-setup:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check frozen source and isolate new workflow
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-thumbnail-format-receipts'
+          New-Item -ItemType Directory -Path $r -Force | Out-Null
+          if((git rev-parse HEAD^) -cne 'cb02eaf74f78ede44c58fc2cd7d1b1a65a941cc1'){throw 'Unexpected parent; no VM provisioning'}
+          $changed=@(git diff --name-only HEAD^ HEAD)
+          if($changed.Count -ne 1 -or $changed[0] -cne '.github/workflows/lab327-lot5-thumbnail-format.yml'){throw 'Unexpected source diff'}
+          $expected=@{'lab/nova-sala/gallery/art'='f6ffc2546645f5e4830df1546b5aa2c493367b1c';'build48_windows_test.go'='630a3e3eed51c8fe8937a9dab188c7b97ce00137';'lab/music19/gods-of-greece-hades-by-ende-dot-app.mp3'='f2164c7188234aaa1e02a31ea7e16a1a6f2a0d0c';'lab/pa25'='5978aaf605a5aabf0cd9c4d4af254468ca8be1fa';'lab/as00_product'='ac4bf4f3335855823be2af339ccf737f043de46b';'zeuvoryx_brand.jpg'='4eedd89bc02666afd1f60345b5cb89adc98baf76';'lab/signature-c/brasao.webp'='fb84be4057d5191728359bbcabfd37342fbe92ac';'lab/shortcut12_capture.ps1'='26596309628a96ce2f1ae46c194fe2c2a8e061f0';'music19_windows_test.go'='9bfa571f281fd5cba735e39389ba28912259f9c5';'music19_windows.go'='45ac754f81bfbeb2df84c3d6e495bd549a835dff';'lab/signature-c/signature.css'='ca05aa323ad9c51a1a90f6d2bbabd1ba7b2e1629';'lab/signature-c/signature.js'='b39ece68074037f8cf2d934818bacc7d2ac68925';'desktop_windows.go'='57382f1d30e5ad4ea0317e28405f34f454aff04c';'lab/integracao327/zeus_c.py'='b60ef8ade527079e82b0db88f6d6d74321356cfa';'.github/workflows/lab327-signature-c.yml'='5be1a1b68e9bd72951e6efbbfa20e26477d12fb2';'signature_c_windows.go'='532a21db8c031dc6cda85ad67fe245b73009dbc2';'.github/workflows/lab327-zeus-c.yml'='8507751553d7d9887b0fb37a54f7c3610da25ea9';'signature_c_windows_test.go'='7ddf3f727ab6e0f5476ef31b6dfbed156ea56d6c';'desktop.html'='9f782062a691c08f2d4ba829cedba6fd4d9c10ec';'lab/native-entry/screen.webp'='bafc708522bfbc9b12bf8da88d9ba8fba240f6f3';'lab/native-entry/screen.rgb.zlib'='559250d772623d2664c36ceaf76678e08f9b5a7b'}
+          $expected['native_entry_windows.go']='23b62397bafb89cafb78eac760bf7edc7f1104ed';$expected['native_entry_other.go']='308b410bed4a3bb85d10b0a4696dce6663e5a328';$expected['native_entry_windows_test.go']='c209d2cb28e247d91c56a95271b6ab4a9f996d18';$expected['.github/workflows/lab327-native-entry.yml']='06a294aef19e51f94c16b69f06184577e2b54a72';$expected['lab/native-entry/verify_cache.py']='72ba084e12328b5cc4a56d4888307b0d1d71d2a8'
+          $expected['startup_d1_windows.go']='3b34da8d682a6415bdd8f0aca749162938d6fbd7';$expected['startup_d2_windows_test.go']='b8e42f8ee18820c0518af296554450c651888c3e';$expected['.github/workflows/lab327-startup-d2.yml']='3d61ec787a9355295184841c6e9de15d17e77967';$expected['single_instance309_windows.go']='b278e46001d066ff354accfa7020388b2075df31';$expected['single_instance309_windows_test.go']='7ab56db0ce1784c8e080b50353cef2eba8f4a763';$expected['startup_d1_other.go']='64729fb3d1767a8ed3f862eb1945184e7ff72c67';$expected['startup_d1_windows_test.go']='37583e94b376e173ebf0ebc52b85d4b69cd3d820';$expected['.github/workflows/lab327-startup-d1.yml']='ccfff7f1993f17e5a2ff2f02c8f05be9e978b1bc';$expected['lab/as00_identity/ZEUVORYX-original-exe.ico']='2f603f7760c0f6e2e10d2cb5d9ac31f48223a8e2'
+          $expected['main.go']='58cf5fea037cb8e1de3f8bb5e4c391a70d2ea399';$expected['startup_d2_windows.go']='50f6eb8897d844f039ce9f83c58a4b44445611aa';$expected['startup_d3_windows.go']='3858e19669c9116b066ac43450187c61dc831e97';$expected['startup_d3_windows_test.go']='5e5c2470c2e525b2ce117254c839b8a610660793';$expected['startup_d3_other.go']='c7c0aa9d2fc58b166946557636b5ea3bdd0efd31';$expected['.github/workflows/lab327-startup-d3.yml']='a80f859da548f04010a4cbd751b9a3a47051f9b1'
+          $expected['.github/workflows/lab327-lot5-standard-startup-reboots.yml']='f9e1c0ccb9929c346aa0ae08f66b1dee388c52a5'
+          $expected['.github/workflows/lab327-lot5-console-diagnostic.yml']='12e346cb42899f78f74c22c7ca40e7e38265ae61'
+          $expected['.github/workflows/lab327-lot5-console-capture-proof.yml']='ba240da23fad3ba36c6e8337bc435f66aab322ee'
+          foreach($p in $expected.Keys){if((git rev-parse "HEAD:$p") -cne $expected[$p]){throw "Frozen blob or tree changed: $p"}}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-before.json')
+      - name: Capture exact thumbnail payload from own empty firmware-only VM
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $n='ZEUVORYX-LAB327-THUMBNAIL-'+[guid]::NewGuid().ToString('N')
+          $root=Join-Path 'D:\' $n
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-thumbnail-format-receipts'
+          $owned=$null
+          if ((Test-Path -LiteralPath $root) -or (Get-VM -Name $n -ErrorAction SilentlyContinue)) { throw 'Unexpected own VM name or path collision' }
+          try {
+              New-Item -ItemType Directory -Path $root | Out-Null
+              $vm=New-VM -Name $n -Generation 2 -MemoryStartupBytes 2GB -NoVHD -Path $root
+              $owned=$vm.Id
+              Set-VM -VM $vm -CheckpointType Standard -AutomaticCheckpointsEnabled $false
+              Set-VMProcessor -VM $vm -Count 2
+              Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+              Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
+              Enable-VMTPM -VM $vm
+              if (!(Get-VMSecurity -VM $vm).TpmEnabled -or [string](Get-VMFirmware -VM $vm).SecureBoot -ne 'On') { throw 'Guest protection guard failed' }
+              if (@(Get-VMNetworkAdapter -VM $vm | Where-Object SwitchName).Count -ne 0 -or @(Get-VMHardDiskDrive -VM $vm).Count -ne 0 -or @(Get-VMDvdDrive -VM $vm | Where-Object Path).Count -ne 0) { throw 'Empty guest guard failed' }
+              [ordered]@{vmId=[string]$owned;generation=2;secureBoot='On';tpm=$true;diskCount=0;attachedDvdCount=0;networkSwitchCount=0;scope='firmware only, no operating system, account, credential or product';utc=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $receipt 'empty-vm.json')
+              Start-VM -VM $vm
+              Start-Sleep -Seconds 30
+              $ns='root\virtualization\v2'
+              $target=Get-WmiObject -Namespace $ns -Class Msvm_ComputerSystem -Filter "Name='$owned'" -ErrorAction Stop
+              if(!$target -or $target.ElementName -cne $n){throw 'Own thumbnail VM mismatch'}
+              $settings=@($target.PSBase.GetRelated('Msvm_VirtualSystemSettingData','Msvm_SettingsDefineState',$null,$null,'SettingData','ManagedElement',$false,$null))
+              if($settings.Count -ne 1 -or $settings[0].VirtualSystemType -cne 'Microsoft:Hyper-V:System:Realized'){throw 'Live VM settings not uniquely identified'}
+              $service=Get-WmiObject -Namespace $ns -Class Msvm_VirtualSystemManagementService -ErrorAction Stop
+              $sizes=@(@{w=16;h=16},@{w=160;h=120},@{w=320;h=240},@{w=640;h=480},@{w=1024;h=768},@{w=1024;h=768})
+              $sample=0
+              foreach($size in $sizes){
+                  $sample++
+                  $current=Get-VM -Id $owned
+                  if($current.Name -cne $n -or $current.State -ne 'Running'){throw 'Own VM identity/state mismatch'}
+                  $record=[ordered]@{sample=$sample;utc=[datetime]::UtcNow.ToString('o');vmId=[string]$owned;width=$size.w;height=$size.h;expectedBytes=$size.w*$size.h*2;settingsCount=$settings.Count;status='NOT_CAPTURED'}
+                  try {
+                      $in=$service.PSBase.GetMethodParameters('GetVirtualSystemThumbnailImage')
+                      $in['TargetSystem']=$settings[0].PSBase.Path.Path
+                      $in['WidthPixels']=[uint16]$size.w
+                      $in['HeightPixels']=[uint16]$size.h
+                      $capture=$service.PSBase.InvokeMethod('GetVirtualSystemThumbnailImage',$in,$null)
+                      $record.returnValue=[uint32]$capture.ReturnValue
+                      if($capture.ReturnValue -ne 0){throw "Thumbnail API not synchronously completed: $($record.returnValue)"}
+                      $bytes=[byte[]]$capture.ImageData
+                      $record.actualBytes=$bytes.Length
+                      $record.delta=$bytes.Length-$record.expectedBytes
+                      if($bytes.Length -lt 32 -or $bytes.Length -gt ($record.expectedBytes+4096)){throw 'Unexpected bounded payload size; no decoder used'}
+                      $file=Join-Path $receipt ("sample-{0}-{1}x{2}.bin" -f $sample,$size.w,$size.h)
+                      [IO.File]::WriteAllBytes($file,$bytes)
+                      $record.rawFile=[IO.Path]::GetFileName($file)
+                      $record.sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+                      $record.first16=[BitConverter]::ToString($bytes,0,16)
+                      $record.last16=[BitConverter]::ToString($bytes,$bytes.Length-16,16)
+                      $record.status='RAW_PRESERVED_UNINTERPRETED'
+                  } catch {
+                      $record.errorType=$_.Exception.GetType().FullName
+                      $record.hresult=$_.Exception.HResult
+                      throw
+                  } finally {
+                      $row=$record|ConvertTo-Json -Compress
+                      Add-Content -LiteralPath (Join-Path $receipt 'thumbnail-samples.jsonl') -Value $row
+                      Write-Host "THUMBNAIL_SAMPLE $row"
+                  }
+                  Start-Sleep -Seconds 1
+              }
+              Write-Host 'RAW_PAYLOADS_PRESERVED_NO_FORMAT_OR_LOGIN_SUCCESS_INFERRED'
+          } finally {
+              if($owned){
+                  $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
+                  if($own){
+                      if($own.Name -cne $n){throw 'VM identity mismatch; no cleanup'}
+                      if($own.State -ne 'Off'){Stop-VM -VM $own -TurnOff -Confirm:$false}
+                      Remove-VM -VM $own -Force
+                  }
+                  if(Get-VM -Id $owned -ErrorAction SilentlyContinue){throw 'Own guest cleanup not confirmed'}
+                  Write-Host 'OWN_EMPTY_VM_REMOVED'
+              }
+              if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force}
+              if(Test-Path -LiteralPath $root){throw 'Own temporary files remain'}
+              Write-Host 'OWN_TEMP_FILES_REMOVED'
+          }
+          exit 0
+      - name: Verify unchanged host protection observation
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $r=Join-Path $env:RUNNER_TEMP 'lab327-thumbnail-format-receipts'
+          if(!(Test-Path -LiteralPath (Join-Path $r 'host-protections-before.json'))){throw 'Host initial observation missing'}
+          & (Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1') -Output (Join-Path $r 'host-protections-after.json')
+          if((Get-FileHash -LiteralPath (Join-Path $r 'host-protections-before.json')).Hash -cne (Get-FileHash -LiteralPath (Join-Path $r 'host-protections-after.json')).Hash){throw 'Observed host protections differ'}
+      - name: Preserve proof receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-thumbnail-format-receipts
+          path: ${{ runner.temp }}/lab327-thumbnail-format-receipts/
+          if-no-files-found: ignore
+          retention-days: 7

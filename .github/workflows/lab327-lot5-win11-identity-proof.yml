@@ -178,57 +178,7 @@ jobs:
                 $entry | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath (Join-Path $receipt 'guest-observation.jsonl')
                 Write-Host "SETUP_OBS state=$($g.State) heartbeat=$hb os=$osName version=$osVer"
                 # OSName alone is not a marketing-version authority. Require the 26H2 build AND evaluation edition.
-                if ($g.State -eq 'Running' -and $hb -match '^Ok' -and $osName -match '^Windows (10|11) Enterprise Evaluation
-          } finally {
-              if ($owned) {
-                $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
-                if ($own) {
-                  if ($own.Name -cne $n) { throw 'VM identity mismatch; no cleanup' }
-                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
-                  Remove-VM -VM $own -Force
-                }
-                if (Get-VM -Id $owned -ErrorAction SilentlyContinue) { throw 'Own guest cleanup not confirmed' }
-                Write-Host 'SETUP_OWN_GUEST_REMOVAL_CONFIRMED'
-              }
-              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
-              Write-Host 'SETUP_OWN_TEMP_FILES_REMOVED'
-          }
-          exit 0
-      - name: Preserve infrastructure proof receipts only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: LAB327-windows11-independent-identity-receipts
-          path: ${{ runner.temp }}/lab327-native-setup-receipts/
-          if-no-files-found: ignore
-          retention-days: 30
- -and $osVer -match '^10\.0\.26300(?:\.\d+)?
-          } finally {
-              if ($owned) {
-                $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
-                if ($own) {
-                  if ($own.Name -cne $n) { throw 'VM identity mismatch; no cleanup' }
-                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
-                  Remove-VM -VM $own -Force
-                }
-                if (Get-VM -Id $owned -ErrorAction SilentlyContinue) { throw 'Own guest cleanup not confirmed' }
-                Write-Host 'SETUP_OWN_GUEST_REMOVAL_CONFIRMED'
-              }
-              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
-              Write-Host 'SETUP_OWN_TEMP_FILES_REMOVED'
-          }
-          exit 0
-      - name: Preserve infrastructure proof receipts only
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: LAB327-native-windows-setup-receipts
-          path: ${{ runner.temp }}/lab327-native-setup-receipts/
-          if-no-files-found: ignore
-          retention-days: 30
-) { $passes++; $result=$entry } else { $passes=0 }
+                if ($g.State -eq 'Running' -and $hb -match '^Ok' -and $osName -match '^Windows (10|11) Enterprise Evaluation$' -and $osVer -match '^10\.0\.26300(?:\.\d+)?$') { $passes++; $result=$entry } else { $passes=0 }
               } until ($passes -ge 4 -or (Get-Date) -ge $limit)
               if ($passes -lt 4) { throw 'Guest build, enterprise evaluation KVP and heartbeat not jointly confirmed' }
               $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $receipt 'guest-boot-candidate.json')
@@ -314,7 +264,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: LAB327-native-windows-setup-receipts
+          name: LAB327-windows11-independent-identity-receipts
           path: ${{ runner.temp }}/lab327-native-setup-receipts/
           if-no-files-found: ignore
           retention-days: 30

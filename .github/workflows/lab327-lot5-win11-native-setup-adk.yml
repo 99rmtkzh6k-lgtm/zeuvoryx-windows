@@ -1,0 +1,208 @@
+name: LAB327 Windows 11 native guest Setup with official ADK
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-win11-native-setup-adk.yml']
+permissions: {}
+jobs:
+  native-setup:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Provision signed Microsoft ADK Deployment Tools only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $boot=(Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+          $tool=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          $installer=Join-Path $env:RUNNER_TEMP 'lab327-adksetup.exe'
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-native-setup-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          try {
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 180 --silent --show-error --output $installer 'https://go.microsoft.com/fwlink/?linkid=2289980'
+              if ($LASTEXITCODE -ne 0) { throw "Official ADK download exit $LASTEXITCODE" }
+              $signature=Get-AuthenticodeSignature -LiteralPath $installer
+              if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Official ADK installer authenticity not confirmed' }
+              $info=(Get-Item -LiteralPath $installer).VersionInfo
+              Write-Host "ADK_INSTALLER_SIGNED version=$($info.FileVersion) product=$($info.ProductVersion) sha256=$((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash)"
+              if ($info.ProductVersion -notmatch '26100\.9457' -and $info.FileVersion -notmatch '26100\.9457') { throw 'ADK installer version 10.1.26100.9457 not confirmed' }
+              $p=Start-Process -FilePath $installer -ArgumentList '/quiet','/features','OptionId.DeploymentTools','/norestart' -Wait -PassThru
+              Write-Host "ADK_DEPLOYMENT_TOOLS_EXIT $($p.ExitCode)"
+              if ($p.ExitCode -ne 0) { throw "ADK installation failed or requires restart: $($p.ExitCode)" }
+              if ((Get-CimInstance Win32_OperatingSystem).LastBootUpTime -ne $boot) { throw 'Unexpected host restart' }
+              if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw 'Installed Oscdimg not found at documented location' }
+              $sig=Get-AuthenticodeSignature -LiteralPath $tool
+              if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'Installed Oscdimg authenticity not confirmed' }
+              $record=[ordered]@{installerVersion=$info.FileVersion;installerProductVersion=$info.ProductVersion;installerSha256=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash;installerSigner=$signature.SignerCertificate.Subject;exitCode=$p.ExitCode;toolPath=$tool;toolVersion=(Get-Item -LiteralPath $tool).VersionInfo.FileVersion;toolSha256=(Get-FileHash -LiteralPath $tool -Algorithm SHA256).Hash;toolSigner=$sig.SignerCertificate.Subject;hostBootUnchanged=$true}
+              $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $receipt 'adk-provisioning.json')
+              Write-Host "ADK_DEPLOYMENT_TOOLS_VERIFIED $($record.toolVersion) $($record.toolSha256)"
+          } finally {
+              if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
+          }
+          exit 0
+      - name: Install official verified evaluation using guest Windows Setup only
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $n='ZEUVORYX-LAB327-SETUP-'+[guid]::NewGuid().ToString('N')
+          $root=Join-Path 'D:\' $n
+          $iso=Join-Path $root 'Windows11-Enterprise-Eval.iso'
+          $answerRoot=Join-Path $root 'answer'
+          $answerISO=Join-Path $root 'answer.iso'
+          $vhd=Join-Path $root 'guest.vhdx'
+          $expected='BC3F24086EBADC94489066B5AD78089E2CF5C3491E90E790BB81A2B199C10E38'
+          $source='https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&country=us&culture=en-us'
+          $owned=$null
+          $receipt=Join-Path $env:RUNNER_TEMP 'lab327-native-setup-receipts'
+          New-Item -ItemType Directory -Path $receipt -Force | Out-Null
+          function NativeOK([string]$op) { if ($LASTEXITCODE -ne 0) { throw "$op failed with exit $LASTEXITCODE" } }
+          function GuestKvp([guid]$id) {
+              $ns='root\virtualization\v2'
+              $cs=Get-WmiObject -Namespace $ns -Class Msvm_ComputerSystem -Filter "Name='$id'"
+              if (!$cs) { throw 'Own WMI VM identity missing' }
+              $kvp=@($cs.GetRelated('Msvm_KvpExchangeComponent'))
+              if ($kvp.Count -ne 1) { throw 'Unexpected guest KVP component count' }
+              $found=[ordered]@{}
+              foreach ($item in $kvp[0].GuestIntrinsicExchangeItems) {
+                  [xml]$x=$item
+                  $key=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Name']/VALUE").InnerText
+                  if ($key -in @('OSName','OSVersion','OSBuildNumber','OSMajorVersion','OSMinorVersion','IntegrationServicesVersion')) {
+                      $found[$key]=[string]$x.SelectSingleNode("/INSTANCE/PROPERTY[@NAME='Data']/VALUE").InnerText
+                  }
+              }
+              return $found
+          }
+          if ((Test-Path -LiteralPath $root) -or (Get-VM -Name $n -ErrorAction SilentlyContinue)) { throw 'Unexpected collision' }
+          if ((Get-Volume -DriveLetter D).SizeRemaining -lt 65GB) { throw 'Insufficient lab disk space' }
+          # Use the Microsoft ADK data-disc mastering tool, not an altered Windows ISO.
+          $adk=Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\Assessment and Deployment Kit\Deployment Tools\amd64\Oscdimg\oscdimg.exe'
+          if (!(Test-Path -LiteralPath $adk -PathType Leaf)) { throw 'Official ADK oscdimg unavailable; stop before download' }
+          $adkSig=Get-AuthenticodeSignature -LiteralPath $adk
+          if ($adkSig.Status -ne 'Valid' -or $adkSig.SignerCertificate.Subject -notmatch 'Microsoft') { throw 'ADK tool authenticity not confirmed; stop before download' }
+          Write-Host "ADK_OSCDIMG_SIGNED $((Get-Item -LiteralPath $adk).VersionInfo.FileVersion) $((Get-FileHash -LiteralPath $adk -Algorithm SHA256).Hash)"
+          try {
+              New-Item -ItemType Directory -Path $root | Out-Null
+              New-Item -ItemType Directory -Path $answerRoot | Out-Null
+              $vm=New-VM -Name $n -Generation 2 -MemoryStartupBytes 6GB -NoVHD -Path $root
+              $owned=$vm.Id
+              Set-VM -VM $vm -CheckpointType Standard -AutomaticCheckpointsEnabled $false
+              Set-VMProcessor -VM $vm -Count 2
+              Set-VMFirmware -VM $vm -EnableSecureBoot On -SecureBootTemplate MicrosoftWindows
+              Set-VMKeyProtector -VM $vm -NewLocalKeyProtector
+              Enable-VMTPM -VM $vm
+              if (!(Get-VMSecurity -VM $vm).TpmEnabled -or [string](Get-VMFirmware -VM $vm).SecureBoot -ne 'On') { throw 'Guest protection guard failed' }
+              if (@(Get-VMNetworkAdapter -VM $vm | Where-Object SwitchName).Count -ne 0) { throw 'Guest network unexpected' }
+              Checkpoint-VM -VM $vm -SnapshotName 'empty-secure-baseline'
+              Write-Host "SETUP_EMPTY_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'empty-secure-baseline').Id)"
+              # Only stock Windows PE settings; no OOBE, accounts, activation, bypass or host command.
+              $answer=@'
+          <?xml version="1.0" encoding="utf-8"?>
+          <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+            <settings pass="windowsPE">
+              <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <SetupUILanguage><UILanguage>en-US</UILanguage></SetupUILanguage>
+                <InputLocale>en-US</InputLocale><SystemLocale>en-US</SystemLocale><UILanguage>en-US</UILanguage><UserLocale>en-US</UserLocale>
+              </component>
+              <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                <DiskConfiguration>
+                  <Disk wcm:action="add">
+                    <DiskID>0</DiskID><WillWipeDisk>false</WillWipeDisk>
+                    <CreatePartitions>
+                      <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>260</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Size>76800</Size></CreatePartition>
+                      <CreatePartition wcm:action="add"><Order>4</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+                    </CreatePartitions>
+                    <ModifyPartitions>
+                      <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label></ModifyPartition>
+                      <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>4</PartitionID><Format>NTFS</Format><Label>Recovery</Label><TypeID>DE94BBA4-06D1-4D40-A16A-BFD50179D6AC</TypeID></ModifyPartition>
+                    </ModifyPartitions>
+                  </Disk>
+                  <WillShowUI>OnError</WillShowUI>
+                </DiskConfiguration>
+                <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData></InstallFrom><InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo><WillShowUI>OnError</WillShowUI></OSImage></ImageInstall>
+                <UserData><AcceptEula>true</AcceptEula></UserData>
+              </component>
+            </settings>
+          </unattend>
+          '@
+              [xml]$parsed=$answer
+              if (!$parsed.DocumentElement) { throw 'Answer XML invalid' }
+              $answerPath=Join-Path $answerRoot 'Autounattend.xml'
+              [IO.File]::WriteAllText($answerPath,$answer,(New-Object Text.UTF8Encoding($false)))
+              & $adk -u2 $answerRoot $answerISO
+              NativeOK 'ADK answer ISO'
+              if (!(Test-Path -LiteralPath $answerISO -PathType Leaf)) { throw 'Answer ISO missing' }
+              Write-Host "SETUP_ANSWER_SHA256 $((Get-FileHash -LiteralPath $answerPath -Algorithm SHA256).Hash) ISO_SHA256 $((Get-FileHash -LiteralPath $answerISO -Algorithm SHA256).Hash)"
+              Copy-Item -LiteralPath $answerPath -Destination $receipt
+              Write-Host 'SETUP_OFFICIAL_ISO_DOWNLOAD'
+              & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 16000000000 --silent --show-error --output $iso $source
+              NativeOK 'Microsoft ISO download'
+              $actual=(Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash
+              Write-Host "SETUP_OFFICIAL_ISO_BYTES $((Get-Item -LiteralPath $iso).Length) SHA256 $actual"
+              if ($actual -cne $expected) { throw 'Official ISO hash mismatch; do not attach' }
+              New-VHD -Path $vhd -Dynamic -SizeBytes 80GB | Out-Null
+              Add-VMHardDiskDrive -VM $vm -Path $vhd
+              Add-VMDvdDrive -VM $vm -Path $iso
+              Add-VMDvdDrive -VM $vm -Path $answerISO
+              $hd=@(Get-VMHardDiskDrive -VM $vm)
+              $dvd=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $iso)
+              $auto=@(Get-VMDvdDrive -VM $vm | Where-Object Path -ceq $answerISO)
+              if ($hd.Count -ne 1 -or $hd[0].Path -cne $vhd -or $dvd.Count -ne 1 -or $auto.Count -ne 1) { throw 'Own guest device identity mismatch' }
+              # Disk first (blank initially); standard optical installation is next; after Setup reboots, disk is first.
+              Set-VMFirmware -VM $vm -BootOrder @($hd[0],$dvd[0])
+              Checkpoint-VM -VM $vm -SnapshotName 'before-native-install'
+              Write-Host "SETUP_PREINSTALL_CHECKPOINT $((Get-VMSnapshot -VM $vm -Name 'before-native-install').Id)"
+              Write-Host "SETUP_GUEST_ID $owned"
+              Start-VM -VM $vm
+              # One standard startup key to satisfy the optical boot prompt on an empty guest; no host or OOBE input.
+              Start-Sleep -Seconds 2
+              $cs=Get-WmiObject -Namespace 'root\virtualization\v2' -Class Msvm_ComputerSystem -Filter "Name='$owned'"
+              $keys=@($cs.GetRelated('Msvm_Keyboard'))
+              if ($keys.Count -ne 1) { throw 'Own VM keyboard identity missing' }
+              $keyResult=$keys[0].TypeKey([uint32]32)
+              Write-Host "SETUP_FIRST_BOOT_KEY_RESULT $($keyResult.ReturnValue)"
+              if ($keyResult.ReturnValue -ne 0) { throw 'Guest firmware boot-key input failed' }
+              $limit=(Get-Date).AddMinutes(25)
+              $passes=0
+              $result=$null
+              do {
+                Start-Sleep -Seconds 15
+                $g=Get-VM -Id $owned
+                $kv=GuestKvp $owned
+                $hb=[string]$g.Heartbeat
+                $osName=[string]$kv.OSName
+                $osVer=[string]$kv.OSVersion
+                $entry=[ordered]@{time=(Get-Date).ToUniversalTime().ToString('o'); vmId=[string]$owned; state=[string]$g.State; heartbeat=$hb; uptime=$g.Uptime.TotalSeconds; guest=$kv}
+                $entry | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath (Join-Path $receipt 'guest-observation.jsonl')
+                Write-Host "SETUP_OBS state=$($g.State) heartbeat=$hb os=$osName version=$osVer"
+                if ($g.State -eq 'Running' -and $hb -match '^Ok' -and $osName -match 'Windows 11.*Enterprise' -and $osVer) { $passes++; $result=$entry } else { $passes=0 }
+              } until ($passes -ge 2 -or (Get-Date) -ge $limit)
+              if ($passes -lt 2) { throw 'Windows 11 Enterprise guest KVP and heartbeat not jointly confirmed before deadline' }
+              $result | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $receipt 'guest-boot.json')
+              Write-Host 'SETUP_WINDOWS11_GUEST_BOOT_PROVEN_NO_OOBE_LOGON_ACTIVATION_OR_ZEUVORYX'
+          } finally {
+              if ($owned) {
+                $own=Get-VM -Id $owned -ErrorAction SilentlyContinue
+                if ($own) {
+                  if ($own.Name -cne $n) { throw 'VM identity mismatch; no cleanup' }
+                  if ($own.State -ne 'Off') { Stop-VM -VM $own -TurnOff -Confirm:$false }
+                  Remove-VM -VM $own -Force
+                }
+                if (Get-VM -Id $owned -ErrorAction SilentlyContinue) { throw 'Own guest cleanup not confirmed' }
+                Write-Host 'SETUP_OWN_GUEST_REMOVAL_CONFIRMED'
+              }
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+              if (Test-Path -LiteralPath $root) { throw 'Own temporary files remain' }
+              Write-Host 'SETUP_OWN_TEMP_FILES_REMOVED'
+          }
+          exit 0
+      - name: Preserve infrastructure proof receipts only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAB327-native-windows-setup-receipts
+          path: ${{ runner.temp }}/lab327-native-setup-receipts/
+          if-no-files-found: ignore
+          retention-days: 30

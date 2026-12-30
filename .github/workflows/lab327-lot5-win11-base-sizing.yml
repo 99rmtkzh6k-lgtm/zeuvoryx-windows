@@ -1,0 +1,140 @@
+name: LAB327 E | Windows image sizing without boot
+on:
+  push:
+    branches: [lab-327-integracao-01-build48]
+    paths: ['.github/workflows/lab327-lot5-win11-base-sizing.yml']
+permissions:
+  contents: read
+jobs:
+  size-only:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: lab/pa25/read_protections.ps1
+          sparse-checkout-cone-mode: false
+      - name: Measure locally with authenticated Windows media, no boot or upload
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function NativeOK([string]$op) { if ($LASTEXITCODE -ne 0) { throw "$op failed: $LASTEXITCODE" } }
+          $observer = Join-Path $env:GITHUB_WORKSPACE 'lab/pa25/read_protections.ps1'
+          $pinned = git rev-parse HEAD:lab/pa25/read_protections.ps1
+          NativeOK 'Read observer blob'
+          if ($pinned -cne '29a400d5b43818b2a59d198d346209c359a536e5') { throw 'Pinned observer mismatch' }
+          $diskFree = (Get-Volume -DriveLetter D).SizeRemaining
+          Write-Host "SIZING_FREE_D_BEFORE=$diskFree"
+          if ($diskFree -lt 100GB) { throw 'Insufficient free D: for local image and roundtrip; no download' }
+          $tar = Join-Path $env:ProgramFiles 'Git\usr\bin\tar.exe'
+          if (!(Test-Path -LiteralPath $tar -PathType Leaf)) { throw 'Expected Git GNU tar unavailable' }
+          $zstd = Get-Command zstd.exe -CommandType Application -ErrorAction Stop
+          & $tar --version
+          NativeOK 'tar version'
+          & $zstd.Source --version
+          NativeOK 'zstd version'
+          $root = Join-Path 'D:\' ('LAB327-SIZING-' + [guid]::NewGuid().ToString('N'))
+          if (Test-Path -LiteralPath $root) { throw 'Unexpected owned path collision' }
+          $iso = Join-Path $root 'source.iso'
+          $vhd = Join-Path $root 'parent.vhdx'
+          $archive = Join-Path $root 'local-only.tzst'
+          $verify = Join-Path $root 'roundtrip'
+          $before = Join-Path $root 'before.json'
+          $after = Join-Path $root 'after.json'
+          $source = 'https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&country=us&culture=en-us'
+          $expectedISO = 'BC3F24086EBADC94489066B5AD78089E2CF5C3491E90E790BB81A2B199C10E38'
+          $expectedKernel = 'D90C69CFA925D42037EF1CDBA3FF5B3F13CC14E16060938073B97E396FDDE2F2'
+          $isoMounted = $false
+          $vhdMounted = $false
+          New-Item -ItemType Directory -Path $root | Out-Null
+          try {
+            & $observer -Output $before
+            Write-Host "HOST_BEFORE_SHA256=$((Get-FileHash -LiteralPath $before -Algorithm SHA256).Hash)"
+            Get-Content -LiteralPath $before -Raw
+            & curl.exe --fail --location --proto '=https' --proto-redir '=https' --max-time 600 --max-filesize 16000000000 --silent --show-error --output $iso $source
+            NativeOK 'Official Microsoft ISO download'
+            $shaISO = (Get-FileHash -LiteralPath $iso -Algorithm SHA256).Hash
+            if ($shaISO -cne $expectedISO) { throw 'ISO SHA-256 mismatch, stop before mounting' }
+            Write-Host "SIZING_ISO_SHA256=$shaISO BYTES=$((Get-Item -LiteralPath $iso).Length)"
+            $mounted = Mount-DiskImage -ImagePath $iso -PassThru
+            $isoMounted = $true
+            $vols = @($mounted | Get-Volume | Where-Object DriveLetter)
+            $candidates = @(foreach ($vol in $vols) { foreach ($f in @('install.wim','install.esd')) { $q=Join-Path "$($vol.DriveLetter):\" "sources\$f"; if (Test-Path -LiteralPath $q -PathType Leaf) { $q } } })
+            if ($candidates.Count -ne 1) { throw 'Expected one installation image' }
+            $image = $candidates[0]
+            $editions = @(Get-WindowsImage -ImagePath $image | Where-Object ImageName -eq 'Windows 11 Enterprise Evaluation')
+            if ($editions.Count -ne 1) { throw 'Expected pinned Enterprise Evaluation edition' }
+            $index = $editions[0].ImageIndex
+            Get-WindowsImage -ImagePath $image -Index $index | Select-Object ImageIndex,ImageName,ImageSize,Architecture,Version | ConvertTo-Json -Compress
+            Write-Host "SIZING_WIM_BYTES=$((Get-Item -LiteralPath $image).Length)"
+            # Only the new, mapped, raw, 80-GiB owned VHD can be partitioned.
+            New-VHD -Path $vhd -Dynamic -SizeBytes 80GB | Out-Null
+            $mountedVhd = Mount-VHD -Path $vhd -PassThru
+            $vhdMounted = $true
+            $disk = Get-Disk -Number $mountedVhd.DiskNumber
+            if ($disk.IsBoot -or $disk.IsSystem -or $disk.PartitionStyle -ne 'RAW' -or $disk.Size -ne 80GB) { throw 'Owned VHD RAW guard failed' }
+            if ((Get-VHD -Path $vhd).DiskNumber -ne $disk.Number) { throw 'VHD disk mapping mismatch' }
+            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+            $efi=New-Partition -DiskNumber $disk.Number -Size 260MB -GptType '{C12A7328-F81F-11D2-BA4B-00A0C93EC93B}' -AssignDriveLetter
+            New-Partition -DiskNumber $disk.Number -Size 16MB -GptType '{E3C9E316-0B5C-4DB8-817D-F92DF00215AE}' | Out-Null
+            $win=New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+            if (!$efi.DriveLetter -or !$win.DriveLetter -or $efi.DiskNumber -ne $disk.Number -or $win.DiskNumber -ne $disk.Number -or $disk.IsBoot -or $disk.IsSystem) { throw 'Partition identity guard failed' }
+            Format-Volume -Partition $efi -FileSystem FAT32 -NewFileSystemLabel 'LABEFI' -Confirm:$false | Out-Null
+            Format-Volume -Partition $win -FileSystem NTFS -NewFileSystemLabel 'LABWIN' -Confirm:$false | Out-Null
+            $winRoot = "$($win.DriveLetter):\"
+            & dism.exe /Apply-Image "/ImageFile:$image" "/Index:$index" "/ApplyDir:$winRoot" /CheckIntegrity /Verify
+            NativeOK 'DISM offline apply for sizing only'
+            $kernel = Join-Path $winRoot 'Windows\System32\ntoskrnl.exe'
+            if (!(Test-Path -LiteralPath $kernel -PathType Leaf)) { throw 'Kernel absent' }
+            $k = (Get-FileHash -LiteralPath $kernel -Algorithm SHA256).Hash
+            if ($k -cne $expectedKernel) { throw 'Applied kernel identity mismatch' }
+            $volume = Get-Volume -DriveLetter $win.DriveLetter
+            Write-Host "SIZING_KERNEL_SHA256=$k GUEST_VOLUME_USED_BYTES=$($volume.Size - $volume.SizeRemaining)"
+            # No BCDBoot, Windows Setup, OOBE, VM, activation or execution from the image.
+            Dismount-VHD -Path $vhd
+            $vhdMounted = $false
+            Dismount-DiskImage -ImagePath $iso
+            $isoMounted = $false
+            $raw = (Get-Item -LiteralPath $vhd).Length
+            if ($raw -le 4194304 -or $raw -gt 80GB) { throw 'Unexpected applied VHDX physical size' }
+            $parentHash = (Get-FileHash -LiteralPath $vhd -Algorithm SHA256).Hash
+            Write-Host "SIZING_RAW_VHDX_BYTES=$raw SHA256=$parentHash"
+            if ((Get-Volume -DriveLetter D).SizeRemaining -lt ($raw + 5GB)) { throw 'Insufficient free storage for local compression' }
+            & $tar --posix -cf $archive --force-local -C $root --use-compress-program 'zstd -T0' 'parent.vhdx'
+            NativeOK 'Equivalent local cache compression'
+            $compressed = (Get-Item -LiteralPath $archive).Length
+            if ($compressed -le 0) { throw 'Empty local archive' }
+            $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+            Write-Host "SIZING_ARCHIVE_BYTES=$compressed SHA256=$archiveHash DEFAULT_10GB_MARGIN_BYTES=$(10000000000 - $compressed)"
+            if ((Get-Volume -DriveLetter D).SizeRemaining -lt ($raw + 5GB)) { throw 'Insufficient free storage for exact-byte roundtrip' }
+            New-Item -ItemType Directory -Path $verify | Out-Null
+            & $tar -xf $archive --force-local -C $verify --use-compress-program 'zstd -T0' 'parent.vhdx'
+            NativeOK 'Local cache codec roundtrip'
+            $items = @(Get-ChildItem -LiteralPath $verify -Force)
+            if ($items.Count -ne 1 -or $items[0].Name -cne 'parent.vhdx' -or ($items[0].Attributes -band [IO.FileAttributes]::ReparsePoint) -or $items[0].Length -ne $raw) { throw 'Roundtrip inventory mismatch' }
+            $copy = $items[0].FullName
+            if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne $parentHash) { throw 'Roundtrip exact-byte SHA-256 mismatch' }
+            # Counterproof only on the extracted, disposable copy, never booted.
+            $stream = [IO.File]::Open($copy,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+            try { $b = $stream.ReadByte(); $stream.Position = 0; $stream.WriteByte([byte]($b -bxor 1)) } finally { $stream.Dispose() }
+            if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ceq $parentHash) { throw 'Tampered copy falsely accepted' }
+            if ((Get-FileHash -LiteralPath $vhd -Algorithm SHA256).Hash -cne $parentHash) { throw 'Source VHDX changed' }
+            Write-Host "OFFLINE_WIM_SIZING_PASS RAW_BYTES=$raw COMPRESSED_BYTES=$compressed EXACT_ROUNDTRIP=TRUE TAMPER_REJECTED=TRUE PARENT_UNCHANGED=TRUE NO_VM_NO_OOBE_NO_UPLOAD"
+          } finally {
+            if ($vhdMounted) { Dismount-VHD -Path $vhd }
+            if ($isoMounted) { Dismount-DiskImage -ImagePath $iso }
+            try {
+              if (!(Test-Path -LiteralPath $before)) { throw 'Missing host baseline' }
+              & $observer -Output $after
+              $bh = (Get-FileHash -LiteralPath $before -Algorithm SHA256).Hash
+              $ah = (Get-FileHash -LiteralPath $after -Algorithm SHA256).Hash
+              Write-Host "HOST_AFTER_SHA256=$ah"
+              if ($bh -cne $ah) { throw 'Observed host security differs' }
+            } finally {
+              if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+              if (Test-Path -LiteralPath $root) { throw 'Owned temporary path remains' }
+              Write-Host 'SIZING_OWN_TEMP_FILES_REMOVED'
+            }
+          }

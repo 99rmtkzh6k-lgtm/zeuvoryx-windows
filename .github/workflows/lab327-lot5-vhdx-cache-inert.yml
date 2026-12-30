@@ -12,14 +12,13 @@ jobs:
     outputs:
       digest: ${{ steps.disk.outputs.digest }}
       length: ${{ steps.disk.outputs.length }}
-    env:
-      CACHE_DIR: ${{ runner.temp }}/lab327-inert-vhdx
     steps:
       - name: Create only a blank synthetic dynamic VHDX
         id: disk
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:CACHE_DIR = Join-Path $env:RUNNER_TEMP 'lab327-inert-vhdx'
           if (Test-Path -LiteralPath $env:CACHE_DIR) { throw 'Unexpected seed directory' }
           New-Item -ItemType Directory -Path $env:CACHE_DIR | Out-Null
           $base = Join-Path $env:CACHE_DIR 'parent.vhdx'
@@ -37,14 +36,13 @@ jobs:
       - name: Save the blank disk only under a unique exact key
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: ${{ env.CACHE_DIR }}/parent.vhdx
+          path: ${{ runner.temp }}/lab327-inert-vhdx/parent.vhdx
           key: lab327-inert-vhdx-${{ github.run_id }}-${{ github.run_attempt }}
   restore:
     runs-on: windows-2025
     needs: seed
     timeout-minutes: 8
     env:
-      CACHE_DIR: ${{ runner.temp }}/lab327-inert-vhdx
       EXPECTED_DIGEST: ${{ needs.seed.outputs.digest }}
       EXPECTED_LENGTH: ${{ needs.seed.outputs.length }}
     steps:
@@ -52,7 +50,7 @@ jobs:
         id: restore
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
-          path: ${{ env.CACHE_DIR }}/parent.vhdx
+          path: ${{ runner.temp }}/lab327-inert-vhdx/parent.vhdx
           key: lab327-inert-vhdx-${{ github.run_id }}-${{ github.run_attempt }}
           fail-on-cache-miss: true
       - name: Check exact bytes, attach differential and start only an empty protected VM
@@ -61,6 +59,7 @@ jobs:
           CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:CACHE_DIR = Join-Path $env:RUNNER_TEMP 'lab327-inert-vhdx'
           if ($env:CACHE_HIT -cne 'true' -or $env:EXPECTED_DIGEST -cnotmatch '^[0-9A-F]{64}$' -or $env:EXPECTED_LENGTH -notmatch '^[0-9]+$') { throw 'Missing exact cache proof' }
           $base = Join-Path $env:CACHE_DIR 'parent.vhdx'
           $file = Get-Item -LiteralPath $base

@@ -13,5 +13,5 @@ Arquivos Markdown exclusivamente documentais nesta revisão. SHA-256 calculado s
 | `docs/checkpoints/TABELA-EVIDENCIAS.md` | `ab29fbbe1bcc8b0c78c720ba99057fd1192c91f02b88352d83d6ffcc0e6b6450` | `8f680e4dd488cd091bf5f249f125090b7182f1a8` | 2629 |
 | `docs/engineering/DETERMINACAO-BIBLIOTECAS-MEMORIA-PERMANENTE.md` | `ab557a097aeea6b497547b5397e8441c7dbd696b35e27bb28d72fb57976cea6e` | `34509fb254f3b1b532f0e50e84e9b619df8b1424` | 4667 |
 | `docs/engineering/windows-ui-proof.md` | `b9e1dc238c3c48bb1b780a87d84fcf12255ad1706bf9d76e31dfc7cc489b0fad` | `3b5583cb5fb566cd50688a3003e62f7843cf5795` | 18828 |
-| `docs/integracao-327/MAPA-OFICIAL-RETOMADA.md` | `3fe8b6e7611cfe136f8b57314534ad132ceda22e4cc9b2afc17149e00fa4ec56` | `c31caeb67b9903698df244db6c327996ab184fa2` | 297835 |
+| `docs/integracao-327/MAPA-OFICIAL-RETOMADA.md` | `a9876559a62ae18386464f2ca6b1e4d8c84cd924f3e65a398412ced2d2d48eaf` | `2204e4e646f142bc0b6bc2b52fc2865cee6c89bd` | 299499 |
 | `docs/integracao-327/PACOTE-POS-APARENCIA.md` | `020e45d030460f4be8f9eeba74c2c9af99d46cc70924047a3df9f7a0a19ad384` | `4bdfc1b0ad04bb9cab97d5ab288520050a9835d9` | 12402 |

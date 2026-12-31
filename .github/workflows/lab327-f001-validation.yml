@@ -1,0 +1,112 @@
+name: LAB327 F-001 native validation T01-T06 only
+on:
+  push:
+    branches: [lab-327-f001-isolada-20261231]
+    paths: ['.github/workflows/lab327-f001-validation.yml']
+permissions:
+  contents: read
+jobs:
+  validation:
+    if: github.event.before == '81ce49a9874509d78068d5127976c3229d8a9108'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+      GOARCH: amd64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.13'
+          cache: false
+      - name: Verify source and prepare disposable native projection
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidate = '81ce49a9874509d78068d5127976c3229d8a9108'
+          $expectedPath = '.github/workflows/lab327-f001-validation.yml'
+          $parent = (git rev-parse HEAD^).Trim()
+          if ($LASTEXITCODE -ne 0 -or $parent -cne $candidate) { throw 'Unauthorized parent' }
+          $changed = @(git diff --name-only $candidate HEAD)
+          if ($LASTEXITCODE -ne 0 -or $changed.Count -ne 1 -or $changed[0] -cne $expectedPath) { throw 'Unauthorized diff' }
+          Write-Host "CANDIDATE=$candidate"
+          Write-Host "WORKFLOW_COMMIT=$(git rev-parse HEAD)"
+          Write-Host "ONLY_CHANGED_PATH=$($changed[0])"
+          go version
+          if ($LASTEXITCODE -ne 0) { throw 'Go unavailable' }
+          go env GOOS GOARCH CGO_ENABLED
+          if ($LASTEXITCODE -ne 0) { throw 'Go environment unavailable' }
+          $projection = Join-Path $env:RUNNER_TEMP 'f001-native-candidate'
+          git worktree add --detach $projection $candidate
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate checkout failed' }
+          Push-Location $projection
+          try {
+            if ((git rev-parse HEAD).Trim() -cne $candidate) { throw 'Candidate hash mismatch' }
+            # Historical duplicates are omitted from the disposable projection only,
+            # as in the existing Build48 Windows gate. No production source is rewritten.
+            $archive = Join-Path $env:RUNNER_TEMP 'f001-historical-root'
+            New-Item -ItemType Directory -Path $archive | Out-Null
+            foreach ($f in @('pe.go','quarantine.go','scanner.go','scanner_test.go','zip_test.go','ui.go')) {
+              $target = if ($f -eq 'ui.go') { 'ui/ui.go' } else { "engine/$f" }
+              if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Missing consolidated $target" }
+              Move-Item -LiteralPath $f -Destination $archive
+              Write-Host "TEMP_PROJECTION_OMITS=$f; CONSOLIDATED=$target"
+            }
+            git diff --name-status
+          } finally { Pop-Location }
+      - name: Execute precisely T01-T06 and require six actual PASS records
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tests = @(
+            'TestF001T01KnownEmptyAndUnavailable',
+            'TestF001T02OverlapDimensions',
+            'TestF001T03ConsistentNonregularPolicy',
+            'TestF001T04SnapshotEmptyAndFull',
+            'TestF001T05HTTPExportCanonical',
+            'TestF001T06UnknownHTMLAndJSON'
+          )
+          $pattern = '^(' + ($tests -join '|') + ')$'
+          Push-Location (Join-Path $env:RUNNER_TEMP 'f001-native-candidate')
+          try {
+            # Go test creates only its normal transient test binary in runner temp.
+            # No go build, no -c, no product EXE, MSI, artifact, package or release.
+            $output = @(& go test -mod=mod -count=1 -v -timeout=5m -run $pattern . 2>&1)
+            $rc = $LASTEXITCODE
+            $lines = @($output | ForEach-Object { $_.ToString() })
+            $lines | ForEach-Object { Write-Host $_ }
+            $passed = 0
+            foreach ($test in $tests) {
+              $escaped = [regex]::Escape($test)
+              $passCount = @($lines | Where-Object { $_ -match "^--- PASS: $escaped\s+\(" }).Count
+              $failCount = @($lines | Where-Object { $_ -match "^--- FAIL: $escaped\s+\(" }).Count
+              $skipCount = @($lines | Where-Object { $_ -match "^--- SKIP: $escaped\s+\(" }).Count
+              if ($passCount -eq 1 -and $failCount -eq 0 -and $skipCount -eq 0) {
+                $passed++
+                Write-Host "$test = PASS"
+              } elseif ($failCount -gt 0) {
+                Write-Host "$test = FAIL"
+              } elseif ($skipCount -gt 0) {
+                Write-Host "$test = SKIP (NOT APPROVED)"
+              } else {
+                Write-Host "$test = NOT EXECUTED (NOT APPROVED)"
+              }
+            }
+            Write-Host "F001_NATIVE_PASS=$passed/6; GO_EXIT=$rc"
+            if ($rc -ne 0 -or $passed -ne 6) { throw 'F-001 native gate not satisfied' }
+          } finally { Pop-Location }
+      - name: Verify original checkout remains unchanged
+        if: always()
+        shell: pwsh
+        run: |
+          $changes = @(git status --porcelain)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) {
+            $changes | Write-Host
+            throw 'Original checkout changed'
+          }
+          Write-Host 'ORIGINAL_CHECKOUT_UNCHANGED; PRODUCT_EXE_NOT_BUILT'

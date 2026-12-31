@@ -15,5 +15,4 @@ Arquivos Markdown exclusivamente documentais nesta revisão. SHA-256 calculado s
 | `docs/engineering/windows-ui-proof.md` | `e01a08977ba48572e3d0a7c091e95dbdc4b4931f0a28875055cd75940f12ab98` | `0cd6f10a0820603b43b3756094344457783df519` | 20996 |
 | `docs/integracao-327/MAPA-OFICIAL-RETOMADA.md` | `8ccd331a1e8d8e0e9e7668bfed3f24a8665603eb527bcc7fe74245a447307ac7` | `efbb69b00c90c359dae2ecf8e7ef2f409197ed4b` | 301803 |
 | `docs/integracao-327/PACOTE-POS-APARENCIA.md` | `020e45d030460f4be8f9eeba74c2c9af99d46cc70924047a3df9f7a0a19ad384` | `4bdfc1b0ad04bb9cab97d5ab288520050a9835d9` | 12402 |
-
 | `docs/checkpoints/2026-12-30-V4-RESULTADO.md` | `1a19a966462fea32567d910a35cb00472398c2a2607ad3321640cec2deebd427` | `a0fcfd84e867d9d08578f53eaf4d854e6b540091` | 3456 |

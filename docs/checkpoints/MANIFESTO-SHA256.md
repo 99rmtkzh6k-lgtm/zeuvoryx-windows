@@ -10,8 +10,10 @@ Arquivos Markdown exclusivamente documentais nesta revisão. SHA-256 calculado s
 | `docs/checkpoints/DETERMINACAO-BRANCH-DOCUMENTAL.md` | `12cc34b076d1602bb27634d19639a98cad9409eb07f1682c43f6c0c4986e1255` | `e73eef8e0f8c05fc0ebe42f40ff733a7e268325c` | 1768 |
 | `docs/checkpoints/PLANO-VALIDACAO-V4-2026-12-30.md` | `c1ff7d8aaf53c98e4b67ef1f125a11566b2984d92c43b95e89721c02cc6c30d9` | `df84bb6db114c53d6599703d2ef2d1e50e333699` | 4136 |
 | `docs/checkpoints/RESSALVAS-PREFLIGHT-V4-2026-12-30.md` | `58d2d7faacdd3fe22bff43e12039a2f21be8b19f94cc753ec073724ef06ec70f` | `953f684a60477cb586ea99e81f332753bf4d61b8` | 6273 |
-| `docs/checkpoints/TABELA-EVIDENCIAS.md` | `ab29fbbe1bcc8b0c78c720ba99057fd1192c91f02b88352d83d6ffcc0e6b6450` | `8f680e4dd488cd091bf5f249f125090b7182f1a8` | 2629 |
+| `docs/checkpoints/TABELA-EVIDENCIAS.md` | `7a813124037099aa8c26bfd507c3a9f2e561a17088ea5f9df95bad76030096e7` | `26bb95f7b93b1a081601ed9e455a1b60ab23e65f` | 3276 |
 | `docs/engineering/DETERMINACAO-BIBLIOTECAS-MEMORIA-PERMANENTE.md` | `ab557a097aeea6b497547b5397e8441c7dbd696b35e27bb28d72fb57976cea6e` | `34509fb254f3b1b532f0e50e84e9b619df8b1424` | 4667 |
-| `docs/engineering/windows-ui-proof.md` | `b9e1dc238c3c48bb1b780a87d84fcf12255ad1706bf9d76e31dfc7cc489b0fad` | `3b5583cb5fb566cd50688a3003e62f7843cf5795` | 18828 |
-| `docs/integracao-327/MAPA-OFICIAL-RETOMADA.md` | `a9876559a62ae18386464f2ca6b1e4d8c84cd924f3e65a398412ced2d2d48eaf` | `2204e4e646f142bc0b6bc2b52fc2865cee6c89bd` | 299499 |
+| `docs/engineering/windows-ui-proof.md` | `e01a08977ba48572e3d0a7c091e95dbdc4b4931f0a28875055cd75940f12ab98` | `0cd6f10a0820603b43b3756094344457783df519` | 20996 |
+| `docs/integracao-327/MAPA-OFICIAL-RETOMADA.md` | `8ccd331a1e8d8e0e9e7668bfed3f24a8665603eb527bcc7fe74245a447307ac7` | `efbb69b00c90c359dae2ecf8e7ef2f409197ed4b` | 301803 |
 | `docs/integracao-327/PACOTE-POS-APARENCIA.md` | `020e45d030460f4be8f9eeba74c2c9af99d46cc70924047a3df9f7a0a19ad384` | `4bdfc1b0ad04bb9cab97d5ab288520050a9835d9` | 12402 |
+
+| `docs/checkpoints/2026-12-30-V4-RESULTADO.md` | `1a19a966462fea32567d910a35cb00472398c2a2607ad3321640cec2deebd427` | `a0fcfd84e867d9d08578f53eaf4d854e6b540091` | 3456 |

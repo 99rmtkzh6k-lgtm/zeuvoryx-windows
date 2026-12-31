@@ -99,6 +99,10 @@ type Report struct {
 	Errors    []string  `json:"errors,omitempty"`
 	Cancelled bool      `json:"cancelled"`
 }
+// Normalize only the native list of recorded alerts. Auxiliary engine evidence stays untouched.
+func (r *Report) EnsureFindings() {
+ if r.Findings == nil { r.Findings = []Finding{} }
+}
 type Scanner struct {
 	IOC               map[string]string
 	MaxFileBytes      int64
@@ -324,13 +328,14 @@ func (s *Scanner) examineUnchecked(ctx context.Context, path string, size int64)
     return found, nil
 }
 func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int64)) (report Report, err error) {
+	report.EnsureFindings()
 	abs, e := filepath.Abs(root)
 	if e != nil {
-		return Report{}, e
+		return report, e
 	}
 	info, e := os.Lstat(abs)
 	if e != nil {
-		return Report{}, e
+		return report, e
 	}
 	report = Report{Started: time.Now(), Root: abs, Findings: []Finding{}}
 	publishLiveReport(ctx, report)
@@ -411,10 +416,10 @@ func (s *Scanner) Scan(ctx context.Context, root string, progress func(int, int6
 				mu.Unlock()
 			return nil
 		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
+		if d.IsDir() { return nil }
 		if !d.Type().IsRegular() {
+			// Match scanRoots: nonregular items are skipped, not operational errors.
+			mu.Lock(); report.Skipped++; publishLiveReport(ctx,report); mu.Unlock()
 			return nil
 		}
 		select {

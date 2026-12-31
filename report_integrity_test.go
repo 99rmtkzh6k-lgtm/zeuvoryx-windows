@@ -31,3 +31,12 @@ func TestReport315IntegrityLimits(t *testing.T) {
   })
  }
 }
+
+func TestF001T06UnknownHTMLAndJSON(t *testing.T) {
+ d:=t.TempDir()
+ report:=map[string]any{"scan_id":"fixture","files":0,"findings":[]any{},"signature_reports":[]map[string]any{{"scanned_files":nil,"engine_reported_errors":0}},"windows_local_314":map[string]any{"threatCount":nil}}
+ p,e:=writeHTMLReport315(d,"fixture",report);if e!=nil{t.Fatal(e)}
+ b,e:=os.ReadFile(p);if e!=nil{t.Fatal(e)}
+ if !strings.Contains(string(b),"Desconhecido / não informado")||strings.Contains(string(b),"&lt;nil&gt;"){t.Fatal(string(b))}
+ raw,e:=formatReportText315(report);if e!=nil||!strings.Contains(raw,`"threatCount": null`)||!strings.Contains(raw,`"findings": []`){t.Fatalf("raw=%s err=%v",raw,e)}
+}

@@ -19,7 +19,7 @@ func(s *State) publishLive(src engine.Report) {
  s.mu.Lock();defer s.mu.Unlock()
  if !s.running||src.ScanID==""||src.ScanID!=s.report.ScanID{return}
  old:=s.report
- if src.Files<old.Files||src.Bytes<old.Bytes||len(src.Findings)<len(old.Findings)||len(src.Errors)<len(old.Errors){return}
+ if src.Files<old.Files||src.Bytes<old.Bytes||src.Skipped<old.Skipped||src.ErrorCount<old.ErrorCount||len(src.Findings)<len(old.Findings)||len(src.Errors)<len(old.Errors){return}
  src.ScanID=old.ScanID;src.ScanMode=old.ScanMode
  if src.Inventory314.State==""{src.Inventory314=old.Inventory314}
  if src.SignatureState==""{src.SignatureState=old.SignatureState;src.SignatureProblem=old.SignatureProblem;src.SignatureRoots=old.SignatureRoots;src.SignatureReports=old.SignatureReports}
@@ -37,6 +37,7 @@ func(s *State) publishLive(src engine.Report) {
   f.Reasons=slices.Clone(f.Reasons);if f.AdaptiveScore!=nil{v:=*f.AdaptiveScore;f.AdaptiveScore=&v};old.Findings=append(old.Findings,f)
  }
  src.Findings=old.Findings
+ src.EnsureFindings()
  src.Errors=append(old.Errors,src.Errors[len(old.Errors):]...)
  src.ErrorCategories=cloneErrorCounts(src.ErrorCategories)
  if src.ErrorCount<len(src.Errors){src.ErrorCount=len(src.Errors)}
@@ -58,7 +59,7 @@ func(s *State) reportSnapshotLocked(view bool)(engine.Report,int){
  r.ChangeMonitor315=changeMonitor315Snapshot()
  if view&&s.running&&len(r.Findings)>liveFindingLimit{r.Findings=r.Findings[len(r.Findings)-liveFindingLimit:]}
  if view&&len(r.Errors)>liveErrorLimit{r.Errors=r.Errors[len(r.Errors)-liveErrorLimit:]}
- r.Findings=append([]engine.Finding(nil),r.Findings...)
+ r.Findings=append([]engine.Finding{},r.Findings...)
  for i:=range r.Findings{r.Findings[i].Reasons=slices.Clone(r.Findings[i].Reasons);if r.Findings[i].AdaptiveScore!=nil{v:=*r.Findings[i].AdaptiveScore;r.Findings[i].AdaptiveScore=&v}}
  r.Errors=append([]string(nil),r.Errors...)
  // Limit only the UI snapshot; exports retain all recorded skipped details.

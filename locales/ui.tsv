@@ -189,3 +189,4 @@ IA experimental: |Experimental AI: |IA experimental:
 Modelo experimental local: regressão logística treinada com dados sintéticos. Pontuação auxiliar apenas em alertas heurísticos; não altera detecções ou quarentena. Ainda não validado com amostras reais. Não aprende automaticamente.|Local experimental model: logistic regression trained on synthetic data. Advisory scoring on heuristic alerts only; does not change detections or quarantine. Not yet validated on real samples. No automatic learning.|Modelo experimental local: regresión logística entrenada con datos sintéticos. Puntuación auxiliar solo en alertas heurísticas; no modifica detecciones ni cuarentena. Aún no validado con muestras reales. No aprende automáticamente.
 Idioma|Language|Idioma
 Automático (Windows)|Automatic (Windows)|Automático (Windows)
+Erros (dimensão separada):|Errors (separate dimension):|Errores (dimensión separada):

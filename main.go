@@ -94,8 +94,9 @@ func (s *State) serve(w http.ResponseWriter, r *http.Request) {
 		report, total := s.reportSnapshotLocked(true)
 		data := map[string]any{
 			"running": s.running,
-			"files":   s.files,
-			"bytes":   s.bytes,
+			"files":   report.Files,
+			"bytes":   report.Bytes,
+			"done":    !s.running && !report.Finished.IsZero(),
 			"report":  report,
 			"finding_total": total,
 			"error":   s.err,
@@ -223,9 +224,8 @@ func (s *State) serve(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]bool{"restored": true})
 
 	case r.URL.Path == "/api/export" && r.Method == "GET":
-		s.mu.Lock()
-		rep := s.report
-		s.mu.Unlock()
+		rep, ok := s.snapshotForExport()
+		if !ok { fail(w, 409, "Nenhuma varredura iniciada"); return }
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Disposition", "attachment; filename=zeuvoryx-report.json")
@@ -407,7 +407,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 	mode := "custom"
 	if automatic { mode = "full"; if path == ":quick:" { mode = "quick" } }
 	started := time.Now()
-	s.report = engine.Report{ScanID: scanID, ScanMode: mode, Started: started, Root: path, Partial: true, InProgress: true, SnapshotAt: started}
+	s.report = engine.Report{ScanID: scanID, ScanMode: mode, Started: started, Root: path, Partial: true, InProgress: true, SnapshotAt: started, Findings: []engine.Finding{}}
 
 	s.mu.Unlock()
 
@@ -442,6 +442,7 @@ func (s *State) startScan(path string, automatic bool) bool {
 		}
 
 		if !automatic && e == nil && rep.Root != "" { rep.SignatureRoots = []string{rep.Root} }
+		rep.EnsureFindings()
 		rep.InProgress = false
 		rep.SnapshotAt = time.Now()
 		rep.ScanID = scanID

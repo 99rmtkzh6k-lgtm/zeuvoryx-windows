@@ -1,7 +1,7 @@
 //go:build windows
 
 package main
-import("archive/zip";"context";"crypto/sha256";"encoding/hex";"os";"path/filepath";"testing";"syscall";"time";"encoding/json";"github.com/zeuvoryx/zeuvoryx/audit";"github.com/zeuvoryx/zeuvoryx/engine")
+import("archive/zip";"net/http/httptest";"strings";"context";"crypto/sha256";"encoding/hex";"os";"path/filepath";"testing";"syscall";"time";"encoding/json";"github.com/zeuvoryx/zeuvoryx/audit";"github.com/zeuvoryx/zeuvoryx/engine")
 func Test306ControlledRoots(t *testing.T){
  root:=t.TempDir();q:=filepath.Join(root,"quarantine");if e:=os.Mkdir(q,0700);e!=nil{t.Fatal(e)}
  payload:=make([]byte,2<<20);for i:=range payload{payload[i]=byte(i%251)}
@@ -39,4 +39,46 @@ func TestP0WindowsLockedFileContinuesAndPersists(t *testing.T){
  st:=&State{scanner:sc,quarantine:&engine.Quarantine{Dir:q}}
  r:=st.scanRoots(ctx,[]string{root},"",nil);r.Summarize()
  if r.Cancelled||r.Files!=1||r.Skipped!=1||r.ErrorCount!=1||len(r.SkippedDetails)!=1||r.SkippedDetails[0].CodigoWindows!=32{t.Fatalf("root scan coverage: %+v",r)}
+}
+
+func TestF001T01KnownEmptyAndUnavailable(t *testing.T) {
+ root:=t.TempDir()
+ if err:=os.WriteFile(filepath.Join(root,"plain.txt"),[]byte("benign fixture"),0600);err!=nil{t.Fatal(err)}
+ r,e:=engine.New().Scan(context.Background(),root,nil)
+ if e!=nil||r.Files!=1||r.ErrorCount!=0||r.Findings==nil||len(r.Findings)!=0{t.Fatalf("native=%+v err=%v",r,e)}
+ raw,e:=json.Marshal(r);if e!=nil||!strings.Contains(string(raw),`"findings":[]`){t.Fatalf("json=%s err=%v",raw,e)}
+ r,e=engine.New().Scan(context.Background(),filepath.Join(root,"missing"),nil)
+ if e==nil||r.Findings==nil{t.Fatalf("missing path should return an error, not a clean verdict: %+v %v",r,e)}
+}
+func TestF001T02OverlapDimensions(t *testing.T) { TestP0WindowsLockedFileContinuesAndPersists(t) }
+func TestF001T03ConsistentNonregularPolicy(t *testing.T) {
+ root:=t.TempDir()
+ real:=filepath.Join(root,"real.txt")
+ if err:=os.WriteFile(real,[]byte("fixture"),0600);err!=nil{t.Fatal(err)}
+ if err:=os.Symlink(real,filepath.Join(root,"link.txt"));err!=nil{t.Fatalf("fixture requires Symlink privilege: %v",err)}
+ a,e:=engine.New().Scan(context.Background(),root,nil);if e!=nil{t.Fatal(e)}
+ st:=&State{scanner:engine.New(),quarantine:&engine.Quarantine{Dir:filepath.Join(t.TempDir(),"q")}}
+ b:=st.scanRoots(context.Background(),[]string{root},"",nil)
+ if a.Files!=1||b.Files!=1||a.Skipped!=1||b.Skipped!=1||a.ErrorCount!=0||b.ErrorCount!=0{t.Fatalf("custom=%+v roots=%+v",a,b)}
+}
+func TestF001T04SnapshotEmptyAndFull(t *testing.T) {
+ s:=&State{running:true,report:engine.Report{ScanID:"fixture",Started:time.Now()}}
+ s.publishLive(engine.Report{ScanID:"fixture",Files:1,Bytes:2,Skipped:1,ErrorCount:1,Errors:[]string{"denied"}})
+ view,n:=s.reportSnapshotLocked(true);full,ok:=s.snapshotForExport()
+ if !ok||n!=0||view.Findings==nil||full.Findings==nil||!full.Partial||full.ErrorCount!=1||full.Skipped!=1{t.Fatalf("view=%+v full=%+v",view,full)}
+ s.publishLive(engine.Report{ScanID:"fixture",Files:1,Bytes:2})
+ if s.report.ErrorCount!=1||s.report.Skipped!=1{t.Fatal("regressive sample accepted")}
+}
+func TestF001T05HTTPExportCanonical(t *testing.T){
+ s:=&State{token:"fixture"}
+ w:=httptest.NewRecorder();s.serve(w,httptest.NewRequest("GET","/api/export?token=fixture",nil))
+ if w.Code!=409{t.Fatalf("unstarted export status %d",w.Code)}
+ s.running=true;s.report=engine.Report{ScanID:"fixture",Started:time.Now()}
+ for i:=0;i<501;i++{s.report.Findings=append(s.report.Findings,engine.Finding{Path:"fixture"})}
+ w=httptest.NewRecorder();s.serve(w,httptest.NewRequest("GET","/api/export?token=fixture",nil))
+ var r engine.Report
+ if w.Code!=200||json.Unmarshal(w.Body.Bytes(),&r)!=nil||len(r.Findings)!=501||!r.InProgress{t.Fatalf("export status=%d findings=%d",w.Code,len(r.Findings))}
+ w=httptest.NewRecorder();s.serve(w,httptest.NewRequest("GET","/api/status?token=fixture",nil))
+ var st struct{Report engine.Report;FindingTotal int `json:"finding_total"`}
+ if json.Unmarshal(w.Body.Bytes(),&st)!=nil||st.FindingTotal!=501||len(st.Report.Findings)!=500{t.Fatal("status lost full count")}
 }

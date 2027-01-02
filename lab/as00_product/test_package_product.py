@@ -44,6 +44,12 @@ class ProductInstaller(unittest.TestCase):
         self.assertNotIn('[Run]', iss)
         self.assertNotIn('[UninstallDelete]', iss)
         self.assertEqual(c.runtime.digest(self.work / "original.ico"), self.ico)
+        self.assertIn("K01_SCOPE=historical-fixture",iss)
+        self.assertIn("HISTORICAL-FIXTURE",iss)
+        scope=json.loads((self.work/"f004-scope.json").read_text())
+        self.assertEqual(scope["mode"],"historical-fixture")
+        self.assertFalse(scope["release_authorized"])
+        self.assertFalse(scope["native_origin_r03"])
 
     def test_tampered_exe(self):
         (self.payload / c.APP).write_bytes(b"other")
@@ -80,3 +86,21 @@ class ProductInstaller(unittest.TestCase):
         self.data["source_artifact"] += 1
         self.receipt.write_text(json.dumps(self.data))
         with self.assertRaises(ValueError): self.run_build()
+
+    def test_distribution_mode_is_blocked(self):
+        with self.assertRaises(ValueError):
+            p.build(self.work,self.icon,self.sha,self.ico,mode="distributable")
+        self.assertFalse((self.work/"product.iss").exists())
+
+    def test_current_build_without_controlled_receipts_is_blocked(self):
+        source=("a"*40,123,0)
+        with self.assertRaises(ValueError):
+            p.build(self.work,self.icon,self.sha,self.ico,source=source,mode="k01-lab-only")
+        with self.assertRaises(ValueError):
+            p.build(self.work,self.icon,self.sha,self.ico,source=source)
+        self.assertFalse((self.work/"product.iss").exists())
+
+    def test_current_receipt_cannot_be_relabelled_fixture(self):
+        self.data["f004"]={"mode":"k01-lab-only","release_authorized":False}
+        self.receipt.write_text(json.dumps(self.data))
+        with self.assertRaises(ValueError):self.run_build()

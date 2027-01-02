@@ -8,6 +8,7 @@ from pathlib import Path
 from lab.as00_product import compose as c, package_product as installer
 from lab.as00_identity import identity
 from lab.as01b_hybrid_product import compose as hybrid
+from lab.f004 import verify_composition as f004
 
 BASE_RECEIPT = "6130003ef5a4307609d6d5c01e1c47d6c905fdd090186e818bbea57fba243aa3"
 BASE_EXE = "021e8fcad59b9a8855195d8672bb1852b47cf2fbfabfa4592f53eaae31f133ca"
@@ -30,7 +31,10 @@ def verify_pin(candidate, pin_path, pin_sha, commit, run):
         raise ValueError("candidate differs from independent build pin")
     return pin
 
-def pin_build(old, candidate, output, commit, run):
+def pin_build(old, candidate, output, commit, run, gate_path=None, gate_sha=None):
+    if gate_path is None or gate_sha is None:
+        raise ValueError("K01 controlled build receipt required before resource pin")
+    build_gate=f004.verify_build(Path.cwd().resolve(),gate_path,gate_sha,candidate,commit,run)
     if c.runtime.digest(old)!=BASE_EXE or not re.fullmatch(r"[0-9a-f]{40}",commit):
         raise ValueError("approved identity base or commit differs")
     old_pe=identity.PE(old.read_bytes())
@@ -55,11 +59,15 @@ def pin_build(old, candidate, output, commit, run):
              source_commit=commit,source_run=run,source_artifact=None,
              old_exe_sha256=BASE_EXE,candidate_sha256=digest,
              candidate_bytes=candidate.stat().st_size,resource_parity=True,
-             text_section_sha256=after.text(),release_authorized=False)
-    output.write_text(json.dumps(pin,indent=2)+"\n",encoding="utf-8")
+             text_section_sha256=after.text(),release_authorized=False,
+             k01_scope="k01-lab-only",gate_sha256=gate_sha,raw_candidate_sha256=build_gate["raw_candidate_sha256"])
+    f004.write_new(output,pin)
 
-def compose(base, candidate, pin_path, pin_sha, commit, run, work, icon):
+def compose(base, candidate, pin_path, pin_sha, commit, run, work, icon, gate_path=None, gate_sha=None):
+    if gate_path is None or gate_sha is None:
+        raise ValueError("K01 controlled build receipt required before composition")
     pin=verify_pin(candidate,pin_path,pin_sha,commit,run)
+    gate=f004.require_internal_pin(Path.cwd().resolve(),pin,gate_path,gate_sha,commit,run)
     # The previously reconciled package is authenticated before replacing the sole file.
     prior_path=base/"product-composition.json"
     if c.runtime.digest(prior_path)!=BASE_RECEIPT:
@@ -87,9 +95,13 @@ def compose(base, candidate, pin_path, pin_sha, commit, run, work, icon):
              "pa25":{"historical_receipt_sha256":BASE_RECEIPT,"previous_exe_sha256":BASE_EXE,
                      "build_pin_sha256":pin_sha,"build_pin":pin,"exact_unchanged_files":len(changed)-1,
                      "gallery_images":12,"source_artifact_explanation":"0 = built in same runner; no exported binary"}}
+    receipt["f004"]={"mode":"k01-lab-only","release_authorized":False,"functional_f004":False,"native_origin_r03":False,
+      "build_gate_sha256":gate_sha,"pin_sha256":pin_sha,"source_tree":gate["source_tree"],
+      "manifest_sha256":gate["manifest_sha256"],"candidate_sha256":pin["candidate_sha256"]}
     path=work/"product-composition.json"
-    path.write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
-    installer.build(work,icon,exe_sha=pin["candidate_sha256"],source=(commit,run,0))
+    f004.write_new(path,receipt)
+    installer.build(work,icon,exe_sha=pin["candidate_sha256"],source=(commit,run,0),
+      mode="k01-lab-only",pin_path=pin_path,pin_sha=pin_sha,gate_path=gate_path,gate_sha=gate_sha)
     attach_guard(work,c.runtime.digest(path))
     print("PA25_COMPOSITION_EXACT_EXE_CHANGE",pin["candidate_sha256"],"files",len(changed),flush=True)
 
@@ -148,10 +160,12 @@ if __name__=="__main__":
     a=sub.add_parser("pin")
     for name in ("old","candidate","output"):a.add_argument(name,type=Path)
     a.add_argument("commit");a.add_argument("run",type=int)
+    a.add_argument("--gate",type=Path,required=True);a.add_argument("--gate-sha",required=True)
     a=sub.add_parser("compose")
     for name in ("base","candidate","pin"):a.add_argument(name,type=Path)
     a.add_argument("pin_sha");a.add_argument("commit");a.add_argument("run",type=int)
     a.add_argument("work",type=Path);a.add_argument("icon",type=Path)
+    a.add_argument("--gate",type=Path,required=True);a.add_argument("--gate-sha",required=True)
     a=p.parse_args()
-    if a.cmd=="pin":pin_build(a.old,a.candidate,a.output,a.commit,a.run)
-    else:compose(a.base,a.candidate,a.pin,a.pin_sha,a.commit,a.run,a.work,a.icon)
+    if a.cmd=="pin":pin_build(a.old,a.candidate,a.output,a.commit,a.run,a.gate,a.gate_sha)
+    else:compose(a.base,a.candidate,a.pin,a.pin_sha,a.commit,a.run,a.work,a.icon,a.gate,a.gate_sha)

@@ -155,8 +155,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
           $candidate = Join-Path $env:RUNNER_TEMP 'pa25-candidate'
           New-Item -ItemType Directory -Path $candidate | Out-Null
+          $env:GOOS='windows'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'
+          $f004Pre="$env:RUNNER_TEMP/pa25-f004-source.json"
+          $f004Gate="$env:RUNNER_TEMP/pa25-f004-build.json"
+          python -B -m lab.f004.verify_composition prepare $f004Pre --tags zeus_stt_hybrid_lab
+          if ($LASTEXITCODE -ne 0) { throw 'K01 effective source guard failed' }
+          $f004PreSha=(Get-FileHash -LiteralPath $f004Pre -Algorithm SHA256).Hash.ToLowerInvariant()
           go build -trimpath -tags zeus_stt_hybrid_lab -o "$candidate/ZEUVORYX-3.0.27-LAB.exe" .
           if ($LASTEXITCODE -ne 0) { throw 'Actual product compile failed' }
+          python -B -m lab.f004.verify_composition seal $f004Pre $f004PreSha "$candidate/ZEUVORYX-3.0.27-LAB.exe" $f004Gate --tags zeus_stt_hybrid_lab
+          if ($LASTEXITCODE -ne 0) { throw 'K01 source/build receipt guard failed' }
+          $f004GateSha=(Get-FileHash -LiteralPath $f004Gate -Algorithm SHA256).Hash.ToLowerInvariant()
+          "F004_GATE_SHA=$f004GateSha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: actions/download-artifact@v4
         with:
           name: AS01B-hybrid-protected-runtime-internal-LAB
@@ -207,16 +217,20 @@ jobs:
           $candidate = "$env:RUNNER_TEMP/pa25-candidate/ZEUVORYX-3.0.27-LAB.exe"
           $pin = "$env:RUNNER_TEMP/pa25-build-pin.json"
           $work = "$env:RUNNER_TEMP/pa25-product"
-          python -B -m lab.pa25.compose pin "$env:RUNNER_TEMP/hybrid-app/ZEUVORYX-3.0.27-LAB.exe" $candidate $pin $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          $gate="$env:RUNNER_TEMP/pa25-f004-build.json"
+          if ($env:F004_GATE_SHA -cnotmatch '^[0-9a-f]{64}$') { throw 'K01 gate digest missing' }
+          python -B -m lab.pa25.compose pin "$env:RUNNER_TEMP/hybrid-app/ZEUVORYX-3.0.27-LAB.exe" $candidate $pin $env:GITHUB_SHA $env:GITHUB_RUN_ID --gate $gate --gate-sha $env:F004_GATE_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Actual product pin failed' }
           $pinSha = (Get-FileHash -LiteralPath $pin -Algorithm SHA256).Hash.ToLowerInvariant()
-          python -B -m lab.pa25.compose compose "$env:RUNNER_TEMP/pa1-base" $candidate $pin $pinSha $env:GITHUB_SHA $env:GITHUB_RUN_ID $work 'lab/as00_identity/ZEUVORYX-original-exe.ico'
+          python -B -m lab.pa25.compose compose "$env:RUNNER_TEMP/pa1-base" $candidate $pin $pinSha $env:GITHUB_SHA $env:GITHUB_RUN_ID $work 'lab/as00_identity/ZEUVORYX-original-exe.ico' --gate $gate --gate-sha $env:F004_GATE_SHA
           if ($LASTEXITCODE -ne 0) { throw 'Controlled product composition failed' }
+          # Mandatory owner decision: R03 native origin before any installed F-004 proof.
+          throw 'K01: R03 origin and separate validation authorization are mandatory; installer and functional proof blocked.'
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path -LiteralPath $iscc)) { throw 'Inno Setup compiler absent' }
           & $iscc (Join-Path $work 'product.iss')
           if ($LASTEXITCODE -ne 0) { throw 'Internal installer compilation failed' }
-          $setup = Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB.exe'
+          $setup = Join-Path $work 'out/ZEUVORYX-327-Product-AS00-LAB-K01-LAB-ONLY.exe'
           $sha = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
           $sha | Set-Content -LiteralPath "$work/installer-sha256.txt" -Encoding ascii
           Write-Host "INTERNAL_INSTALLER_SHA256"

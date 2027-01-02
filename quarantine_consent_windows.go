@@ -410,8 +410,8 @@ func (q *qConsent) show(a *qConsentAttempt, owner uintptr, lang string, closing 
 		q.finishLocked(a,qConsentResult{State:"refused",Reason:"dialog_or_audit_unavailable"});q.mu.Unlock();return
 	}
 	q.mu.Unlock()
-	// MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2: only IDYES (6) is affirmative.
-	answer,_,_:=desktopUser.NewProc("MessageBoxW").Call(owner,uintptr(unsafe.Pointer(txt)),uintptr(unsafe.Pointer(caption)),0x134)
+	// MB_YESNOCANCEL | MB_ICONWARNING | MB_DEFBUTTON2: only IDYES (6) is affirmative.
+	answer,_,_:=desktopUser.NewProc("MessageBoxW").Call(owner,uintptr(unsafe.Pointer(txt)),uintptr(unsafe.Pointer(caption)),0x133)
 
 	q.mu.Lock()
 	if q.current!=a {q.mu.Unlock();return}

@@ -159,7 +159,7 @@ el('checkLink').onclick=()=>action(async()=>{const box=el('linkReport');box.repl
 
 let nativeBusy=false,nativeKey='';
 function renderNative(s){
- const buttons=document.querySelectorAll('[data-native]');buttons.forEach(b=>b.disabled=!!s.running||b.dataset.native==='remediate');
+ const buttons=document.querySelectorAll('[data-native]');buttons.forEach(b=>{b.disabled=!!s.running||b.dataset.native==='remediate';if(b.dataset.native==='remediate')b.title=zT('Remediação em massa indisponível nesta etapa LAB.')});
  const box=el('nativeReport'),state=el('nativeState');
  if(s.running){el('securityOperation').textContent='Aguardando resposta do Windows';state.textContent='Operação solicitada ao Windows. Aguardando resposta...';return}
  if(!s.operation){state.textContent=zT('Aguardando sua escolha. Nenhuma operação iniciada.');return}

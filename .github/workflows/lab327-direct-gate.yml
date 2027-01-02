@@ -79,6 +79,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Local dependency setup failed' }
           go mod tidy
           if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+          $env:GOOS='windows'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'
+          $f004Pre="$env:RUNNER_TEMP/direct-f004-source.json"
+          $f004Gate="$env:RUNNER_TEMP/direct-f004-build.json"
+          python -B -m lab.f004.verify_composition prepare $f004Pre
+          if ($LASTEXITCODE -ne 0) { throw 'K01 effective source guard failed' }
+          $f004PreSha=(Get-FileHash -LiteralPath $f004Pre -Algorithm SHA256).Hash.ToLowerInvariant()
           # Execute the genuine controller abort and signed HRESULT controls before building a new EXE.
           go test -count=1 -v -timeout 120s -run '^TestLAB327WebView' github.com/jchv/go-webview2/pkg/edge github.com/jchv/go-webview2
           if ($LASTEXITCODE -ne 0) { throw 'WebView2 asynchronous creation/voluntary close proof failed' }
@@ -108,6 +114,10 @@ jobs:
           $workerDigest = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/ZeusSTT.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
           go build -trimpath -ldflags "-X main.zeusSTTWorkerSHA=$workerDigest" -o dist/ZEUVORYX-3.0.27-LAB.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          python -B -m lab.f004.verify_composition seal $f004Pre $f004PreSha 'dist/ZEUVORYX-3.0.27-LAB.exe' $f004Gate
+          if ($LASTEXITCODE -ne 0) { throw 'K01 source/build receipt guard failed' }
+          $f004GateSha=(Get-FileHash -LiteralPath $f004Gate -Algorithm SHA256).Hash.ToLowerInvariant()
+          "F004_GATE_SHA=$f004GateSha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           python -c "import pathlib,sys; assert sys.argv[1].encode() in pathlib.Path('dist/ZEUVORYX-3.0.27-LAB.exe').read_bytes(), 'worker digest absent from executable'" $workerDigest
           if ($LASTEXITCODE -ne 0) { throw 'STT build digest missing from EXE' }
           git diff --exit-code -- . ':!go.mod' ':!go.sum' ':!pe.go' ':!quarantine.go' ':!scanner.go' ':!scanner_test.go' ':!zip_test.go' ':!ui.go' ':!desktop.html' ':!desktop_windows.go' ':!setup309.iss'

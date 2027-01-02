@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Check frozen source and isolate new workflow
         shell: pwsh
         run: |
@@ -61,6 +61,12 @@ jobs:
           $r=Join-Path $env:RUNNER_TEMP 'lab327-standard-reboot-receipts'
           $b=Join-Path $env:RUNNER_TEMP 'lab327-reboot-binaries'
           New-Item -ItemType Directory -Path $b -Force | Out-Null
+          $env:GOOS='windows'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'
+          $f004Pre="$env:RUNNER_TEMP/lot5-f004-source.json"
+          $f004Gate="$env:RUNNER_TEMP/lot5-f004-build.json"
+          python -B -m lab.f004.verify_composition prepare $f004Pre
+          if ($LASTEXITCODE -ne 0) { throw 'K01 effective source guard failed' }
+          $f004PreSha=(Get-FileHash -LiteralPath $f004Pre -Algorithm SHA256).Hash.ToLowerInvariant()
           $output=& go test -count=1 -v -tags build48gate -run '^TestBuild48(QuickControlled|CancelActual|QuarantineRoundTrip)$' . 2>&1
           $code=$LASTEXITCODE
           $output|ForEach-Object {Write-Host $_}
@@ -68,6 +74,10 @@ jobs:
           if($code -ne 0 -or @($output -match '^--- PASS: TestBuild48').Count -ne 3){throw 'Build48 requires all three; stop before VM'}
           & go build -trimpath -ldflags '-H=windowsgui' -o (Join-Path $b 'ZEUVORYX.exe') .
           if($LASTEXITCODE -ne 0){throw 'Temporary LAB image build failed'}
+          python -B -m lab.f004.verify_composition seal $f004Pre $f004PreSha (Join-Path $b 'ZEUVORYX.exe') $f004Gate
+          if ($LASTEXITCODE -ne 0) { throw 'K01 source/build receipt guard failed' }
+          $f004GateSha=(Get-FileHash -LiteralPath $f004Gate -Algorithm SHA256).Hash.ToLowerInvariant()
+          "F004_GATE_SHA=$f004GateSha" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           $lab=Get-Item -LiteralPath (Join-Path $b 'ZEUVORYX.exe')
           $record=[ordered]@{scope='temporary LAB executable only; not final or distribution';source=$env:GITHUB_SHA;sha256=(Get-FileHash -LiteralPath $lab.FullName).Hash;bytes=$lab.Length;description=$lab.VersionInfo.FileDescription}
           $record|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $r 'lab-image.json')

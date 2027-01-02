@@ -22,4 +22,15 @@ class PinContract(unittest.TestCase):
             pin.write_text(json.dumps(data))
             with self.assertRaises(ValueError):p.verify_pin(exe,pin,digest,commit,run)
 
+    def test_no_controlled_gate_no_current_pin_or_composition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);missing=root/"missing";output=root/"pin.json"
+            # Must reject before opening or modifying either executable.
+            with self.assertRaises(ValueError):
+                p.pin_build(missing,missing,output,"a"*40,123)
+            with self.assertRaises(ValueError):
+                p.compose(root,missing,output,"a"*64,"a"*40,123,root/"work",missing)
+            self.assertFalse(output.exists())
+            self.assertFalse((root/"work").exists())
+
 if __name__=="__main__": unittest.main()

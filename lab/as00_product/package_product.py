@@ -4,13 +4,31 @@ import json
 import shutil
 from pathlib import Path
 from lab.as00_product import compose as c
+from lab.f004 import verify_composition as f004
 
 PRODUCT = "ZEUVORYX-327-Product-AS00-LAB"
 ICON_SHA = "4e0d5bb1cbcfdbeb058d361e440b4f3122579aaa3f87f33bb1f93b3afebd9d5f"
 
 
-def build(work, icon, exe_sha=c.SOURCE_EXE_SHA256, icon_sha=ICON_SHA, source=None):
+def build(work, icon, exe_sha=c.SOURCE_EXE_SHA256, icon_sha=ICON_SHA, source=None, *,
+          mode="historical-fixture", pin_path=None, pin_sha=None, gate_path=None, gate_sha=None):
     source = source or (c.SOURCE_COMMIT, c.SOURCE_RUN, c.SOURCE_ARTIFACT)
+    if mode not in ("historical-fixture","k01-lab-only"):
+        raise ValueError("distribution prohibited: F-004/R03 not homologated")
+    if mode=="historical-fixture":
+        if source[2]<=0 or any(x is not None for x in (pin_path,pin_sha,gate_path,gate_sha)):
+            raise ValueError("historical fixture requires historical artifact identity")
+        scope={"mode":mode,"release_authorized":False,"functional_f004":False,"native_origin_r03":False}
+    else:
+        if source[2]!=0 or any(x is None for x in (pin_path,pin_sha,gate_path,gate_sha)):
+            raise ValueError("current LAB source requires independent build and resource-pin receipts")
+        pin=f004.read_pin(pin_path,pin_sha)
+        gate=f004.require_internal_pin(Path.cwd().resolve(),pin,gate_path,gate_sha,source[0],source[1])
+        if pin.get("candidate_sha256")!=exe_sha or pin.get("release_authorized") is not False:
+            raise ValueError("resource-pinned executable differs")
+        scope={"mode":mode,"release_authorized":False,"functional_f004":False,"native_origin_r03":False,
+               "build_gate_sha256":gate_sha,"pin_sha256":pin_sha,"source_tree":gate["source_tree"],
+               "manifest_sha256":gate["manifest_sha256"],"candidate_sha256":exe_sha}
     work = work.resolve(strict=True)
     payload = work / "payload"
     receipt = work / "product-composition.json"
@@ -24,10 +42,15 @@ def build(work, icon, exe_sha=c.SOURCE_EXE_SHA256, icon_sha=ICON_SHA, source=Non
         or files[c.APP]["sha256"] != exe_sha or r["file_count"] != len(files)
         or r["bytes"] != sum(f["bytes"] for f in files.values())):
         raise ValueError("composition receipt or identity-approved bytes differ")
+    if mode=="k01-lab-only":
+        if r.get("f004")!=scope or files[c.APP]["bytes"]!=pin.get("candidate_bytes"):
+            raise ValueError("LAB composition scope or resource pin mismatch")
+    elif "f004" in r:
+        raise ValueError("current proof cannot be relabeled as historical fixture")
     c.ordinary(icon)
     if c.runtime.digest(icon) != icon_sha:
         raise ValueError("original icon digest mismatch")
-    if (work / "product.iss").exists() or (work / "original.ico").exists() or (work / "out").exists():
+    if (work / "product.iss").exists() or (work / "original.ico").exists() or (work / "out").exists() or (work/"f004-scope.json").exists():
         raise ValueError("refuse stale installer workspace")
     entries = []
     for name in sorted(files):
@@ -110,6 +133,10 @@ begin
   end;
 end;
 """
+    suffix="-K01-LAB-ONLY" if mode=="k01-lab-only" else "-HISTORICAL-FIXTURE"
+    setup="; K01_SCOPE="+mode+"; RELEASE_PROHIBITED\n"+setup.replace(
+        "OutputBaseFilename="+PRODUCT,"OutputBaseFilename="+PRODUCT+suffix,1)
+    f004.write_new(work/"f004-scope.json",scope)
     shutil.copyfile(icon, work / "original.ico")
     if c.runtime.digest(work / "original.ico") != icon_sha:
         raise ValueError("copied icon changed")

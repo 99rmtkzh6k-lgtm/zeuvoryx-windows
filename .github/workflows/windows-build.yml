@@ -25,6 +25,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      # K01: this legacy generator is ineligible in every ref carrying this guard.
+      - name: Refuse legacy composition before mutation
+        shell: pwsh
+        run: |
+          throw 'K01: legacy Windows composition is not an authorized candidate; historical refs retain their original workflow.'
       - name: Verify checked out Competitive source
         shell: pwsh
         run: |

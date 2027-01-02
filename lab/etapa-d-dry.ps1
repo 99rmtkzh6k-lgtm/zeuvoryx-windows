@@ -1,3 +1,5 @@
+# K01: refuse the legacy generator in this snapshot before any output or mutation.
+throw 'K01: historical dry generator is ineligible on this source; original historical refs are preserved.'
 $ErrorActionPreference = 'Stop'
 $root = Join-Path $env:RUNNER_TEMP 'zeuvoryx-dry'
 $evidence = Join-Path $env:RUNNER_TEMP 'zeuvoryx-evidence'

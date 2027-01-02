@@ -1,3 +1,5 @@
+; K01: historical setup is never an eligible current candidate.
+#error "K01: legacy 3.0.10 setup prohibited; original historical refs preserved."
 [Setup]
 AppId=ZEUVORYX.Desktop.Lab303
 AppName=ZEUVORYX 3.0.10 LAB

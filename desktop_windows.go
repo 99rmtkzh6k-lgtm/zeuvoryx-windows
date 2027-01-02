@@ -133,6 +133,8 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
     if w==nil{if closedDuringCreation{return desktopExitVoluntary};return desktopExitFatal}
     managed,ok:=w.(webview.RecoveryView);if !ok{w.Destroy();return desktopExitFatal}
     var closing atomic.Bool
+    quarantineConsent := newQConsent()
+    defer quarantineConsent.close()
     var operationGate sync.Mutex
     var policy desktopFailurePolicy
     var crashScanDone chan struct{}
@@ -147,6 +149,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
             s.mu.Lock();if s.running{crashScanDone=s.scanDone};s.mu.Unlock()
         }
         closing.Store(true)
+        quarantineConsent.close()
         managed.SuspendRecoveryRPC()
     }
     defer func(){
@@ -170,7 +173,7 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         if freezeUI{d.budget.fault();freeze()}
         if event!=0{d.events.observe(id,event)}
     },func(){
-        userClosed=true;closing.Store(true);d.events.observe(id,desktopProcessVoluntary)
+        userClosed=true;closing.Store(true);quarantineConsent.close();d.events.observe(id,desktopProcessVoluntary)
     })
     if e!=nil{log.Printf("desktop recovery subscription failed: %v",e);return}
     w.SetSize(540,400,webview.HintMin)
@@ -334,13 +337,30 @@ func runDesktopInstance(s *State,d *desktopSession,id uint64)(reason desktopExit
         if cleanupPending{return map[string]any{"pending":true},nil}
         return cleanupResult,nil
     }){return}
-    if !bind("deleteQuarantined", func(id string) (bool,error) {
-        s.mu.Lock(); defer s.mu.Unlock(); if s.running { return false,fmt.Errorf("Aguarde a varredura") }
-        e:=deleteIsolated(s.quarantine.Dir,id);return e==nil,e
-    }) { return }
+    // F-004 K01: request-only renderer. The native host owns the token,
+    // target identity, journal and the one real affirmative dialog.
+    if !bind("previewQuarantineDelete",func(target string)(map[string]any,error){
+        if !operationGate.TryLock(){return quarantineConsent.preview(s.quarantine.Dir,target,false)}
+        defer operationGate.Unlock()
+        s.mu.Lock();defer s.mu.Unlock()
+        return quarantineConsent.preview(s.quarantine.Dir,target,!closing.Load()&&!s.running&&!native.status().Running)
+    }){return}
+    if !bind("requestQuarantineDelete",func(target,token string)(bool,error){
+        a,e:=quarantineConsent.consume(target,token)
+        if e!=nil{return false,e}
+        w.Dispatch(func(){
+            quarantineConsent.show(a,uintptr(w.Window()),zResolveLanguage(zReadLanguage()),closing.Load,&operationGate,s,native)
+        })
+        return true,nil
+    }){return}
+    if !bind("quarantineDeleteStatus",quarantineConsent.status){return}
+    if !bind("cancelQuarantineDelete",quarantineConsent.cancel){return}
 
     if !bind("windowsSecurityAudit", windowsSecurityAudit) { return }
     if !bind("nativeStart", func(op string) (bool,error) {
+        // Bulk remediation does not identify an exact consented target. Keep
+        // Defender's own protections and scan policy intact; refuse this RPC.
+        if op=="remediate"{return false,fmt.Errorf("defender_bulk_remediation_not_authorized")}
         operationGate.Lock(); defer operationGate.Unlock()
         if closing.Load(){return false,fmt.Errorf("Interface em encerramento")}
         s.mu.Lock(); defer s.mu.Unlock()
